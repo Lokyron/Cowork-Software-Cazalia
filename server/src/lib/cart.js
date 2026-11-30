@@ -13,7 +13,8 @@ import { config } from '../config.js';
 import { fail } from './errors.js';
 import { createBookingCheckoutSession, expireCheckoutSession } from './stripe.js';
 import { createPendingOrder, abandonPendingOrders } from './orders.js';
-import { validatePromoForCheckout, computeDiscount, ensurePromoMirrored, recordRedemption } from './promos.js';
+import { validatePromoForItems, computeDiscountForItems, recordPromoUsage } from './promos.js';
+import { getStripe } from './settings.js';
 import { ensureVoucherForReservation } from './unifi.js';
 import { ensureAccessPinForReservation } from './unifiAccess.js';
 import { sendBookingConfirmation } from './mailer.js';
@@ -49,10 +50,30 @@ const delHold = db.prepare(`DELETE FROM reservation_holds WHERE id = ?`);
 const delExpired = db.prepare(`DELETE FROM reservation_holds WHERE expires_at <= ?`);
 const extendHold = db.prepare(`UPDATE reservation_holds SET expires_at = ? WHERE id = ?`);
 const listHolds = db.prepare(
-  `SELECT h.*, s.name AS space_name, s.color AS space_color, s.exclusive, s.privatizable
+  `SELECT h.*, s.name AS space_name, s.color AS space_color, s.exclusive, s.privatizable,
+          s.category AS space_category
      FROM reservation_holds h JOIN spaces s ON s.id = h.space_id
     WHERE h.user_id = ? AND h.expires_at > ? ORDER BY h.start_at`
 );
+
+function resolveUserTier(userId) {
+  const user = loadPricingUser(userId);
+  if (!user) return 'NONE';
+  if (user.subscription_status !== 'active' && user.subscription_status !== 'past_due') return 'NONE';
+  return user.subscription_tier || 'NONE';
+}
+
+function holdToPromoItem(h, userTier) {
+  return {
+    space_category: h.space_category,
+    tarif_type: h.tarif_type,
+    price_cents: h.cost,
+    hasSubscriberDiscount:
+      h.payment_method === 'SUBSCRIPTION_QUOTA'
+      || h.payment_method === 'SUBSCRIPTION_UNLIMITED'
+      || (h.payment_method !== 'FREE_ADMIN' && h.space_category === 'MEETING_ROOM' && userTier === 'CONFORT'),
+  };
+}
 
 const TARIF_LABELS = { heure: "à l'heure", demi_journee: 'demi-journée', journee: 'journée' };
 const dtFmt = new Intl.DateTimeFormat('fr-FR', {
@@ -197,15 +218,22 @@ const consumeQuotaStmt = db.prepare(
 // dans son quota) confirme en 1 clic, sans paiement. On crée les réservations en
 // conservant leur mode de couverture, et on DÉCRÉMENTE le quota pour les lignes
 // SUBSCRIPTION_QUOTA - le tout dans une transaction atomique.
-const checkoutCoveredTx = db.transaction((userId, holds, promo = null) => {
+const checkoutCoveredTx = db.transaction((userId, holds, promo = null, perItemDiscounts = []) => {
   const created = [];
-  for (const h of holds) {
+  let totalDiscount = 0;
+  for (let i = 0; i < holds.length; i += 1) {
+    const h = holds[i];
     if (!withinOpeningHours(h.start_at, h.end_at)) throw fail('HORS_HORAIRES');
     if (availableSeats(h.space_id, h.start_at, h.end_at, { excludeHoldId: h.id }) < h.seats) throw fail('COMPLET');
+    const rawDiscount = Number(perItemDiscounts[i] || 0);
+    const itemDiscount = promo ? Math.min(h.cost, Math.max(0, Math.round(rawDiscount))) : 0;
+    totalDiscount += itemDiscount;
     const reservationId = insertReservation({
       userId, spaceId: h.space_id, startIso: h.start_at, endIso: h.end_at, seats: h.seats,
       priceCents: h.cost, tarifType: h.tarif_type, paymentStatus: 'free', paidCents: 0,
       paymentMethod: h.payment_method, quotaDays: h.quota_days || 0,
+      promoCode: itemDiscount > 0 ? promo.code : null,
+      promoDiscountCents: itemDiscount,
     });
     if (h.payment_method === 'SUBSCRIPTION_QUOTA' && h.quota_days > 0) {
       consumeQuotaStmt.run(h.quota_days, userId);
@@ -215,12 +243,20 @@ const checkoutCoveredTx = db.transaction((userId, holds, promo = null) => {
   }
   // Panier offert par un code promo : l'utilisation est comptabilisée ici, dans
   // la même transaction, puisqu'il n'y aura pas de webhook pour le faire.
-  if (promo) recordRedemption({ promoId: promo.id, userId, orderId: null });
+  if (promo) {
+    recordPromoUsage({
+      promoCodeId: promo.id,
+      userId,
+      bookingId: created[0]?.reservationId || null,
+      orderId: null,
+      discountApplied: totalDiscount,
+    });
+  }
   return { reservations: created, total: 0, count: created.length };
 });
 
-async function checkoutCovered(userId, holds, promo = null) {
-  const result = checkoutCoveredTx(userId, holds, promo);
+async function checkoutCovered(userId, holds, promo = null, perItemDiscounts = []) {
+  const result = checkoutCoveredTx(userId, holds, promo, perItemDiscounts);
   await Promise.allSettled(
     result.reservations.flatMap((r) => [
       ensureVoucherForReservation(r.reservationId),
@@ -260,31 +296,30 @@ export async function checkoutFree(userId) {
  * Prévisualise l'effet d'un code promo sur le panier courant SANS l'enregistrer :
  * valide le code (mêmes contrôles que le paiement, y compris la limite par
  * personne) et calcule la remise à afficher. Aucune réservation, aucun paiement,
- * aucune utilisation comptabilisée - ce qui n'arrive qu'à la confirmation du
- * paiement (webhook). Un retour en arrière du client ne consomme donc rien.
+ * aucune utilisation comptabilisée - ce qui n'arrive qu'à la confirmation.
  *
  * @param {number} userId Bénéficiaire du panier.
  * @param {string} code Code saisi.
- * @returns {{code:string, reduction_type:string, reduction_value:number,
- *            discount_cents:number, total_cents:number, new_total_cents:number}}
+ * @returns {Promise<{code:string, discount_type:string, discount_value:number,
+ *            discount_cents:number, total_cents:number, new_total_cents:number}>}
  * @throws {Error} `PANIER_VIDE` et les codes `PROMO_*`.
  */
 export async function previewPromo(userId, code) {
   purgeExpired();
   const holds = listHolds.all(userId, new Date().toISOString());
   if (!holds.length) throw fail('PANIER_VIDE');
-  const items = holds.map((h) => ({ tarif_type: h.tarif_type, price_cents: h.cost }));
+  const userTier = resolveUserTier(userId);
+  const items = holds.map((h) => holdToPromoItem(h, userTier));
   const total = items.reduce((s, it) => s + it.price_cents, 0);
-  await ensurePromoMirrored(code); // rafraîchit le miroir depuis Stripe pour ce code
-  const promo = validatePromoForCheckout({ code, userId, items }); // lève si invalide
-  const discount = computeDiscount(promo, items);
+  const promo = validatePromoForItems({ code, userId, items }); // lève si invalide
+  const { totalDiscount } = computeDiscountForItems(promo, items);
   return {
     code: promo.code,
-    reduction_type: promo.reduction_type,
-    reduction_value: promo.reduction_value,
-    discount_cents: discount,
+    discount_type: promo.discount_type,
+    discount_value: promo.discount_value,
+    discount_cents: totalDiscount,
     total_cents: total,
-    new_total_cents: Math.max(0, total - discount),
+    new_total_cents: Math.max(0, total - totalDiscount),
   };
 }
 
@@ -297,7 +332,7 @@ export async function previewPromo(userId, code) {
  * @param {number} userId Bénéficiaire du panier.
  * @param {string} baseUrl Origine publique (URL de retour Stripe).
  * @param {{promoCode?: string|null}} [opts] Code promo saisi au panier (facultatif).
- * @returns {Promise<{url:string, total:number, count:number}>}
+ * @returns {Promise<{url:string, total:number, count:number}|{free:true, reservations:Array, total:number, count:number}>}
  * @throws {Error} `EMAIL_NON_VERIFIE`, `PANIER_VIDE`, `HORS_HORAIRES`, `COMPLET`, `STRIPE_NON_CONFIGURE`,
  *         et les codes `PROMO_*` si le code promo est refusé.
  */
@@ -315,12 +350,7 @@ export async function startBookingCheckout(userId, baseUrl, { promoCode = null }
     if (availableSeats(h.space_id, h.start_at, h.end_at, { excludeHoldId: h.id }) < h.seats) throw fail('COMPLET');
   }
 
-  const items = holds.map((h) => ({
-    space_id: h.space_id, start_at: h.start_at, end_at: h.end_at, seats: h.seats,
-    tarif_type: h.tarif_type, price_cents: h.cost, label: lineLabel(h),
-    payment_method: h.payment_method, quota_days: h.quota_days || 0,
-  }));
-  const totalCents = items.reduce((s, it) => s + it.price_cents, 0);
+  const totalCents = holds.reduce((s, h) => s + h.cost, 0);
 
   // Panier ENTIÈREMENT couvert par l'abonnement (0 €) : aucune étape de paiement,
   // confirmation immédiate + décompte du quota (cf. brief §2.B cas 1 / §2.C cas 3).
@@ -328,21 +358,49 @@ export async function startBookingCheckout(userId, baseUrl, { promoCode = null }
     return checkoutCovered(userId, holds);
   }
 
-  // Code promo : validé côté serveur (formule, dates, limites globale et par
-  // personne) AVANT d'engager le paiement, puis appliqué par Stripe via `discounts`.
-  // On rafraîchit d'abord le miroir depuis Stripe pour ce code précis.
-  if (promoCode) await ensurePromoMirrored(promoCode);
-  const promo = promoCode ? validatePromoForCheckout({ code: promoCode, userId, items }) : null;
+  // Code promo interne : validé côté serveur (espaces, durées, cumul, dates,
+  // limites globale et par personne) AVANT d'engager le paiement, puis ventilé
+  // sur chaque ligne éligible.
+  const userTier = resolveUserTier(userId);
+  const promoItems = holds.map((h) => holdToPromoItem(h, userTier));
+  const cleanPromoCode = promoCode != null ? String(promoCode).trim() : '';
+  const promo = cleanPromoCode
+    ? validatePromoForItems({ code: cleanPromoCode, userId, items: promoItems })
+    : null;
+  const { totalDiscount, perItemDiscounts } = promo
+    ? computeDiscountForItems(promo, promoItems)
+    : { totalDiscount: 0, perItemDiscounts: holds.map(() => 0) };
+  const finalAmount = Math.max(0, totalCents - totalDiscount);
 
-  // Remise couvrant la totalité du panier : il n'y a rien à encaisser. Passer
-  // quand même par Stripe imposait au client une page de paiement à 0 €, la
-  // saisie de son e-mail, puis l'attente du webhook avant de voir sa
-  // réservation. On confirme directement, comme pour un panier couvert par
-  // l'abonnement. La remise est calculée sur le miroir local, rafraîchi juste
-  // au-dessus par ensurePromoMirrored.
-  if (promo && totalCents - computeDiscount(promo, items) <= 0) {
-    return checkoutCovered(userId, holds, promo);
+  // Remise couvrant la totalité du panier : il n'y a rien à encaisser.
+  // On confirme directement, comme pour un panier couvert par l'abonnement.
+  if (finalAmount === 0) {
+    return checkoutCovered(userId, holds, promo, perItemDiscounts);
   }
+
+  if (!getStripe().enabled) {
+    const e = new Error('STRIPE_NON_CONFIGURE');
+    e.code = 'STRIPE_NON_CONFIGURE';
+    throw e;
+  }
+
+  const items = holds.map((h, i) => {
+    const itemDiscount = perItemDiscounts[i] || 0;
+    return {
+      space_id: h.space_id,
+      space_category: h.space_category,
+      start_at: h.start_at,
+      end_at: h.end_at,
+      seats: h.seats,
+      tarif_type: h.tarif_type,
+      price_cents: h.cost,
+      promo_discount_cents: itemDiscount,
+      final_cents: Math.max(0, h.cost - itemDiscount),
+      label: lineLabel(h),
+      payment_method: h.payment_method,
+      quota_days: h.quota_days || 0,
+    };
+  });
 
   // Une tentative de paiement précédente, restée en attente, est caduque dès
   // qu'on en ouvre une nouvelle : on la clôt pour qu'elle cesse d'alimenter le
@@ -352,7 +410,7 @@ export async function startBookingCheckout(userId, baseUrl, { promoCode = null }
   }
 
   const session = await createBookingCheckoutSession({
-    userId, items, baseUrl, promotionCodeId: promo?.stripe_promo_id || null,
+    userId, items, baseUrl, promo, discountCents: totalDiscount,
   });
   createPendingOrder({ userId, sessionId: session.id, items, totalCents, promoId: promo?.id || null });
 
@@ -360,5 +418,5 @@ export async function startBookingCheckout(userId, baseUrl, { promoCode = null }
   const until = new Date(Date.now() + CHECKOUT_HOLD_MINUTES * 60000).toISOString();
   for (const h of holds) extendHold.run(until, h.id);
 
-  return { url: session.url, total: totalCents, count: items.length };
+  return { url: session.url, total: finalAmount, count: items.length };
 }

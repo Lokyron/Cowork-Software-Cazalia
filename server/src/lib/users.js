@@ -125,8 +125,8 @@ const deleteTx = db.transaction((userId) => {
   db.prepare(`UPDATE email_log SET to_user_id = NULL WHERE to_user_id = ?`).run(userId);
 
   // 2. Supprimer les données rattachées, dans l'ordre des dépendances
-  //    (promo_redemptions.order_id -> reservation_orders avant les orders).
-  db.prepare(`DELETE FROM promo_redemptions WHERE user_id = ?`).run(userId);
+  //    (promo_code_usages -> reservation_orders / reservations avant les orders).
+  db.prepare(`DELETE FROM promo_code_usages WHERE user_id = ?`).run(userId);
   db.prepare(`DELETE FROM reservation_orders WHERE user_id = ?`).run(userId);
   db.prepare(`DELETE FROM reservation_holds WHERE user_id = ?`).run(userId);
   db.prepare(`DELETE FROM claims WHERE user_id = ?`).run(userId);

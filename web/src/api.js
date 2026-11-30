@@ -37,6 +37,8 @@ async function request(method, url, body) {
     err.code = data && data.error;
     err.status = res.status;
     err.data = data;
+    err.serverMessage = (data && (data.message || data.details)) || null;
+    err.details = (data && (data.details || data.message)) || null;
     throw err;
   }
   return data;
@@ -65,6 +67,9 @@ async function upload(url, blob, name) {
     const err = new Error((data && data.error) || `HTTP_${res.status}`);
     err.code = data && data.error;
     err.status = res.status;
+    err.data = data;
+    err.serverMessage = (data && (data.message || data.details)) || null;
+    err.details = (data && (data.details || data.message)) || null;
     // 413 : le corps a été coupé par Express avant d'arriver à la route, il n'y
     // a donc pas de code applicatif à afficher.
     if (res.status === 413) err.code = 'FICHIER_TROP_LOURD';
@@ -117,10 +122,14 @@ const MESSAGES = {
   PROMO_CODE_EXISTE: 'Ce code existe déjà.',
   PROMO_INTROUVABLE: 'Ce code promo n’existe pas.',
   PROMO_INACTIVE: 'Ce code promo n’est plus actif.',
+  PROMO_PAS_ENCORE_ACTIF: 'Ce code promo n’est pas encore actif.',
   PROMO_EXPIREE: 'Ce code promo a expiré.',
   PROMO_NON_APPLICABLE: 'Ce code ne s’applique pas aux formules de votre panier.',
+  PROMO_NON_CUMULABLE: 'Ce code promo n’est pas cumulable avec votre remise abonné.',
   PROMO_EPUISE: 'Ce code promo a atteint son nombre maximal d’utilisations.',
   PROMO_DEJA_UTILISE: 'Vous avez déjà utilisé ce code promo.',
+  PROMO_DEJA_EXISTANT: 'Un code promo avec ce libellé existe déjà.',
+  PROMO_CHAMPS_INVALIDES: 'Paramètres du code promo invalides.',
   EMAIL_NON_VERIFIE: 'Validez votre adresse e-mail avant de réserver : cliquez sur le lien reçu à l’inscription, ou demandez-en un nouveau avec « Renvoyer le lien ».',
   EMAIL_ENVOI_IMPOSSIBLE: 'Le message n’a pas pu partir pour le moment. Contactez l’établissement : nous validerons votre adresse pour vous.',
   TROP_DE_TENTATIVES: 'Trop de tentatives. Réessayez plus tard.',
@@ -175,7 +184,8 @@ const MESSAGES = {
 // Un code inconnu est affiché tel quel entre parenthèses : sans lui, une panne
 // imprévue devient indiscernable de toutes les autres pour qui la signale. Le
 // code transite déjà en clair dans la réponse de l'API : rien de plus n'est exposé.
-export function msg(code) {
+export function msg(code, serverMessage) {
+  if (serverMessage) return serverMessage;
   if (MESSAGES[code]) return MESSAGES[code];
   return code ? `Une erreur est survenue (${code}).` : 'Une erreur est survenue.';
 }

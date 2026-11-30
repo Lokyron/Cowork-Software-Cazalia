@@ -96,6 +96,8 @@ CREATE TABLE IF NOT EXISTS reservations (
   payment_method    TEXT,
   -- Jours de quota Open Space consommés par cette réservation (0 sauf SUBSCRIPTION_QUOTA).
   quota_days        REAL    NOT NULL DEFAULT 0,
+  promo_code        TEXT,                                 -- code promo appliqué (si utilisé)
+  promo_discount_cents INTEGER NOT NULL DEFAULT 0,        -- remise attribuée à cette ligne
   stripe_session_id TEXT,
   payment_intent    TEXT,
   receipt_url       TEXT,                                 -- lien reçu Stripe (hosted) capté au webhook
@@ -277,32 +279,33 @@ CREATE TABLE IF NOT EXISTS reservation_orders (
 );
 CREATE INDEX IF NOT EXISTS idx_reservation_orders_user ON reservation_orders(user_id);
 
--- Codes promotionnels (miroir local des Coupons + Promotion Codes Stripe). Stripe
--- reste la source de vérité pour l'application de la remise et le comptage des
--- utilisations (times_redeemed) ; cette table sert à lister/gérer côté admin.
+-- Codes promotionnels internes (gérés directement dans l'application).
 CREATE TABLE IF NOT EXISTS promo_codes (
-  id                INTEGER PRIMARY KEY,
-  code              TEXT    NOT NULL UNIQUE,            -- code public saisi au paiement
-  stripe_coupon_id  TEXT    NOT NULL,                   -- Coupon Stripe (règle de remise)
-  stripe_promo_id   TEXT    NOT NULL,                   -- Promotion Code Stripe
-  reduction_type    TEXT    NOT NULL,                   -- 'percent' | 'amount'
-  reduction_value   INTEGER NOT NULL,                   -- % (1-100) ou centimes d'euro
-  tarif_restriction TEXT,                               -- 'journee' | 'demi_journee' | 'heure' | NULL (tous)
-  max_redemptions   INTEGER,                            -- limite GLOBALE (NULL = illimité)
-  max_per_user      INTEGER,                            -- limite PAR PERSONNE (NULL = illimité)
-  expires_at        TEXT,                               -- ISO 8601, NULL = sans expiration
-  active            INTEGER NOT NULL DEFAULT 1,
-  created_at        TEXT    NOT NULL DEFAULT (datetime('now'))
+  id                          INTEGER PRIMARY KEY,
+  code                        TEXT    NOT NULL UNIQUE,
+  is_active                   INTEGER NOT NULL DEFAULT 1,
+  discount_type               TEXT    NOT NULL CHECK (discount_type IN ('percentage', 'fixed_amount')),
+  discount_value              INTEGER NOT NULL CHECK (discount_value > 0), -- % (1-100) ou centimes
+  applicable_spaces           TEXT,                                        -- JSON array ou NULL = tous
+  applicable_durations        TEXT,                                        -- JSON array ou NULL = toutes
+  stackable_with_subscription INTEGER NOT NULL DEFAULT 0,
+  valid_from                  TEXT,                                        -- ISO/UTC ou NULL
+  valid_until                 TEXT,                                        -- ISO/UTC ou NULL
+  max_total_uses              INTEGER,                                     -- NULL = illimité
+  max_uses_per_user           INTEGER,                                     -- NULL = illimité
+  created_at                  TEXT    NOT NULL DEFAULT (datetime('now')),
+  updated_at                  TEXT
 );
 
--- Utilisations d'un code promo, par personne. Renseignée à la confirmation du
--- paiement (webhook) : sert à faire respecter la limite « N fois par personne »,
--- que Stripe ne gère pas nativement pour un code partagé.
-CREATE TABLE IF NOT EXISTS promo_redemptions (
-  id         INTEGER PRIMARY KEY,
-  promo_id   INTEGER NOT NULL REFERENCES promo_codes(id) ON DELETE CASCADE,
-  user_id    INTEGER NOT NULL REFERENCES users(id),
-  order_id   INTEGER REFERENCES reservation_orders(id),
-  created_at TEXT    NOT NULL DEFAULT (datetime('now'))
+-- Utilisations d'un code promo (traçabilité globale et par utilisateur).
+CREATE TABLE IF NOT EXISTS promo_code_usages (
+  id               INTEGER PRIMARY KEY,
+  promo_code_id    INTEGER NOT NULL REFERENCES promo_codes(id) ON DELETE CASCADE,
+  user_id          INTEGER NOT NULL REFERENCES users(id),
+  booking_id       INTEGER REFERENCES reservations(id) ON DELETE SET NULL,
+  order_id         INTEGER REFERENCES reservation_orders(id) ON DELETE SET NULL,
+  discount_applied INTEGER NOT NULL DEFAULT 0,
+  used_at          TEXT    NOT NULL DEFAULT (datetime('now'))
 );
-CREATE INDEX IF NOT EXISTS idx_promo_redemptions_promo_user ON promo_redemptions(promo_id, user_id);
+CREATE INDEX IF NOT EXISTS idx_promo_code_usages_promo ON promo_code_usages(promo_code_id);
+CREATE INDEX IF NOT EXISTS idx_promo_code_usages_promo_user ON promo_code_usages(promo_code_id, user_id);

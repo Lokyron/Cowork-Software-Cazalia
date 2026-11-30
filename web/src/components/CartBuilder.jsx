@@ -143,13 +143,13 @@ export default function CartBuilder({ adapter, admin = false, blocked = false, o
       setCart(r.cart);
       clearPromo(); // le panier a changé : l'aperçu de remise n'est plus valable
       setFeedback({ type: 'ok', text: 'Ajouté au panier (place tenue 10 min).' });
-    } catch (err) { setFeedback({ type: 'error', text: msg(err.code) }); }
+    } catch (err) { setFeedback({ type: 'error', text: err.serverMessage || msg(err.code) }); }
     finally { setBusy(false); }
   };
 
   const remove = async (id) => {
     try { const r = await adapter.remove(id); if (r?.cart) setCart(r.cart); else reload(); clearPromo(); }
-    catch (err) { setFeedback({ type: 'error', text: msg(err.code) }); }
+    catch (err) { setFeedback({ type: 'error', text: err.serverMessage || msg(err.code) }); }
   };
 
   // ── Code promo (aperçu AVANT paiement ; aucune utilisation comptée ici) ───────
@@ -164,7 +164,7 @@ export default function CartBuilder({ adapter, admin = false, blocked = false, o
       setPromoApplied(r);
     } catch (err) {
       setPromoApplied(null);
-      setPromoError(msg(err.code));
+      setPromoError(err.serverMessage || msg(err.code));
     } finally { setPromoBusy(false); }
   };
 
@@ -174,7 +174,13 @@ export default function CartBuilder({ adapter, admin = false, blocked = false, o
       const result = await adapter.checkout(promoApplied?.code || promoCode.trim() || undefined);
       if (result?.url) { window.location.assign(result.url); return; } // paiement Stripe (client)
       onDone?.(result); // création directe (admin)
-    } catch (err) { setFeedback({ type: 'error', text: msg(err.code) }); setBusy(false); reload(); }
+    } catch (err) {
+      const text = err.serverMessage || msg(err.code);
+      if (err.code && String(err.code).startsWith('PROMO_')) setPromoError(text);
+      setFeedback({ type: 'error', text });
+      setBusy(false);
+      reload();
+    }
   };
 
   const total = cart.total || 0;

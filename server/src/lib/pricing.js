@@ -24,6 +24,13 @@ import { config } from '../config.js';
 import { fail } from './errors.js';
 import { billedHours } from './time.js';
 import { slotMatchesForfait } from './booking.js';
+import { expireAdminSubscriptionIfDue, refreshAdminMonthlyQuotaIfDue } from './subscriptions.js';
+import {
+  validatePromoForItems,
+  computeDiscountForItems,
+  normalizeSpaceType,
+  normalizeDuration,
+} from './promos.js';
 
 export const TIERS = ['NONE', 'ESSENTIEL', 'CONFORT', 'PREMIUM'];
 export const CATEGORIES = ['OPEN_SPACE', 'MEETING_ROOM', 'CONFIDENTIAL', 'PRIVATE_OFFICE'];
@@ -83,14 +90,19 @@ export function committedQuotaDays(userId) {
 
 // Charge le profil de tarification d'un utilisateur (lecture autoritaire du
 // quota/abonnement en base - ne jamais se fier au snapshot de session pour le
-// décompte). Renvoie un objet minimal pour `effectivePricing`.
+// décompte). Met à jour l'expiration et le quota mensuel des abonnements admin.
 const pricingUserStmt = db.prepare(
   `SELECT id, role, subscription_tier, subscription_status, subscription_source,
-          current_period_end, open_space_quota_used
+          current_period_start, current_period_end, open_space_quota_used, created_at
      FROM users WHERE id = ?`
 );
 export function loadPricingUser(userId) {
-  return pricingUserStmt.get(userId) || null;
+  if (!userId) return null;
+  let user = pricingUserStmt.get(userId) || null;
+  if (!user) return null;
+  user = expireAdminSubscriptionIfDue(user);
+  user = refreshAdminMonthlyQuotaIfDue(user);
+  return user;
 }
 
 /** Quota Open Space restant pour un utilisateur Essentiel (jours). */
@@ -180,4 +192,384 @@ export function effectivePricing({ user, space, startIso, endIso, seats = 1, tar
     return { cents, method: 'STRIPE_ONE_OFF', quotaDays: 0, baseCents, discountLabel: '−50 % Confort' };
   }
   return { cents: baseCents, method: 'STRIPE_ONE_OFF', quotaDays: 0, baseCents, discountLabel: null };
+}
+
+// ── Helpers de résolution unifiée (tarification + code promo) ─────────────────
+const spaceByIdStmt = db.prepare(`SELECT * FROM spaces WHERE id = ? AND active = 1`);
+
+const SPACE_TYPE_TO_CATEGORY = {
+  open_space: 'OPEN_SPACE',
+  meeting_room: 'MEETING_ROOM',
+  private_office: 'PRIVATE_OFFICE',
+  OPEN_SPACE: 'OPEN_SPACE',
+  MEETING_ROOM: 'MEETING_ROOM',
+  PRIVATE_OFFICE: 'PRIVATE_OFFICE',
+  CONFIDENTIAL: 'CONFIDENTIAL',
+};
+
+const DURATION_TO_TARIF = {
+  heure: 'heure',
+  hour: 'heure',
+  demi_journee: 'demi_journee',
+  half_day: 'demi_journee',
+  journee: 'journee',
+  full_day: 'journee',
+};
+
+function toSpaceCategory(raw) {
+  if (!raw) return null;
+  const key = String(raw).trim();
+  return SPACE_TYPE_TO_CATEGORY[key] || SPACE_TYPE_TO_CATEGORY[key.toLowerCase()] || SPACE_TYPE_TO_CATEGORY[key.toUpperCase()] || null;
+}
+
+function toTarifType(raw) {
+  if (raw == null || raw === '') return null;
+  return DURATION_TO_TARIF[String(raw).trim().toLowerCase()] || null;
+}
+
+function resolveSpaceInput(space, spaceId, spaceType) {
+  let resolved = null;
+  if (space && typeof space === 'object') {
+    resolved = space;
+  } else if (space != null && Number.isInteger(Number(space)) && Number(space) > 0) {
+    resolved = spaceByIdStmt.get(Number(space)) || null;
+  } else if (spaceId != null && Number.isInteger(Number(spaceId)) && Number(spaceId) > 0) {
+    resolved = spaceByIdStmt.get(Number(spaceId)) || null;
+  }
+  const catFromType = toSpaceCategory(spaceType);
+  if (resolved) {
+    return resolved.category ? resolved : { ...resolved, category: catFromType };
+  }
+  if (catFromType) {
+    return {
+      id: 0,
+      category: catFromType,
+      online_bookable: catFromType === 'OPEN_SPACE' || catFromType === 'MEETING_ROOM' ? 1 : 0,
+      exclusive: catFromType === 'MEETING_ROOM' || catFromType === 'PRIVATE_OFFICE' ? 1 : 0,
+      capacity: 1,
+    };
+  }
+  return null;
+}
+
+function buildSubscriptionRule(sub, user, subscriberDiscount) {
+  if (sub.method === 'SUBSCRIPTION_UNLIMITED') {
+    return {
+      type: 'subscription',
+      tier: user?.subscription_tier || null,
+      label: sub.discountLabel || 'Inclus',
+      discount: subscriberDiscount,
+    };
+  }
+  if (sub.method === 'SUBSCRIPTION_QUOTA') {
+    return {
+      type: 'subscription_quota',
+      tier: user?.subscription_tier || null,
+      label: sub.discountLabel || 'Inclus (quota)',
+      quotaDays: sub.quotaDays,
+      discount: subscriberDiscount,
+    };
+  }
+  if (subscriberDiscount > 0) {
+    return {
+      type: 'subscription_discount',
+      tier: user?.subscription_tier || null,
+      label: sub.discountLabel || 'Remise abonné',
+      discount: subscriberDiscount,
+    };
+  }
+  return null;
+}
+
+/**
+ * Calcule le prix détaillé d'une réservation en appliquant séquentiellement :
+ *   1. Tarif de base + avantages abonné (`effectivePricing`),
+ *   2. Validation et application du code promo interne (si `promoCode` fourni et
+ *      qu'il reste un montant > 0 après avantage abonné).
+ *
+ * @param {object} p
+ * @param {number|null} [p.userId] Identifiant du membre.
+ * @param {object|number|null} [p.space] Espace (objet ou id).
+ * @param {string|null} [p.spaceType] Catégorie/type d'espace si `space` partiel.
+ * @param {string|null} [p.duration] Durée (`heure`/`hour`, `demi_journee`/`half_day`, `journee`/`full_day`).
+ * @param {string} p.startIso Début (ISO/UTC).
+ * @param {string} p.endIso Fin (ISO/UTC).
+ * @param {number} [p.seats] Places demandées (inventaire).
+ * @param {string|null} [p.promoCode] Code promo interne éventuel.
+ * @returns {{basePrice:number, subscriberDiscount:number, promoDiscount:number, finalAmount:number, appliedRules:object[], method:string, quotaDays:number, promo:object|null}}
+ */
+export function calculateBookingPrice({
+  userId = null,
+  space = null,
+  spaceType = null,
+  duration = null,
+  startIso,
+  endIso,
+  seats = 1,
+  promoCode = null,
+}) {
+  const resolvedSpace = resolveSpaceInput(space, space?.id, spaceType);
+  if (!resolvedSpace) throw fail('ESPACE_INTROUVABLE');
+
+  if (duration != null && duration !== '' && !toTarifType(duration)) {
+    throw fail('TARIF_INDISPONIBLE');
+  }
+  const tarifType = toTarifType(duration) || 'heure';
+  const user = userId ? loadPricingUser(userId) : null;
+
+  const sub = effectivePricing({
+    user,
+    space: resolvedSpace,
+    startIso,
+    endIso,
+    seats,
+    tarifType,
+  });
+
+  const basePrice = sub.baseCents;
+  const afterSubCents = sub.cents;
+  const subscriberDiscount = Math.max(0, basePrice - afterSubCents);
+
+  const appliedRules = [];
+  const subRule = buildSubscriptionRule(sub, user, subscriberDiscount);
+  if (subRule) appliedRules.push(subRule);
+
+  let promo = null;
+  let promoDiscount = 0;
+  const cleanCode = promoCode != null ? String(promoCode).trim() : '';
+  if (cleanCode && afterSubCents > 0) {
+    const promoItem = {
+      space_category: resolvedSpace.category,
+      tarif_type: tarifType,
+      price_cents: afterSubCents,
+      base_cents: basePrice,
+      subscriber_discount_cents: subscriberDiscount,
+      hasSubscriberDiscount: subscriberDiscount > 0,
+    };
+    promo = validatePromoForItems({ code: cleanCode, userId, items: [promoItem] });
+    promoDiscount = computeDiscountForItems(promo, [promoItem]).totalDiscount;
+    appliedRules.push({
+      type: 'promo',
+      code: promo.code,
+      discountType: promo.discount_type,
+      discountValue: promo.discount_value,
+      discount: promoDiscount,
+    });
+  }
+
+  return {
+    basePrice,
+    subscriberDiscount,
+    promoDiscount,
+    finalAmount: Math.max(0, afterSubCents - promoDiscount),
+    appliedRules,
+    method: sub.method,
+    quotaDays: sub.quotaDays,
+    promo,
+  };
+}
+
+/**
+ * Calcule le détail tarifaire d'un panier multi-lignes (base + avantages
+ * abonné séquentiels sur le quota + code promo interne).
+ *
+ * Accepte aussi bien des créneaux bruts (`space`/`space_id`, `duration`/`tarif_type`,
+ * `startIso`/`start_at`, `endIso`/`end_at`, `seats`) que des lignes déjà tarifées
+ * (ex. `reservation_holds` portant `cost`/`price_cents` et `payment_method`).
+ *
+ * @param {object} p
+ * @param {number|null} [p.userId] Identifiant du membre.
+ * @param {Array<object>} [p.items] Lignes du panier.
+ * @param {string|null} [p.promoCode] Code promo interne éventuel.
+ * @returns {{basePrice:number, subscriberDiscount:number, promoDiscount:number, finalAmount:number, appliedRules:object[], promo:object|null, items:object[]}}
+ */
+export function calculateCartPricing({ userId = null, items = [], promoCode = null }) {
+  const list = Array.isArray(items) ? items : [];
+  if (!list.length) {
+    return {
+      basePrice: 0,
+      subscriberDiscount: 0,
+      promoDiscount: 0,
+      finalAmount: 0,
+      appliedRules: [],
+      promo: null,
+      items: [],
+    };
+  }
+
+  const baseUser = userId ? loadPricingUser(userId) : null;
+  let workingUser = baseUser ? { ...baseUser } : null;
+  const appliedRules = [];
+  const lineEntries = [];
+
+  for (const it of list) {
+    const rawDuration = it.tarif_type ?? it.tarifType ?? it.duration ?? null;
+    if (rawDuration != null && rawDuration !== '' && !toTarifType(rawDuration)) {
+      throw fail('TARIF_INDISPONIBLE');
+    }
+    const tarifType = toTarifType(rawDuration) || 'heure';
+    const rawSpaceType = it.space_category ?? it.spaceCategory ?? it.spaceType ?? it.space_type ?? it.category ?? null;
+    const resolvedSpace = resolveSpaceInput(it.space, it.space_id ?? it.spaceId, rawSpaceType);
+    const startIso = it.startIso ?? it.start_at ?? null;
+    const endIso = it.endIso ?? it.end_at ?? null;
+    const seats = it.seats ?? 1;
+
+    const hasExplicitPrice = it.price_cents != null || it.priceCents != null || it.cost != null;
+    const isPrecomputed = hasExplicitPrice && (
+      it.payment_method != null
+      || it.method != null
+      || it.base_cents != null
+      || it.baseCents != null
+      || it.subscriber_discount_cents != null
+      || it.subscriberDiscountCents != null
+      || !startIso
+      || !endIso
+    );
+
+    let basePrice;
+    let afterSubCents;
+    let subscriberDiscount;
+    let hasSubscriberDiscount;
+    let method;
+    let quotaDays;
+    let discountLabel = it.discountLabel ?? null;
+
+    if (isPrecomputed) {
+      afterSubCents = Math.max(0, Math.round(Number(it.price_cents ?? it.priceCents ?? it.cost ?? 0) || 0));
+      const explicitSubDisc = it.subscriber_discount_cents ?? it.subscriberDiscountCents;
+      if (it.base_cents != null || it.baseCents != null) {
+        basePrice = Math.max(0, Math.round(Number(it.base_cents ?? it.baseCents) || 0));
+      } else if (explicitSubDisc != null) {
+        basePrice = afterSubCents + Math.max(0, Math.round(Number(explicitSubDisc) || 0));
+      } else if (it.payment_method !== 'FREE_ADMIN' && resolvedSpace && startIso && endIso) {
+        try {
+          basePrice = effectivePricing({
+            user: null, space: resolvedSpace, startIso, endIso, seats, tarifType,
+          }).baseCents;
+        } catch {
+          basePrice = afterSubCents;
+        }
+      } else {
+        basePrice = afterSubCents;
+      }
+      subscriberDiscount = explicitSubDisc != null
+        ? Math.max(0, Math.round(Number(explicitSubDisc) || 0))
+        : Math.max(0, basePrice - afterSubCents);
+      hasSubscriberDiscount = Boolean(
+        it.hasSubscriberDiscount || it.has_subscriber_discount || subscriberDiscount > 0,
+      );
+      method = it.payment_method ?? it.method ?? (afterSubCents === 0 && hasSubscriberDiscount ? 'SUBSCRIPTION_UNLIMITED' : 'STRIPE_ONE_OFF');
+      quotaDays = Number(it.quota_days ?? it.quotaDays ?? 0) || 0;
+    } else {
+      if (!resolvedSpace) throw fail('ESPACE_INTROUVABLE');
+      const sub = effectivePricing({
+        user: workingUser,
+        space: resolvedSpace,
+        startIso,
+        endIso,
+        seats,
+        tarifType,
+      });
+      basePrice = sub.baseCents;
+      afterSubCents = sub.cents;
+      subscriberDiscount = Math.max(0, basePrice - afterSubCents);
+      hasSubscriberDiscount = subscriberDiscount > 0;
+      method = sub.method;
+      quotaDays = sub.quotaDays;
+      discountLabel = sub.discountLabel;
+      if (workingUser && sub.method === 'SUBSCRIPTION_QUOTA' && sub.quotaDays > 0) {
+        workingUser = {
+          ...workingUser,
+          open_space_quota_used: (Number(workingUser.open_space_quota_used) || 0) + sub.quotaDays,
+        };
+      }
+    }
+
+    const spaceCategoryVal = resolvedSpace?.category || toSpaceCategory(rawSpaceType);
+    const spaceTypeNormalized = normalizeSpaceType(spaceCategoryVal || rawSpaceType);
+    const durationNormalized = normalizeDuration(tarifType);
+
+    if (method === 'SUBSCRIPTION_UNLIMITED' || method === 'SUBSCRIPTION_QUOTA' || subscriberDiscount > 0) {
+      const rule = buildSubscriptionRule(
+        { method, quotaDays, discountLabel },
+        baseUser,
+        subscriberDiscount,
+      );
+      if (rule) appliedRules.push(rule);
+    }
+
+    lineEntries.push({
+      orig: it,
+      spaceCategory: spaceCategoryVal,
+      spaceType: spaceTypeNormalized,
+      tarifType,
+      duration: durationNormalized,
+      basePrice,
+      afterSubCents,
+      subscriberDiscount,
+      hasSubscriberDiscount,
+      method,
+      quotaDays,
+    });
+  }
+
+  const totalBasePrice = lineEntries.reduce((s, e) => s + e.basePrice, 0);
+  const totalSubscriberDiscount = lineEntries.reduce((s, e) => s + e.subscriberDiscount, 0);
+  const subtotalAfterSub = lineEntries.reduce((s, e) => s + e.afterSubCents, 0);
+
+  let promo = null;
+  let promoDiscount = 0;
+  let perItemDiscounts = lineEntries.map(() => 0);
+
+  const cleanCode = promoCode != null ? String(promoCode).trim() : '';
+  if (cleanCode && subtotalAfterSub > 0) {
+    const promoItems = lineEntries.map((e) => ({
+      space_category: e.spaceCategory,
+      spaceType: e.spaceType,
+      tarif_type: e.tarifType,
+      duration: e.duration,
+      price_cents: e.afterSubCents,
+      base_cents: e.basePrice,
+      subscriber_discount_cents: e.subscriberDiscount,
+      hasSubscriberDiscount: e.hasSubscriberDiscount,
+    }));
+    promo = validatePromoForItems({ code: cleanCode, userId, items: promoItems });
+    const computed = computeDiscountForItems(promo, promoItems);
+    promoDiscount = computed.totalDiscount;
+    perItemDiscounts = computed.perItemDiscounts;
+    appliedRules.push({
+      type: 'promo',
+      code: promo.code,
+      discountType: promo.discount_type,
+      discountValue: promo.discount_value,
+      discount: promoDiscount,
+    });
+  }
+
+  const detailedItems = lineEntries.map((e, i) => {
+    const itemPromoDisc = perItemDiscounts[i] || 0;
+    return {
+      ...e.orig,
+      space_category: e.spaceCategory,
+      spaceType: e.spaceType,
+      tarif_type: e.tarifType,
+      duration: e.duration,
+      basePrice: e.basePrice,
+      subscriberDiscount: e.subscriberDiscount,
+      promoDiscount: itemPromoDisc,
+      finalAmount: Math.max(0, e.afterSubCents - itemPromoDisc),
+      method: e.method,
+      quotaDays: e.quotaDays,
+    };
+  });
+
+  return {
+    basePrice: totalBasePrice,
+    subscriberDiscount: totalSubscriberDiscount,
+    promoDiscount,
+    finalAmount: Math.max(0, subtotalAfterSub - promoDiscount),
+    appliedRules,
+    promo,
+    items: detailedItems,
+  };
 }

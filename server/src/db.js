@@ -220,16 +220,67 @@ if (!emailLogCols.includes('message_id')) db.exec(`ALTER TABLE email_log ADD COL
 if (!emailLogCols.includes('updated_at')) db.exec(`ALTER TABLE email_log ADD COLUMN updated_at TEXT`);
 db.exec(`CREATE INDEX IF NOT EXISTS idx_email_log_message ON email_log(message_id)`);
 
-// Codes promo : colonne « limite par personne » (ajoutée après la 1re version du
-// système) et rattachement d'un code à une commande de réservation. `promo_codes`
-// et `promo_redemptions` sont créées par le schéma (CREATE TABLE IF NOT EXISTS).
-const promoCols = db.prepare(`PRAGMA table_info(promo_codes)`).all().map((c) => c.name);
-if (promoCols.length && !promoCols.includes('max_per_user')) {
-  db.exec(`ALTER TABLE promo_codes ADD COLUMN max_per_user INTEGER`);
-}
+// Rattachement d'un code promo à une commande de réservation.
 const orderCols = db.prepare(`PRAGMA table_info(reservation_orders)`).all().map((c) => c.name);
 if (orderCols.length && !orderCols.includes('promo_id')) {
   db.exec(`ALTER TABLE reservation_orders ADD COLUMN promo_id INTEGER`);
+}
+
+// Migration idempotente vers le système interne de codes promo : détecte
+// l'ancien schéma miroir Stripe (`stripe_coupon_id` présent ou `discount_type`
+// absent), purge les anciens codes et `promo_redemptions`, puis recrée
+// `promo_codes` et `promo_code_usages` proprement.
+const promoCols = db.prepare(`PRAGMA table_info(promo_codes)`).all().map((c) => c.name);
+const hasOldPromoSchema = promoCols.length > 0
+  && (promoCols.includes('stripe_coupon_id') || !promoCols.includes('discount_type'));
+if (hasOldPromoSchema) {
+  db.pragma('foreign_keys = OFF');
+  try {
+    const migratePromos = db.transaction(() => {
+      const curOrderCols = db.prepare(`PRAGMA table_info(reservation_orders)`).all().map((c) => c.name);
+      if (curOrderCols.includes('promo_id')) {
+        db.exec(`UPDATE reservation_orders SET promo_id = NULL WHERE promo_id IS NOT NULL`);
+      }
+      db.exec(`
+        DROP TABLE IF EXISTS promo_code_usages;
+        DROP TABLE IF EXISTS promo_redemptions;
+        DROP TABLE IF EXISTS promo_codes;
+        CREATE TABLE promo_codes (
+          id                          INTEGER PRIMARY KEY,
+          code                        TEXT    NOT NULL UNIQUE,
+          is_active                   INTEGER NOT NULL DEFAULT 1,
+          discount_type               TEXT    NOT NULL CHECK (discount_type IN ('percentage', 'fixed_amount')),
+          discount_value              INTEGER NOT NULL CHECK (discount_value > 0),
+          applicable_spaces           TEXT,
+          applicable_durations        TEXT,
+          stackable_with_subscription INTEGER NOT NULL DEFAULT 0,
+          valid_from                  TEXT,
+          valid_until                 TEXT,
+          max_total_uses              INTEGER,
+          max_uses_per_user           INTEGER,
+          created_at                  TEXT    NOT NULL DEFAULT (datetime('now')),
+          updated_at                  TEXT
+        );
+        CREATE TABLE promo_code_usages (
+          id               INTEGER PRIMARY KEY,
+          promo_code_id    INTEGER NOT NULL REFERENCES promo_codes(id) ON DELETE CASCADE,
+          user_id          INTEGER NOT NULL REFERENCES users(id),
+          booking_id       INTEGER REFERENCES reservations(id) ON DELETE SET NULL,
+          order_id         INTEGER REFERENCES reservation_orders(id) ON DELETE SET NULL,
+          discount_applied INTEGER NOT NULL DEFAULT 0,
+          used_at          TEXT    NOT NULL DEFAULT (datetime('now'))
+        );
+        CREATE INDEX idx_promo_code_usages_promo ON promo_code_usages(promo_code_id);
+        CREATE INDEX idx_promo_code_usages_promo_user ON promo_code_usages(promo_code_id, user_id);
+      `);
+    });
+    migratePromos();
+    console.log('[migration] Tables promo_codes et promo_code_usages recreees (systeme interne).');
+  } finally {
+    db.pragma('foreign_keys = ON');
+  }
+} else {
+  db.exec(`DROP TABLE IF EXISTS promo_redemptions`);
 }
 
 const spaceCols = db.prepare(`PRAGMA table_info(spaces)`).all().map((c) => c.name);
@@ -282,6 +333,8 @@ if (!subUserCols.includes('subscription_admin_note')) db.exec(`ALTER TABLE users
 const covResCols = db.prepare(`PRAGMA table_info(reservations)`).all().map((c) => c.name);
 if (!covResCols.includes('payment_method')) db.exec(`ALTER TABLE reservations ADD COLUMN payment_method TEXT`);
 if (!covResCols.includes('quota_days')) db.exec(`ALTER TABLE reservations ADD COLUMN quota_days REAL NOT NULL DEFAULT 0`);
+if (!covResCols.includes('promo_code')) db.exec(`ALTER TABLE reservations ADD COLUMN promo_code TEXT`);
+if (!covResCols.includes('promo_discount_cents')) db.exec(`ALTER TABLE reservations ADD COLUMN promo_discount_cents INTEGER NOT NULL DEFAULT 0`);
 const covHoldCols = db.prepare(`PRAGMA table_info(reservation_holds)`).all().map((c) => c.name);
 if (!covHoldCols.includes('payment_method')) db.exec(`ALTER TABLE reservation_holds ADD COLUMN payment_method TEXT`);
 if (!covHoldCols.includes('quota_days')) db.exec(`ALTER TABLE reservation_holds ADD COLUMN quota_days REAL NOT NULL DEFAULT 0`);

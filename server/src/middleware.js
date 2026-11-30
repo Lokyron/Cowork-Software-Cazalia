@@ -105,29 +105,40 @@ const CODE_TO_STATUS = {
   SUJET_INVALIDE: 400,
   // Bloc « Votre besoin » du bureau privatif : postes, durée ou date de début invalides.
   BESOIN_INVALIDE: 400,
+  PROMO_DEJA_EXISTANT: 409,
+  PROMO_INTROUVABLE: 404,
+  PROMO_INACTIVE: 400,
+  PROMO_PAS_ENCORE_ACTIF: 400,
+  PROMO_EXPIREE: 400,
+  PROMO_EPUISE: 400,
+  PROMO_DEJA_UTILISE: 400,
+  PROMO_NON_CUMULABLE: 400,
+  PROMO_NON_APPLICABLE: 400,
 };
 
 /**
  * Traduit une erreur métier en réponse HTTP.
  *
- * Seul le CODE d'erreur est renvoyé au client - jamais `err.message` ni la pile
- * d'appels, qui exposeraient chemins de fichiers, requêtes SQL et versions
- * (CWE-209). Un code inconnu retombe sur `fallbackStatus`.
+ * Seul le CODE d'erreur (et un éventuel message explicite sûr sur `err.details`
+ * ou sur un code métier répertorié) est renvoyé au client - jamais un message
+ * technique brut ni la pile d'appels, qui exposeraient chemins de fichiers,
+ * requêtes SQL et versions (CWE-209). Un code inconnu retombe sur `fallbackStatus`.
  *
  * @param {import('express').Response} res
- * @param {Error & {code?: string}} err Erreur levée par la couche métier.
+ * @param {Error & {code?: string, details?: string}} err Erreur levée par la couche métier.
  * @param {number} [fallbackStatus] Statut par défaut si le code n'est pas répertorié.
  * @param {Record<string, unknown>} [extra] Champs supplémentaires à joindre (ex. `slot_index`).
  * @returns {import('express').Response}
  */
 export function sendBusinessError(res, err, fallbackStatus = 400, extra) {
   const code = err.code || 'ERREUR';
+  const isKnownCode = Boolean(CODE_TO_STATUS[code]);
   const status = CODE_TO_STATUS[code] || fallbackStatus;
   // Une erreur dont le code n'est PAS un code métier répertorié n'a pas été
   // prévue : exception SQLite, erreur du SDK Stripe, bogue. Le client ne reçoit
   // toujours que le code (jamais le message ni la pile, cf. CWE-209), mais le
   // serveur la journalise, sans quoi ce genre de panne reste invisible.
-  if (!CODE_TO_STATUS[code]) {
+  if (!isKnownCode) {
     securityEvent('erreur_inattendue', {
       code,
       message: String(err?.message || '').slice(0, 300),
@@ -135,5 +146,11 @@ export function sendBusinessError(res, err, fallbackStatus = 400, extra) {
       stack: String(err?.stack || '').split('\n').slice(1, 4).join(' | ').slice(0, 500),
     });
   }
-  return res.status(status).json({ error: code, ...(extra || {}) });
+  const details = err?.details
+    || (isKnownCode && err?.message && err.message !== code ? err.message : null);
+  return res.status(status).json({
+    error: code,
+    ...(details ? { message: details } : {}),
+    ...(extra || {}),
+  });
 }

@@ -2,7 +2,6 @@
 import { Router } from 'express';
 import { config } from '../config.js';
 import { addHold, listCart, removeHold, startBookingCheckout, checkoutFree, previewPromo } from '../lib/cart.js';
-import { getStripe } from '../lib/settings.js';
 import { requireAuth, sendBusinessError } from '../middleware.js';
 
 export const cartRouter = Router();
@@ -45,23 +44,23 @@ cartRouter.delete('/cart/:id', requireAuth, (req, res) => {
 /**
  * POST /api/cart/promo/preview - prévisualise l'effet d'un code sur le panier
  * (remise et nouveau total) SANS rien enregistrer. Le code n'est comptabilisé
- * comme utilisé qu'à la confirmation du paiement (webhook).
+ * comme utilisé qu'à la confirmation.
  *
- * @returns 200 `{code, discount_cents, total_cents, new_total_cents, ...}`
- *          · 400 `PANIER_VIDE`/`PROMO_*`
+ * @returns 200 `{code, discount_type, discount_value, discount_cents, total_cents, new_total_cents}`
+ *          · 400/404 `PANIER_VIDE`/`PROMO_*`
  */
 cartRouter.post('/cart/promo/preview', requireAuth, async (req, res) => {
   try {
     const code = String(req.body?.code || '').trim();
-    if (!code) return res.status(400).json({ error: 'PROMO_INTROUVABLE' });
+    if (!code) return res.status(400).json({ error: 'PROMO_INTROUVABLE', message: 'Code promo introuvable.' });
     res.json(await previewPromo(req.user.id, code));
   } catch (err) { sendBusinessError(res, err, 400); }
 });
 
 /**
  * POST /api/cart/checkout - valide le panier de l'utilisateur connecté.
- *   • Membre : lance le PAIEMENT CB (session Stripe) ; les réservations sont
- *     créées à la confirmation du paiement (webhook). On renvoie l'URL Stripe.
+ *   • Membre : lance le PAIEMENT CB (session Stripe) si un reste à payer > 0 ;
+ *     sinon confirme directement (abonnement ou code promo 100 %).
  *   • Admin : réservation GRATUITE immédiate (un admin n'est jamais facturé,
  *     quel que soit le parcours utilisé). On renvoie `{free:true, ...}`.
  *
@@ -73,7 +72,6 @@ cartRouter.post('/cart/checkout', requireAuth, async (req, res) => {
     if (req.user.role === 'admin') {
       return res.json(await checkoutFree(req.user.id));
     }
-    if (!getStripe().enabled) return res.status(409).json({ error: 'PAIEMENT_INDISPONIBLE' });
     const baseUrl = config.publicBaseUrl || `${req.protocol}://${req.get('host')}`;
     const result = await startBookingCheckout(req.user.id, baseUrl, { promoCode: req.body?.promo_code || null });
     res.json(result);

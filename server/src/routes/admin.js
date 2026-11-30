@@ -38,7 +38,7 @@ import {
   deleteProspect,
   exportCsv,
 } from '../lib/prospects.js';
-import { listPromos } from '../lib/promos.js';
+import { listPromos, createPromo, updatePromo, deletePromo } from '../lib/promos.js';
 
 export const adminRouter = Router();
 
@@ -601,20 +601,37 @@ adminRouter.post('/orders/:id/abandon', (req, res) => {
   }
 });
 
-// ── Codes promotionnels (PASSERELLE lecture seule vers Stripe) ───────────────
-// Les codes sont créés et gérés dans le dashboard Stripe (source de vérité).
-// Cette route synchronise le miroir local depuis Stripe puis le renvoie : aucune
-// création/modification/suppression côté application (cf. lib/promos.js).
-/**
- * GET /api/admin/promos - synchronise le miroir depuis Stripe et renvoie les codes.
- * @returns 200 `{promos}` · 409 `STRIPE_NON_CONFIGURE`
- */
-adminRouter.get('/promos', async (_req, res) => {
+// ── Codes promotionnels internes (CRUD complet) ─────────────────────────────
+adminRouter.get('/promos', (_req, res) => {
   try {
-    res.json({ promos: await listPromos() });
+    res.json({ promos: listPromos() });
   } catch (err) {
-    if (err.code === 'STRIPE_NON_CONFIGURE') return res.status(409).json({ error: err.code });
     sendBusinessError(res, err, 500);
+  }
+});
+
+adminRouter.post('/promos', (req, res) => {
+  try {
+    res.status(201).json({ promo: createPromo(req.body || {}) });
+  } catch (err) {
+    sendBusinessError(res, err);
+  }
+});
+
+adminRouter.patch('/promos/:id', (req, res) => {
+  try {
+    res.json({ promo: updatePromo(Number(req.params.id), req.body || {}) });
+  } catch (err) {
+    sendBusinessError(res, err);
+  }
+});
+
+adminRouter.delete('/promos/:id', (req, res) => {
+  try {
+    deletePromo(Number(req.params.id));
+    res.json({ ok: true });
+  } catch (err) {
+    sendBusinessError(res, err);
   }
 });
 

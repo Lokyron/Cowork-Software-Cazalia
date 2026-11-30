@@ -10,10 +10,11 @@ import { config } from '../config.js';
 import { fail } from './errors.js';
 import { getStripe } from './settings.js';
 import { nowIso, parisLocalToUtcIso, toUtcIso } from './time.js';
-import {
-  createCustomer, createSubscriptionCheckoutSession, createBillingPortalSession, retrieveSubscription,
-  setSubscriptionCancelAtPeriodEnd,
-} from './stripe.js';
+
+// Chargement paresseux de stripe.js : les fonctions purement BDD (ex. expiration
+// et rafraîchissement de quota appelés depuis pricing.js) restent ainsi
+// utilisables même dans un contexte où le SDK Stripe n'est pas installé.
+const loadStripeLib = () => import('./stripe.js');
 
 export const SUB_TIERS = ['ESSENTIEL', 'CONFORT', 'PREMIUM'];
 
@@ -65,6 +66,40 @@ const expireAdminSubStmt = db.prepare(
       subscription_cancel_at_period_end = 0
     WHERE id = ?`
 );
+const refreshAdminQuotaStmt = db.prepare(
+  `UPDATE users SET open_space_quota_used = 0, current_period_start = ? WHERE id = ?`
+);
+
+function parseUtcTimestamp(raw) {
+  if (!raw) return null;
+  const s = String(raw).trim();
+  const normalized = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(\.\d+)?$/.test(s)
+    ? `${s.replace(' ', 'T')}Z`
+    : s;
+  const ms = Date.parse(normalized);
+  return Number.isFinite(ms) ? new Date(ms) : null;
+}
+
+function addMonthsClampedUtc(anchorDate, months) {
+  const totalMonths = anchorDate.getUTCFullYear() * 12 + anchorDate.getUTCMonth() + months;
+  const targetYear = Math.floor(totalMonths / 12);
+  const targetMonth = totalMonths % 12;
+  const maxDay = new Date(Date.UTC(targetYear, targetMonth + 1, 0)).getUTCDate();
+  const targetDay = Math.min(anchorDate.getUTCDate(), maxDay);
+  return new Date(Date.UTC(
+    targetYear,
+    targetMonth,
+    targetDay,
+    anchorDate.getUTCHours(),
+    anchorDate.getUTCMinutes(),
+    anchorDate.getUTCSeconds(),
+    anchorDate.getUTCMilliseconds(),
+  ));
+}
+
+function isAdminActive(user) {
+  return user?.subscription_source === 'admin' && user?.subscription_status === 'active';
+}
 
 /**
  * Si l'utilisateur porte un abonnement offert par l'admin dont l'échéance est
@@ -73,7 +108,7 @@ const expireAdminSubStmt = db.prepare(
  */
 export function expireAdminSubscriptionIfDue(user) {
   if (!user) return null;
-  if (user.subscription_source !== 'admin' || user.subscription_status !== 'active') return user;
+  if (!isAdminActive(user)) return user;
   if (!user.current_period_end) return user;
   const endMs = Date.parse(user.current_period_end);
   if (!Number.isFinite(endMs) || endMs > Date.now()) return user;
@@ -86,6 +121,43 @@ export function expireAdminSubscriptionIfDue(user) {
     subscription_admin_note: null,
     current_period_end: null,
     subscription_cancel_at_period_end: 0,
+  };
+}
+
+/**
+ * Si l'utilisateur porte un abonnement offert par l'admin actif et non expiré,
+ * vérifie si plus d'un mois s'est écoulé depuis `current_period_start` (ou
+ * `created_at` si null). Si oui, avance `current_period_start` d'un mois
+ * (jusqu'à la période courante) et remet `open_space_quota_used = 0` en base.
+ */
+export function refreshAdminMonthlyQuotaIfDue(user) {
+  if (!user) return null;
+  if (!isAdminActive(user)) return user;
+  if (user.current_period_end) {
+    const endMs = Date.parse(user.current_period_end);
+    if (Number.isFinite(endMs) && endMs <= Date.now()) return user;
+  }
+  const anchor = parseUtcTimestamp(user.current_period_start || user.created_at);
+  if (!anchor) return user;
+
+  const now = new Date();
+  const nowMs = now.getTime();
+  if (nowMs <= anchor.getTime()) return user;
+
+  const roughDiff = (now.getUTCFullYear() - anchor.getUTCFullYear()) * 12
+    + (now.getUTCMonth() - anchor.getUTCMonth());
+  let monthsElapsed = Math.max(0, roughDiff - 1);
+  while (addMonthsClampedUtc(anchor, monthsElapsed + 1).getTime() <= nowMs) {
+    monthsElapsed += 1;
+  }
+  if (monthsElapsed < 1) return user;
+
+  const nextStartIso = addMonthsClampedUtc(anchor, monthsElapsed).toISOString();
+  refreshAdminQuotaStmt.run(nextStartIso, user.id);
+  return {
+    ...user,
+    current_period_start: nextStartIso,
+    open_space_quota_used: 0,
   };
 }
 
@@ -143,6 +215,7 @@ function tierOfSubscription(sub) {
 // ── Souscription (parcours membre) ───────────────────────────────────────────
 async function ensureCustomerId(user) {
   if (user.stripe_customer_id) return user.stripe_customer_id;
+  const { createCustomer } = await loadStripeLib();
   const customer = await createCustomer({ email: user.email, name: user.display_name, userId: user.id });
   setCustomerId.run(customer.id, user.id);
   return customer.id;
@@ -170,6 +243,7 @@ export async function startSubscriptionCheckout(userId, tier, baseUrl) {
     throw fail('DEJA_ABONNE');
   }
   const customerId = await ensureCustomerId(user);
+  const { createSubscriptionCheckoutSession } = await loadStripeLib();
   const session = await createSubscriptionCheckoutSession({ customerId, priceId, userId, tier, baseUrl });
   return { url: session.url };
 }
@@ -186,6 +260,7 @@ export async function startBillingPortal(userId, baseUrl) {
   if (!user) throw fail('UTILISATEUR_INTROUVABLE');
   if (!getStripe().enabled) throw fail('ABONNEMENT_INDISPONIBLE');
   if (user.subscription_source === 'admin' || !user.stripe_customer_id) throw fail('AUCUN_ABONNEMENT');
+  const { createBillingPortalSession } = await loadStripeLib();
   const session = await createBillingPortalSession({ customerId: user.stripe_customer_id, baseUrl });
   return { url: session.url };
 }
@@ -196,8 +271,9 @@ export async function startBillingPortal(userId, baseUrl) {
  * @returns {{tier:string, status:string, source:string, current_period_end:string|null, cancel_at_period_end:boolean, quota_used:number, quota_total:number}}
  */
 export function getSubscriptionSummary(userId) {
-  const u = expireAdminSubscriptionIfDue(getUser.get(userId));
+  let u = expireAdminSubscriptionIfDue(getUser.get(userId));
   if (!u) throw fail('UTILISATEUR_INTROUVABLE');
+  u = refreshAdminMonthlyQuotaIfDue(u);
   return {
     tier: u.subscription_tier || 'NONE',
     status: u.subscription_status || 'none',
@@ -229,6 +305,7 @@ export async function setCancellation(userId, cancel) {
   // Un abonnement déjà résilié (statut canceled) n'a plus rien à programmer.
   if (!user.stripe_subscription_id || user.subscription_status === 'canceled') throw fail('AUCUN_ABONNEMENT');
 
+  const { setSubscriptionCancelAtPeriodEnd } = await loadStripeLib();
   const sub = await setSubscriptionCancelAtPeriodEnd(user.stripe_subscription_id, cancel);
   // On n'attend pas le webhook pour rendre la main : l'espace client doit
   // refléter la demande immédiatement. Le webhook confirmera ensuite.
@@ -253,6 +330,7 @@ function resolveUserForSub(sub) {
 export function applySubscriptionActive(sub) {
   const user = resolveUserForSub(sub);
   if (!user) return { matched: false };
+  if (isAdminActive(user)) return { matched: false, skippedAdmin: true };
   const { start, end } = periodFromSubscription(sub);
   const tier = tierOfSubscription(sub) || 'NONE';
   const status = mapStatus(sub.status);
@@ -272,6 +350,7 @@ export function applySubscriptionActive(sub) {
 export function applySubscriptionUpdate(sub) {
   const user = resolveUserForSub(sub) || getUserBySubscription.get(sub.id);
   if (!user) return { matched: false };
+  if (isAdminActive(user)) return { matched: false, skippedAdmin: true };
   const { start, end } = periodFromSubscription(sub);
   const tier = tierOfSubscription(sub) || user.subscription_tier || 'NONE';
   const status = mapStatus(sub.status);
@@ -289,6 +368,7 @@ export function applyInvoicePaid(invoice) {
   let user = subId ? getUserBySubscription.get(subId) : null;
   if (!user && invoice?.customer) user = getUserByCustomer.get(String(invoice.customer));
   if (!user) return { matched: false };
+  if (isAdminActive(user)) return { matched: false, skippedAdmin: true };
   // Période depuis les lignes de facture (abonnement). Repli : conserve l'existant.
   const line = invoice?.lines?.data?.[0];
   const start = line?.period?.start ? new Date(line.period.start * 1000).toISOString() : user.current_period_start;
@@ -301,6 +381,7 @@ export function applyInvoicePaid(invoice) {
 export function applySubscriptionDeleted(sub) {
   const user = resolveUserForSub(sub) || getUserBySubscription.get(sub.id);
   if (!user) return { matched: false };
+  if (isAdminActive(user)) return { matched: false, skippedAdmin: true };
   clearSubStmt.run({ id: user.id });
   return { matched: true, userId: user.id };
 }
@@ -312,6 +393,7 @@ export function applySubscriptionDeleted(sub) {
 export async function activateFromCheckoutSession(session) {
   const subId = typeof session.subscription === 'string' ? session.subscription : session.subscription?.id;
   if (!subId) return { matched: false };
+  const { retrieveSubscription } = await loadStripeLib();
   const sub = await retrieveSubscription(subId);
   if (!sub) return { matched: false };
   // Propage le contexte de la session si l'abonnement n'a pas de métadonnées.

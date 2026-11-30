@@ -10,7 +10,7 @@
 //     effet sans redémarrage.
 
 import Stripe from 'stripe';
-import { getStripe, getSetting, setSetting } from './settings.js';
+import { getStripe } from './settings.js';
 
 /**
  * Client Stripe construit avec la clé secrète courante, ou `null` si absente.
@@ -22,96 +22,8 @@ function client() {
   return new Stripe(secretKey);
 }
 
-// Exposé pour les autres modules (lib/promos.js) : réutilise la même fabrique de
-// client (clé lue à chaud) plutôt que d'en recréer une.
+// Fabrique de client Stripe partagée (clé lue à chaud).
 export { client as getClient };
-
-// ── Produits « formule » persistants ─────────────────────────────────────────
-// La restriction d'un coupon à une formule précise (ex. « Journée » uniquement)
-// passe par `coupon.applies_to.products`, qui exige un Produit Stripe PERSISTANT.
-// Le checkout paie des montants dynamiques (prix ad-hoc) : on garde `price_data`
-// mais on le rattache à l'un de ces trois produits via `price_data.product`.
-// Les ids sont créés une fois puis mémorisés en réglages (clé `stripe_formules`).
-//
-// ⚠️ En cas de bascule vers un autre compte Stripe (test → live, rotation), les
-// ids mémorisés n'existeront plus : vider le réglage `stripe_formules` force leur
-// recréation.
-const FORMULE_NAMES = {
-  heure: 'Formule Heure',
-  demi_journee: 'Formule Demi-Journée - Open Space',
-  journee: 'Formule Journée - Open Space',
-};
-
-const FORMULE_NAME_ALIASES = {
-  'cazalia - formule heure': 'heure',
-  'cazalia - formule demi-journee': 'demi_journee',
-  'cazalia - formule demi-journée': 'demi_journee',
-  'cazalia - formule demi-journee - open space': 'demi_journee',
-  'cazalia - formule demi-journée - open space': 'demi_journee',
-  'cazalia - formule journee': 'journee',
-  'cazalia - formule journée': 'journee',
-  'cazalia - formule journee - open space': 'journee',
-  'cazalia - formule journée - open space': 'journee',
-};
-
-/**
- * Retrouve la clé de formule (`heure` | `demi_journee` | `journee`) à partir
- * du nom d'un produit Stripe (insensible à la casse), ou null.
- */
-export function tarifKeyForProductName(name) {
-  const clean = String(name || '').trim().toLowerCase();
-  return FORMULE_NAME_ALIASES[clean] || null;
-}
-
-/**
- * Garantit l'existence des trois produits « formule » et renvoie leurs ids.
- * @param {Stripe} stripe Client Stripe.
- * @returns {Promise<{heure:string, demi_journee:string, journee:string}>}
- */
-// Les ids mémorisés sont vérifiés UNE FOIS par démarrage : un produit supprimé
-// ou archivé dans le tableau de bord Stripe ne se voit pas autrement, et c'est
-// la création de la session Checkout qui échouerait, avec un code Stripe brut.
-let formulesVerifiees = false;
-
-export async function ensureFormuleProducts(stripe) {
-  const cached = getSetting('stripe_formules', null) || {};
-  if (formulesVerifiees && cached.heure && cached.demi_journee && cached.journee) return cached;
-
-  const ids = {};
-  let activeProducts = null;
-  for (const [key, name] of Object.entries(FORMULE_NAMES)) {
-    const id = cached[key];
-    if (id) {
-      try {
-        const existing = await stripe.products.retrieve(id);
-        // Un produit archivé n'accepte plus de nouveau prix : il faut le recréer.
-        if (existing && !existing.deleted && existing.active !== false) { ids[key] = id; continue; }
-      } catch {
-        /* supprimé, ou appartenant à un autre compte : on cherche ou on recrée ci-dessous. */
-      }
-    }
-    if (!activeProducts) {
-      try { activeProducts = (await stripe.products.list({ active: true, limit: 100 })).data || []; }
-      catch { activeProducts = []; }
-    }
-    const matched = activeProducts.find(
-      (p) => p?.metadata?.formule === key || tarifKeyForProductName(p?.name) === key,
-    );
-    if (matched) { ids[key] = matched.id; continue; }
-
-    const product = await stripe.products.create({
-      name: `Cazalia - ${name}`,
-      metadata: { formule: key },
-    });
-    ids[key] = product.id;
-  }
-
-  if (ids.heure !== cached.heure || ids.demi_journee !== cached.demi_journee || ids.journee !== cached.journee) {
-    setSetting('stripe_formules', ids);
-  }
-  formulesVerifiees = true;
-  return ids;
-}
 
 /**
  * Crée une session Checkout pour PAYER une réservation (ou un panier de créneaux).
@@ -120,58 +32,45 @@ export async function ensureFormuleProducts(stripe) {
  *
  * @param {object} params
  * @param {number} params.userId Membre qui réserve.
- * @param {Array<{price_cents:number,label:string,tarif_type:string}>} params.items Lignes à facturer.
+ * @param {Array<{price_cents:number,final_cents?:number,label?:string}>} params.items Lignes à facturer.
  * @param {string} params.baseUrl Origine publique (URL de retour).
- * @param {string|null} [params.promotionCodeId] Promotion Code Stripe à appliquer
- *        (déjà validé côté serveur). La saisie libre de code sur la page Stripe
- *        est désactivée : seuls les codes validés par Cazalia sont appliqués, ce
- *        qui permet de faire respecter la limite « par personne ».
+ * @param {{id:number}|null} [params.promo] Code promo interne déjà validé et ventilé.
+ * @param {number} [params.discountCents] Remise promo totale appliquée (en centimes).
  * @returns {Promise<import('stripe').Stripe.Checkout.Session>}
  * @throws {Error} `STRIPE_NON_CONFIGURE`.
  */
-export async function createBookingCheckoutSession({ userId, items, baseUrl, promotionCodeId = null }) {
+export async function createBookingCheckoutSession({ userId, items, baseUrl, promo = null, discountCents = 0 }) {
   const stripe = client();
   if (!stripe) { const e = new Error('STRIPE_NON_CONFIGURE'); e.code = 'STRIPE_NON_CONFIGURE'; throw e; }
   const base = String(baseUrl || '').replace(/\/$/, '');
-  // Chaque ligne est rattachée au produit « formule » correspondant (via
-  // `price_data.product`) pour que les coupons restreints à une formule
-  // (applies_to.products) ne s'appliquent qu'aux bonnes lignes. Repli sur un
-  // libellé ad-hoc si le type de tarif est inconnu (ne devrait pas arriver).
-  const formules = await ensureFormuleProducts(stripe);
-  // Les lignes couvertes par l'abonnement (0 €) ne sont PAS facturées : on les
-  // exclut de la session Stripe (Checkout refuse un montant nul). Elles restent
-  // dans le payload de la commande et deviennent des réservations au webhook.
-  const line_items = items.filter((it) => it.price_cents > 0).map((it) => {
-    const productId = formules[it.tarif_type];
-    return {
+  // Les lignes à 0 € (couvertes par l'abonnement ou entièrement remisées par
+  // un code promo ciblé) sont exclues de la session Stripe (Checkout refuse un
+  // montant nul). Elles restent dans le payload de la commande et deviennent des
+  // réservations au webhook.
+  const line_items = items
+    .filter((it) => (it.final_cents ?? it.price_cents) > 0)
+    .map((it) => ({
       quantity: 1,
       price_data: {
         currency: 'eur',
-        unit_amount: it.price_cents,
-        ...(productId
-          ? { product: productId }
-          : { product_data: { name: it.label || 'Réservation Cazalia' } }),
+        unit_amount: it.final_cents ?? it.price_cents,
+        product_data: { name: it.label || 'Réservation Cazalia' },
       },
-    };
-  });
+    }));
+  const metadata = {
+    kind: 'booking',
+    user_id: String(userId),
+    promo_code_id: promo ? String(promo.id) : '',
+    discount_applied: String(discountCents || 0),
+  };
   return stripe.checkout.sessions.create({
     mode: 'payment',
     payment_method_types: ['card'],
-    // Pas de `payment_method_collection` ici : Stripe le refuse hors abonnement
-    // (« You can only set `payment_method_collection` if there are recurring
-    // prices »), ce qui faisait échouer tout le tunnel de réservation. Le
-    // comportement voulu est de toute façon celui par défaut en mode 'payment' :
-    // un total de 0 € (code promo à 100 %) se règle sans saisie de carte, avec
-    // payment_status = 'no_payment_required', que le webhook traite comme une
-    // réservation gratuite.
+    // Pas de `payment_method_collection` ici : Stripe le refuse hors abonnement.
     client_reference_id: String(userId),
-    metadata: { kind: 'booking', user_id: String(userId) },
+    metadata,
+    payment_intent_data: { metadata: { ...metadata } },
     line_items,
-    // Le code promo est saisi et VALIDÉ côté Cazalia (tunnel de réservation), puis
-    // appliqué ici. On n'active pas `allow_promotion_codes` (saisie libre sur la
-    // page Stripe) : c'est incompatible avec `discounts`, et cela contournerait la
-    // limite « par personne » que Stripe ne sait pas gérer pour un code partagé.
-    ...(promotionCodeId ? { discounts: [{ promotion_code: promotionCodeId }] } : {}),
     success_url: `${base}/mon-espace?reservation=success`,
     cancel_url: `${base}/mon-espace?reservation=cancel`,
   });

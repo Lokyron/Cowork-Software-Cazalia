@@ -13,7 +13,7 @@
 
 import { db } from '../db.js';
 import { insertReservation, availableSeats } from './booking.js';
-import { recordRedemption } from './promos.js';
+import { recordPromoUsage } from './promos.js';
 import { retrieveCheckoutSession } from './stripe.js';
 
 const insertOrder = db.prepare(
@@ -89,6 +89,12 @@ export const fulfillOrder = db.transaction((sessionId, paymentIntent = null, amo
     });
   }
 
+  const promoRow = order.promo_id
+    ? db.prepare(`SELECT code FROM promo_codes WHERE id = ?`).get(order.promo_id)
+    : null;
+  const orderPromoCode = promoRow?.code || null;
+
+  let totalPromoDiscount = 0;
   for (const it of items) {
     // Disponibilité « confirmées » uniquement (hors verrous) : les résas déjà
     // insérées dans CETTE transaction sont comptées (status='confirmed').
@@ -96,15 +102,34 @@ export const fulfillOrder = db.transaction((sessionId, paymentIntent = null, amo
     if (left < it.seats) conflicts.push({ space_id: it.space_id, start_at: it.start_at, end_at: it.end_at, seats: it.seats, seats_left: left });
     // Mode de couverture figé au moment du panier. Les lignes couvertes par
     // l'abonnement (SUBSCRIPTION_*) sont « payées » à 0 € (payment_status 'free') ;
-    // seules les lignes STRIPE_ONE_OFF ont été réellement encaissées.
+    // seules les lignes STRIPE_ONE_OFF peuvent avoir été encaissées (ou
+    // intégralement remisées par un code promo sur un panier mixte).
     const method = it.payment_method || 'STRIPE_ONE_OFF';
     const paid = method === 'STRIPE_ONE_OFF';
+    const hasExplicitFinal = it.final_cents != null;
+    const hasExplicitDiscount = it.promo_discount_cents != null;
+    const itemPaidCents = paid
+      ? (hasExplicitFinal
+          ? Math.max(0, Math.round(Number(it.final_cents)))
+          : (ventile.has(it) ? ventile.get(it) : null))
+      : 0;
+    const itemDiscount = paid
+      ? (hasExplicitDiscount
+          ? Math.max(0, Math.round(Number(it.promo_discount_cents)))
+          : (orderPromoCode && itemPaidCents != null
+              ? Math.max(0, (it.price_cents || 0) - itemPaidCents)
+              : 0))
+      : 0;
+    totalPromoDiscount += itemDiscount;
+    const paymentStatus = paid && (itemPaidCents === null || itemPaidCents > 0) ? 'paid' : 'free';
     const reservationId = insertReservation({
       userId: order.user_id, spaceId: it.space_id, startIso: it.start_at, endIso: it.end_at,
       seats: it.seats, priceCents: it.price_cents, tarifType: it.tarif_type,
-      // Lignes couvertes par l'abonnement : rien n'a été encaissé.
-      paidCents: paid ? (ventile.has(it) ? ventile.get(it) : null) : 0,
-      paymentStatus: paid ? 'paid' : 'free', paymentMethod: method, quotaDays: it.quota_days || 0,
+      // Lignes couvertes par l'abonnement ou remisées à 100 % : rien encaissé.
+      paidCents: itemPaidCents,
+      paymentStatus, paymentMethod: method, quotaDays: it.quota_days || 0,
+      promoCode: itemDiscount > 0 ? orderPromoCode : null,
+      promoDiscountCents: itemDiscount,
       stripeSessionId: sessionId, paymentIntent,
     });
     // Décompte du quota (une seule fois, dans la transaction idempotente).
@@ -114,7 +139,15 @@ export const fulfillOrder = db.transaction((sessionId, paymentIntent = null, amo
   markOrderPaid.run({ id: order.id, pi: paymentIntent, amount_paid_cents: amountPaidCents });
   // Comptabilise l'utilisation du code promo (limite par personne / globale).
   // Dans la transaction idempotente : ne s'exécute qu'une fois par commande.
-  if (order.promo_id) recordRedemption({ promoId: order.promo_id, userId: order.user_id, orderId: order.id });
+  if (order.promo_id) {
+    recordPromoUsage({
+      promoCodeId: order.promo_id,
+      userId: order.user_id,
+      bookingId: created[0] || null,
+      orderId: order.id,
+      discountApplied: totalPromoDiscount,
+    });
+  }
   clearUserHolds.run(order.user_id); // vide le panier : les places sont désormais réservées
   return { created, conflicts, alreadyProcessed: false, userId: order.user_id };
 });
