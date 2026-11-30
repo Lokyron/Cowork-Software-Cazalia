@@ -53,19 +53,28 @@ export default function AdminUpdate() {
   }, [load]);
 
   // Suivi d'une mise à jour en cours : on interroge l'API jusqu'à done/failed/idle.
+  // Pendant le redémarrage du service Node, le proxy renvoie brièvement 502/503 :
+  // on ignore ces coupures transitoires et on continue de poller.
   const startPolling = useCallback(() => {
     if (pollRef.current) clearInterval(pollRef.current);
     pollRef.current = setInterval(async () => {
-      const d = await load();
-      const state = d?.status?.state;
-      if (state !== 'running') {
-        clearInterval(pollRef.current);
-        pollRef.current = null;
-        if (state === 'done') setNotice('Mise à jour installée. L’interface a été rechargée.');
-        if (state === 'failed') setError(`Échec : ${d?.status?.message || 'raison inconnue'}. La version précédente a été remise en place.`);
+      try {
+        const d = await api.get('/admin/update');
+        setData(d);
+        setError(null);
+        const state = d?.status?.state;
+        if (state !== 'running') {
+          clearInterval(pollRef.current);
+          pollRef.current = null;
+          if (state === 'done') setNotice('Mise à jour installée. L’interface a été rechargée.');
+          if (state === 'failed') setError(`Échec : ${d?.status?.message || 'raison inconnue'}. La version précédente a été remise en place.`);
+        }
+      } catch (e) {
+        if (e?.status === 502 || e?.status === 503 || e?.status === 504 || !e?.status) return;
+        setError(msg(e));
       }
     }, 3000);
-  }, [load]);
+  }, []);
 
   useEffect(() => {
     if (data?.status?.state === 'running' && !pollRef.current) startPolling();

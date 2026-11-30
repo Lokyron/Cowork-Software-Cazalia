@@ -109,7 +109,7 @@ CREATE TABLE IF NOT EXISTS reservations (
   CHECK (end_at > start_at)
 );
 CREATE INDEX IF NOT EXISTS idx_res_space_time ON reservations(space_id, start_at, end_at) WHERE status = 'confirmed';
-CREATE UNIQUE INDEX IF NOT EXISTS idx_reservations_ref ON reservations(ref);
+-- Note : idx_reservations_ref est créé dans db.js après ALTER TABLE reservations ADD COLUMN ref.
 
 -- Journal complet des manipulations sur une réservation (création, déplacement,
 -- modification de note, annulation, remboursement…).
