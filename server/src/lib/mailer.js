@@ -113,11 +113,15 @@ function dropEmptyCalendar(bodyHtml, full) {
 function fillBlocks(bodyHtml, full) {
   const wifiBlock = full.wifi_voucher ? interpolate(voucherBox, full) : '';
   const accessBlock = full.access_pin ? interpolate(accessBox, full) : '';
+  const refRow = full.ref
+    ? `<tr><td style="padding:6px 0;color:#5b6577;">Référence</td><td style="padding:6px 0;text-align:right;font-weight:600;">${escapeHtml(full.ref)}</td></tr>`
+    : '';
   const pricingRows = full.pricing_rows
     || `<tr><td style="padding:6px 0;color:#5b6577;">Montant</td><td style="padding:6px 0;text-align:right;font-weight:600;">${escapeHtml(full.price ?? '')}</td></tr>`;
   return dropEmptyCalendar(bodyHtml, full)
     .replace(/\{\{\s*wifi_block\s*\}\}/g, wifiBlock)
     .replace(/\{\{\s*access_block\s*\}\}/g, accessBlock)
+    .replace(/\{\{\s*ref_row\s*\}\}/g, refRow)
     .replace(/\{\{\s*pricing_rows\s*\}\}/g, pricingRows);
 }
 
@@ -587,6 +591,7 @@ export function reservationPricingRows(r) {
 export function reservationVars(r) {
   const price = reservationPriceLabel(r);
   return {
+    ref: r.ref || '',
     space_name: r.space_name,
     booking_date: fmtDate(r.start_at),
     booking_time: `${fmtTime(r.start_at)} - ${fmtTime(r.end_at)}`,

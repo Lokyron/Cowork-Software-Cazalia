@@ -37,6 +37,7 @@ const baseUrl = () => (config.publicBaseUrl || 'https://cazalia.fr').replace(/\/
 function sampleVars() {
   const a = getArrival();
   return {
+    ref: 'CAZ-2026-00142',
     client_name: 'Marie Dupont', first_name: 'Marie', space_name: 'Salle Focus',
     booking_date: 'lun. 14 oct. 2026', booking_time: '09:00 - 12:00',
     price: '20,00 €', credits_cost: '20,00 €',

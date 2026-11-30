@@ -197,6 +197,7 @@ export default function Landing() {
           <Link to="/cgv">CGV</Link>
           <Link to="/cgu#confidentialite">Confidentialité</Link>
           <Link to="/reclamation">Réclamation</Link>
+          <Link to="/newsletter">Newsletter</Link>
         </nav>
         <span className="muted">© {new Date().getFullYear()} - Espace de co-working</span>
       </footer>

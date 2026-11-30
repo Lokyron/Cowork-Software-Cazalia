@@ -104,10 +104,26 @@ CREATE TABLE IF NOT EXISTS reservations (
   refunded_cents    INTEGER NOT NULL DEFAULT 0,           -- montant remboursé confirmé par Stripe
   refunded_at       TEXT,                                 -- horodatage du remboursement (ISO/UTC)
   note         TEXT,                                  -- note libre (admin)
+  ref          TEXT,                                  -- référence lisible unique (ex. CAZ-2026-00142)
   created_at   TEXT    NOT NULL DEFAULT (datetime('now')),
   CHECK (end_at > start_at)
 );
 CREATE INDEX IF NOT EXISTS idx_res_space_time ON reservations(space_id, start_at, end_at) WHERE status = 'confirmed';
+CREATE UNIQUE INDEX IF NOT EXISTS idx_reservations_ref ON reservations(ref);
+
+-- Journal complet des manipulations sur une réservation (création, déplacement,
+-- modification de note, annulation, remboursement…).
+CREATE TABLE IF NOT EXISTS reservation_events (
+  id             INTEGER PRIMARY KEY,
+  reservation_id INTEGER NOT NULL REFERENCES reservations(id) ON DELETE CASCADE,
+  event_type     TEXT    NOT NULL,
+  actor_user_id  INTEGER,
+  actor_role     TEXT,
+  actor_name     TEXT,
+  details_json   TEXT,
+  created_at     TEXT    NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_res_events_res ON reservation_events(reservation_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_res_user ON reservations(user_id);
 
 

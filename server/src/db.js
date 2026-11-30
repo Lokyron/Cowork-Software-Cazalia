@@ -335,6 +335,20 @@ if (!covResCols.includes('payment_method')) db.exec(`ALTER TABLE reservations AD
 if (!covResCols.includes('quota_days')) db.exec(`ALTER TABLE reservations ADD COLUMN quota_days REAL NOT NULL DEFAULT 0`);
 if (!covResCols.includes('promo_code')) db.exec(`ALTER TABLE reservations ADD COLUMN promo_code TEXT`);
 if (!covResCols.includes('promo_discount_cents')) db.exec(`ALTER TABLE reservations ADD COLUMN promo_discount_cents INTEGER NOT NULL DEFAULT 0`);
+if (!covResCols.includes('ref')) db.exec(`ALTER TABLE reservations ADD COLUMN ref TEXT`);
+db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_reservations_ref ON reservations(ref)`);
+db.exec(`UPDATE reservations SET ref = 'CAZ-' || COALESCE(strftime('%Y', created_at), '2026') || '-' || printf('%05d', id) WHERE ref IS NULL`);
+db.exec(`CREATE TABLE IF NOT EXISTS reservation_events (
+  id             INTEGER PRIMARY KEY,
+  reservation_id INTEGER NOT NULL REFERENCES reservations(id) ON DELETE CASCADE,
+  event_type     TEXT    NOT NULL,
+  actor_user_id  INTEGER,
+  actor_role     TEXT,
+  actor_name     TEXT,
+  details_json   TEXT,
+  created_at     TEXT    NOT NULL DEFAULT (datetime('now'))
+)`);
+db.exec(`CREATE INDEX IF NOT EXISTS idx_res_events_res ON reservation_events(reservation_id, created_at)`);
 const covHoldCols = db.prepare(`PRAGMA table_info(reservation_holds)`).all().map((c) => c.name);
 if (!covHoldCols.includes('payment_method')) db.exec(`ALTER TABLE reservation_holds ADD COLUMN payment_method TEXT`);
 if (!covHoldCols.includes('quota_days')) db.exec(`ALTER TABLE reservation_holds ADD COLUMN quota_days REAL NOT NULL DEFAULT 0`);
@@ -584,4 +598,19 @@ if (!pricingRowsFlag) {
     }
   }
   db.prepare(`INSERT OR REPLACE INTO app_settings (key, value, updated_at) VALUES ('migr_email_pricing_rows_v1', ?, datetime('now'))`).run(JSON.stringify('done'));
+}
+
+const refRowFlag = db.prepare(`SELECT value FROM app_settings WHERE key = ?`).get('migr_email_ref_row_v1');
+if (!refRowFlag) {
+  const row = db.prepare(`SELECT body_html FROM email_templates WHERE code = 'booking_confirmation'`).get();
+  if (row && !row.body_html.includes('{{ref_row}}')) {
+    const next = row.body_html.replace(
+      /(<tr><td[^>]*>\s*Espace\s*<\/td>)/i,
+      '{{ref_row}}\n  $1',
+    );
+    if (next !== row.body_html) {
+      db.prepare(`UPDATE email_templates SET body_html = ?, updated_at = datetime('now') WHERE code = 'booking_confirmation'`).run(next);
+    }
+  }
+  db.prepare(`INSERT OR REPLACE INTO app_settings (key, value, updated_at) VALUES ('migr_email_ref_row_v1', ?, datetime('now'))`).run(JSON.stringify('done'));
 }

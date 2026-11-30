@@ -58,7 +58,7 @@ test('(b) corps d\'avant le lot : boutons bulletproof, liens de secours et « An
   for (const [code, html] of Object.entries(FIXTURE)) set.run(html, code);
   assert.ok(FIXTURE.password_reset.includes('display:inline-block;background:#1c3155'), 'fixture = ancien balisage');
   assert.ok(!FIXTURE.password_reset.includes('Si le bouton ne fonctionne pas'));
-  db.prepare(`DELETE FROM app_settings WHERE key IN ('migr_email_bulletproof_v1', 'migr_email_pricing_rows_v1')`).run();
+  db.prepare(`DELETE FROM app_settings WHERE key IN ('migr_email_bulletproof_v1', 'migr_email_pricing_rows_v1', 'migr_email_ref_row_v1')`).run();
   const avant = { ...FIXTURE };
 
   restart();
@@ -94,7 +94,7 @@ test('(b2) forme F2 (installation antérieure au tableau) : même balisage final
   const set = db.prepare(`UPDATE email_templates SET body_html = ? WHERE code = ?`);
   const rerun = (fixture) => {
     for (const [code, html] of Object.entries(fixture)) set.run(html, code);
-    db.prepare(`DELETE FROM app_settings WHERE key IN ('migr_email_bulletproof_v1', 'migr_email_pricing_rows_v1')`).run();
+    db.prepare(`DELETE FROM app_settings WHERE key IN ('migr_email_bulletproof_v1', 'migr_email_pricing_rows_v1', 'migr_email_ref_row_v1')`).run();
     restart();
     return reread();
   };
@@ -144,7 +144,7 @@ test('(c) corps édités à la main : jamais écrasés ; seul le motif exact est
   set.run(perso, 'password_reset');
   set.run(libre, 'manual');
   set.run(FIXTURE.email_verification, 'email_verification');
-  db.prepare(`DELETE FROM app_settings WHERE key IN ('migr_email_bulletproof_v1', 'migr_email_pricing_rows_v1')`).run();
+  db.prepare(`DELETE FROM app_settings WHERE key IN ('migr_email_bulletproof_v1', 'migr_email_pricing_rows_v1', 'migr_email_ref_row_v1')`).run();
 
   restart();
   const apres = reread();

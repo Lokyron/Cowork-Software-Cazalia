@@ -29,6 +29,7 @@ import AdminDashboard from './pages/AdminDashboard.jsx';
 import AdminSpaces from './pages/AdminSpaces.jsx';
 import AdminMembers from './pages/AdminMembers.jsx';
 import AdminPlanning from './pages/AdminPlanning.jsx';
+import AdminHistory from './pages/AdminHistory.jsx';
 import AdminProspects from './pages/AdminProspects.jsx';
 import AdminEmails from './pages/AdminEmails.jsx';
 import AdminPhotos from './pages/AdminPhotos.jsx';
@@ -82,6 +83,7 @@ function Nav() {
               <span className="sep" />
               <NavLink to="/admin" end>Tableau de bord</NavLink>
               <NavLink to="/admin/planning">Planning</NavLink>
+              <NavLink to="/admin/historique">Historique</NavLink>
               <NavLink to="/admin/espaces">Espaces</NavLink>
               <NavLink to="/admin/membres">Membres</NavLink>
               <NavLink to="/admin/prospects">Prospects</NavLink>
@@ -186,6 +188,7 @@ export default function App() {
         <Route path="/mon-compte" element={<Guard><Shell><AccountSettings /></Shell></Guard>} />
         <Route path="/admin" element={<Guard admin><Shell><AdminDashboard /></Shell></Guard>} />
         <Route path="/admin/planning" element={<Guard admin><Shell><AdminPlanning /></Shell></Guard>} />
+        <Route path="/admin/historique" element={<Guard admin><Shell><AdminHistory /></Shell></Guard>} />
         <Route path="/admin/espaces" element={<Guard admin><Shell><AdminSpaces /></Shell></Guard>} />
         <Route path="/admin/membres" element={<Guard admin><Shell><AdminMembers /></Shell></Guard>} />
         <Route path="/admin/prospects" element={<Guard admin><Shell><AdminProspects /></Shell></Guard>} />

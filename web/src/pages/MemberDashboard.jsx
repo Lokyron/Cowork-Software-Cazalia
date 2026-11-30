@@ -324,6 +324,7 @@ export default function MemberDashboard() {
             <div>
               <h2 style={{ margin: '4px 0 2px' }}>
                 <span className="dot" style={{ background: r.space_color }} />{r.space_name}
+                {r.ref && <span className="badge grey" style={{ marginLeft: 8, fontFamily: 'ui-monospace, monospace' }}>{r.ref}</span>}
               </h2>
               <div className="hero-when">{longDate(r.start_at)} · {range(r.start_at, r.end_at)}</div>
               <div className="muted seats" style={{ marginTop: 4 }}>{eur(r.price_cents)}</div>
@@ -343,6 +344,7 @@ export default function MemberDashboard() {
             <div>
               <h2 style={{ margin: '4px 0 2px' }}>
                 <span className="dot" style={{ background: next.space_color }} />{next.space_name}
+                {next.ref && <span className="badge grey" style={{ marginLeft: 8, fontFamily: 'ui-monospace, monospace' }}>{next.ref}</span>}
               </h2>
               <div className="hero-when">{longDate(next.start_at)} · {range(next.start_at, next.end_at)}</div>
               <div className="muted seats" style={{ marginTop: 4 }}>{eur(next.price_cents)}</div>
@@ -384,7 +386,10 @@ export default function MemberDashboard() {
               <div key={r.id} style={{ borderBottom: '1px solid var(--line)', paddingBottom: 8 }}>
                 <div className="flex-between">
                   <div>
-                    <div><span className="dot" style={{ background: r.space_color }} /><strong>{r.space_name}</strong></div>
+                    <div>
+                      <span className="dot" style={{ background: r.space_color }} /><strong>{r.space_name}</strong>
+                      {r.ref && <span className="badge grey" style={{ marginLeft: 8, fontFamily: 'ui-monospace, monospace' }}>{r.ref}</span>}
+                    </div>
                     <div className="muted seats">{fmtDateTime(r.start_at)} → {fmtDateTime(r.end_at)} · {eur(r.price_cents)}</div>
                   </div>
                   <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexShrink: 0 }}>
@@ -421,18 +426,22 @@ export default function MemberDashboard() {
         <div className="table-wrap">
           <table>
             <thead>
-              <tr><th>Date</th><th>Espace</th><th>Statut</th><th style={{ textAlign: 'right' }}>Montant</th></tr>
+              <tr><th>Réf.</th><th>Date</th><th>Espace</th><th>Statut</th><th style={{ textAlign: 'right' }}>Montant</th><th></th></tr>
             </thead>
             <tbody>
               {past.map((r) => (
                 <tr key={r.id}>
+                  <td><span className="badge grey" style={{ fontFamily: 'ui-monospace, monospace' }}>{r.ref || `#${r.id}`}</span></td>
                   <td>{fmtDateTime(r.start_at)}</td>
                   <td><span className="dot" style={{ background: r.space_color }} />{r.space_name}</td>
                   <td><HistoryBadge r={r} now={now} /></td>
                   <td style={{ textAlign: 'right' }}>{eur(r.price_cents)}</td>
+                  <td style={{ textAlign: 'right' }}>
+                    {r.ref && <Link to={`/reclamation?ref=${encodeURIComponent(r.ref)}`} style={{ fontSize: 12 }}>Réclamation</Link>}
+                  </td>
                 </tr>
               ))}
-              {past.length === 0 && <tr><td colSpan={4} className="muted">Aucune session passée.</td></tr>}
+              {past.length === 0 && <tr><td colSpan={6} className="muted">Aucune session passée.</td></tr>}
             </tbody>
           </table>
         </div>

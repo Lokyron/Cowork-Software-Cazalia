@@ -240,6 +240,7 @@ export const DEFAULT_TEMPLATES = [
 <p style="margin:0 0 16px;line-height:1.6;">Bonjour {{first_name}},</p>
 <p style="margin:0 0 16px;line-height:1.6;">Votre réservation est bien enregistrée :</p>
 <table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;margin:0 0 16px;">
+  {{ref_row}}
   <tr><td style="padding:6px 0;color:#5b6577;">Espace</td><td style="padding:6px 0;text-align:right;font-weight:600;">{{space_name}}</td></tr>
   <tr><td style="padding:6px 0;color:#5b6577;">Date</td><td style="padding:6px 0;text-align:right;font-weight:600;">{{booking_date}}</td></tr>
   <tr><td style="padding:6px 0;color:#5b6577;">Horaire</td><td style="padding:6px 0;text-align:right;font-weight:600;">{{booking_time}}</td></tr>

@@ -8,6 +8,9 @@ import {
   adminCancelReservation,
   reserve,
   reserveBatch,
+  listReservationHistory,
+  listMemberReservationHistory,
+  getReservationHistoryDetail,
 } from '../lib/booking.js';
 import { toUtcIso } from '../lib/time.js';
 import { ensureVoucherForReservation, revokeVoucherForReservation } from '../lib/unifi.js';
@@ -333,6 +336,7 @@ adminRouter.get('/members/:id', (req, res) => {
       subscription_cancel_at_period_end: !!member.subscription_cancel_at_period_end,
       open_space_quota_used: Number(member.open_space_quota_used) || 0,
     },
+    reservations: listMemberReservationHistory(id),
   });
 });
 
@@ -466,6 +470,20 @@ adminRouter.delete('/users/:id/subscription', (req, res) => {
   }
 });
 
+// ── Réservations : historique global + timeline ──────────────────────────────
+adminRouter.get('/reservations/history', (req, res) => {
+  const q = String(req.query.q || '');
+  const status = String(req.query.status || 'ALL');
+  const limit = Number(req.query.limit) || 150;
+  res.json({ reservations: listReservationHistory({ q, status, limit }) });
+});
+
+adminRouter.get('/reservations/:id/events', (req, res) => {
+  const detail = getReservationHistoryDetail(req.params.id);
+  if (!detail) return res.status(404).json({ error: 'RESA_INTROUVABLE' });
+  res.json(detail);
+});
+
 // ── Réservations : note / déplacement / suppression (planning admin) ──────────
 // PATCH : met à jour la note et/ou déplace le créneau. notify => email au membre.
 adminRouter.patch('/reservations/:id', async (req, res) => {
@@ -480,7 +498,7 @@ adminRouter.patch('/reservations/:id', async (req, res) => {
       // l'ancien vs le nouveau ; après le move, les anciens horaires sont perdus).
       const before = getReservationDetail(id);
       if (before) previousSlot = { start_at: before.start_at, end_at: before.end_at };
-      moveReservation(id, start_at, end_at);
+      moveReservation(id, start_at, end_at, req.user);
       changed.push('horaire');
       // Le créneau a changé : on régénère le PIN de porte sur la nouvelle fenêtre
       // (révocation de l'ancien visiteur puis recréation). Best-effort.
@@ -488,7 +506,7 @@ adminRouter.patch('/reservations/:id', async (req, res) => {
       await ensureAccessPinForReservation(id);
     }
     if (note !== undefined) {
-      setReservationNote(id, note);
+      setReservationNote(id, note, req.user);
       changed.push('note');
     }
 

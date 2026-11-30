@@ -2,8 +2,9 @@ import { useEffect, useState, useCallback } from 'react';
 import { api, msg } from '../api.js';
 import DangerDelete from './DangerDelete.jsx';
 import PasswordInput from './PasswordInput.jsx';
+import ReservationTimeline from './ReservationTimeline.jsx';
 import { checkPassword, PASSWORD_MIN_LENGTH, PASSWORD_RULE } from '../password.js';
-import { addMonthsStr } from '../time.js';
+import { addMonthsStr, fmtDateTime } from '../time.js';
 
 const SUB_TIERS = [
   { value: 'ESSENTIEL', label: 'Essentiel (12 j/mois Open Space)' },
@@ -289,6 +290,37 @@ export default function MemberDetail({ memberId, onClose, onChanged, onBook }) {
             <div style={{ display: 'flex', gap: 6, marginTop: 8 }}>
               <input readOnly value={resetLink} style={{ fontSize: 12 }} onFocus={(e) => e.target.select()} />
               <button className="small outline" onClick={() => navigator.clipboard?.writeText(resetLink)}>Copier</button>
+            </div>
+          )}
+        </div>
+
+        {/* Historique des réservations */}
+        <div className="card" style={{ background: 'rgba(255,255,255,0.5)', marginBottom: 14 }}>
+          <div className="flex-between" style={{ marginBottom: 10 }}>
+            <h2 style={{ margin: 0 }}>Historique des réservations</h2>
+            <span className="badge grey">{(data.reservations || []).length}</span>
+          </div>
+          {!(data.reservations || []).length ? (
+            <p className="muted" style={{ margin: 0 }}>Aucune réservation enregistrée pour ce membre.</p>
+          ) : (
+            <div className="stack">
+              {data.reservations.map((r) => (
+                <div key={r.id} className="slot-row">
+                  <div className="flex-between">
+                    <div>
+                      <span className="badge grey" style={{ fontFamily: 'ui-monospace, monospace' }}>{r.ref || `#${r.id}`}</span>
+                      <strong style={{ marginLeft: 8 }}>{r.space_name}</strong>
+                      <span className={`badge ${r.status === 'confirmed' ? 'green' : 'red'}`} style={{ marginLeft: 6 }}>
+                        {r.status === 'confirmed' ? 'Confirmée' : 'Annulée'}
+                      </span>
+                    </div>
+                    <span className="muted" style={{ fontSize: 12.5 }}>
+                      {fmtDateTime(r.start_at)} → {fmtDateTime(r.end_at)}
+                    </span>
+                  </div>
+                  <ReservationTimeline events={r.events || []} />
+                </div>
+              ))}
             </div>
           )}
         </div>

@@ -1,7 +1,8 @@
-import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { api, msg } from '../api.js';
 import { useAuth } from '../auth.jsx';
+import { fmtDateTime } from '../time.js';
 import BackLink from '../components/BackLink.jsx';
 
 const KINDS = [
@@ -14,17 +15,27 @@ const KINDS = [
 // C. conso.). Envoie vers POST /api/claims : trace en base + e-mail à la gérante.
 export default function Reclamation() {
   const { user } = useAuth();
+  const [searchParams] = useSearchParams();
+  const initialRef = searchParams.get('ref') || '';
   const [fn = '', ...rest] = (user?.display_name || '').trim().split(' ');
   const [form, setForm] = useState({
     first_name: user?.first_name || fn || '',
     last_name: user?.last_name || rest.join(' ') || '',
     email: user?.email || '',
     phone: user?.phone || '',
-    reservation_ref: '', kind: 'annulation', message: '', website: '',
+    reservation_ref: initialRef, kind: 'annulation', message: '', website: '',
   });
+  const [myReservations, setMyReservations] = useState([]);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
+
+  useEffect(() => {
+    if (!user) return;
+    api.get('/reservations/me')
+      .then((r) => setMyReservations((r.reservations || []).filter((x) => x.ref)))
+      .catch(() => {});
+  }, [user]);
 
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
 
@@ -119,10 +130,26 @@ export default function Reclamation() {
             <input type="tel" value={form.phone} onChange={set('phone')} autoComplete="tel" placeholder="06 12 34 56 78" required />
           </div>
         </div>
+        {myReservations.length > 0 && (
+          <div className="field">
+            <label>Sélectionner une de mes réservations <span className="muted" style={{ fontWeight: 400 }}>(facultatif)</span></label>
+            <select
+              value={myReservations.some((r) => r.ref === form.reservation_ref) ? form.reservation_ref : ''}
+              onChange={(e) => { if (e.target.value) setForm((f) => ({ ...f, reservation_ref: e.target.value })); }}
+            >
+              <option value="">— Choisir une réservation récente —</option>
+              {myReservations.map((r) => (
+                <option key={r.id} value={r.ref}>
+                  {r.ref} · {r.space_name} ({fmtDateTime(r.start_at)})
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
         <div className="row">
           <div className="field">
             <label>N° de réservation <span className="muted" style={{ fontWeight: 400 }}>(facultatif)</span></label>
-            <input value={form.reservation_ref} onChange={set('reservation_ref')} placeholder="ex. 1234" />
+            <input value={form.reservation_ref} onChange={set('reservation_ref')} placeholder="ex. CAZ-2026-00142" />
           </div>
           <div className="field">
             <label>Motif</label>

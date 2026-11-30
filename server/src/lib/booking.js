@@ -382,6 +382,37 @@ const insertResStmt = db.prepare(
  * @param {object} p
  * @returns {number|bigint} id de la réservation créée.
  */
+const setRefStmt = db.prepare(`UPDATE reservations SET ref = ? WHERE id = ?`);
+const actorNameStmt = db.prepare(`SELECT display_name FROM users WHERE id = ?`);
+const insertEventStmt = db.prepare(
+  `INSERT INTO reservation_events
+     (reservation_id, event_type, actor_user_id, actor_role, actor_name, details_json)
+   VALUES (@reservation_id, @event_type, @actor_user_id, @actor_role, @actor_name, @details_json)`
+);
+
+export function formatReservationRef(id, year = new Date().getUTCFullYear()) {
+  return `CAZ-${year}-${String(id).padStart(5, '0')}`;
+}
+
+export function logReservationEvent({
+  reservationId,
+  eventType,
+  actorUserId = null,
+  actorRole = 'system',
+  actorName = null,
+  details = null,
+}) {
+  const name = actorName || (actorUserId ? actorNameStmt.get(actorUserId)?.display_name || null : null);
+  insertEventStmt.run({
+    reservation_id: Number(reservationId),
+    event_type: eventType,
+    actor_user_id: actorUserId ?? null,
+    actor_role: actorRole || 'system',
+    actor_name: name,
+    details_json: details ? JSON.stringify(details) : null,
+  });
+}
+
 function insertReservation(p) {
   const info = insertResStmt.run({
     user_id: p.userId,
@@ -399,6 +430,26 @@ function insertReservation(p) {
     promo_discount_cents: p.promoDiscountCents ?? 0,
     stripe_session_id: p.stripeSessionId ?? null,
     payment_intent: p.paymentIntent ?? null,
+  });
+  const id = Number(info.lastInsertRowid);
+  setRefStmt.run(formatReservationRef(id), id);
+  logReservationEvent({
+    reservationId: id,
+    eventType: 'created',
+    actorUserId: p.actorUserId ?? p.userId,
+    actorRole: p.actorRole ?? (p.paymentMethod === 'FREE_ADMIN' ? 'admin' : 'member'),
+    actorName: p.actorName ?? null,
+    details: {
+      start_at: p.startIso,
+      end_at: p.endIso,
+      seats: p.seats,
+      tarif_type: p.tarifType ?? null,
+      payment_method: p.paymentMethod ?? null,
+      price_cents: p.priceCents ?? 0,
+      paid_cents: p.paidCents ?? null,
+      promo_code: p.promoCode ?? null,
+      promo_discount_cents: p.promoDiscountCents ?? 0,
+    },
   });
   return info.lastInsertRowid;
 }
@@ -571,6 +622,20 @@ const cancelTx = db.transaction((reservationId, actor) => {
   const inWindow = isBeforeRefundWindow(res.start_at, config.refundWindowHours);
   const encaisse = res.paid_cents ?? res.price_cents;
   const refundDue = inWindow && res.payment_status === 'paid' && encaisse > 0;
+  const quotaRecredited = res.payment_method === 'SUBSCRIPTION_QUOTA' && Number(res.quota_days) > 0
+    && new Date(res.start_at).getTime() > Date.now();
+  logReservationEvent({
+    reservationId,
+    eventType: 'cancelled',
+    actorUserId: actor.id,
+    actorRole: actor.role || 'member',
+    details: {
+      refunded: refundDue,
+      amount: refundDue ? encaisse : 0,
+      in_window: inWindow,
+      quota_recredited: quotaRecredited ? Number(res.quota_days) : 0,
+    },
+  });
   return { cancelled: true, refunded: refundDue, amount: refundDue ? encaisse : 0, inWindow };
 });
 
@@ -642,9 +707,17 @@ export function getReservationDetail(id) {
 
 // ── Actions admin sur une réservation (note, déplacement, suppression) ────────
 const setNoteStmt = db.prepare(`UPDATE reservations SET note = ? WHERE id = ?`);
-export function setReservationNote(id, note) {
+export function setReservationNote(id, note, actor = null) {
   if (!getResStmt.get(id)) throw fail('RESA_INTROUVABLE');
-  setNoteStmt.run(note == null || note === '' ? null : String(note), id);
+  const val = note == null || note === '' ? null : String(note);
+  setNoteStmt.run(val, id);
+  logReservationEvent({
+    reservationId: id,
+    eventType: 'note_updated',
+    actorUserId: actor?.id ?? null,
+    actorRole: actor?.role || 'admin',
+    details: { note: val },
+  });
   return getReservationDetail(id);
 }
 
@@ -663,7 +736,7 @@ const moveStmt = db.prepare(`UPDATE reservations SET start_at = ?, end_at = ? WH
  * @returns {object|null} Détail de la réservation après déplacement.
  * @throws {Error} `CRENEAU_INVALIDE`, `RESA_INTROUVABLE`, `DEJA_ANNULEE`, `COMPLET`.
  */
-export function moveReservation(id, startRaw, endRaw) {
+export function moveReservation(id, startRaw, endRaw, actor = null) {
   const startIso = toUtcIso(startRaw);
   const endIso = toUtcIso(endRaw);
   if (endIso <= startIso) throw fail('CRENEAU_INVALIDE');
@@ -674,21 +747,140 @@ export function moveReservation(id, startRaw, endRaw) {
     const { taken } = overlapSumExclStmt.get(res.space_id, id, endIso, startIso);
     if (space.exclusive ? taken > 0 : space.capacity - taken < res.seats) throw fail('COMPLET');
     moveStmt.run(startIso, endIso, id);
+    logReservationEvent({
+      reservationId: id,
+      eventType: 'moved',
+      actorUserId: actor?.id ?? null,
+      actorRole: actor?.role || 'admin',
+      details: {
+        from: { start_at: res.start_at, end_at: res.end_at },
+        to: { start_at: startIso, end_at: endIso },
+      },
+    });
   });
   tx();
   return getReservationDetail(id);
 }
 
 // Annulation par l'admin : remboursement TOTAL systématique (geste commercial).
-const adminCancelTx = db.transaction((id, _actorId) => {
+const adminCancelTx = db.transaction((id, actorId) => {
   const res = getConfirmed(id);
   cancelResStmt.run(id);
   recreditQuotaIfDue(res);
   // Remboursement dû si la résa avait été payée en ligne (à faire dans Stripe).
   const encaisse = res.paid_cents ?? res.price_cents;
   const refundDue = res.payment_status === 'paid' && encaisse > 0;
+  const quotaRecredited = res.payment_method === 'SUBSCRIPTION_QUOTA' && Number(res.quota_days) > 0
+    && new Date(res.start_at).getTime() > Date.now();
+  logReservationEvent({
+    reservationId: id,
+    eventType: 'cancelled',
+    actorUserId: actorId ?? null,
+    actorRole: 'admin',
+    details: {
+      refunded: refundDue,
+      amount: refundDue ? encaisse : 0,
+      quota_recredited: quotaRecredited ? Number(res.quota_days) : 0,
+    },
+  });
   return { cancelled: true, refunded: refundDue, amount: refundDue ? encaisse : 0 };
 });
 export function adminCancelReservation(id, actorId) {
   return adminCancelTx(id, actorId);
+}
+
+// ── Historique complet (Admin global & par membre) ────────────────────────────
+function parseEventRow(ev) {
+  let details = null;
+  try { details = ev.details_json ? JSON.parse(ev.details_json) : null; } catch { details = null; }
+  return {
+    id: ev.id,
+    reservation_id: ev.reservation_id,
+    event_type: ev.event_type,
+    actor_user_id: ev.actor_user_id,
+    actor_role: ev.actor_role,
+    actor_name: ev.actor_name,
+    details,
+    created_at: ev.created_at,
+  };
+}
+
+const eventsForResStmt = db.prepare(
+  `SELECT * FROM reservation_events WHERE reservation_id = ? ORDER BY created_at DESC, id DESC`
+);
+
+export function listReservationHistory({ q = '', status = 'ALL', limit = 150 } = {}) {
+  const cleanLimit = Math.min(300, Math.max(1, Number(limit) || 150));
+  const rows = db
+    .prepare(
+      `SELECT r.*, s.name AS space_name, s.kind AS space_kind, s.color AS space_color,
+              u.display_name AS member_name, u.email AS member_email,
+              (SELECT COUNT(*) FROM reservation_events e WHERE e.reservation_id = r.id AND e.event_type = 'moved') AS moved_count
+         FROM reservations r
+         JOIN spaces s ON s.id = r.space_id
+         JOIN users  u ON u.id = r.user_id
+        ORDER BY r.created_at DESC, r.id DESC
+        LIMIT ?`
+    )
+    .all(cleanLimit);
+
+  const query = String(q || '').trim().toLowerCase();
+  const st = String(status || 'ALL');
+  const filtered = rows.filter((r) => {
+    if (st === 'confirmed' && r.status !== 'confirmed') return false;
+    if (st === 'cancelled' && r.status !== 'cancelled') return false;
+    if (st === 'moved' && !(r.moved_count > 0)) return false;
+    if (!query) return true;
+    return [r.ref, r.member_name, r.member_email, r.space_name, r.promo_code]
+      .filter(Boolean)
+      .some((x) => String(x).toLowerCase().includes(query));
+  });
+
+  return filtered.map((r) => {
+    const events = eventsForResStmt.all(r.id).map(parseEventRow);
+    return { ...r, last_event: events[0] || null, events_count: events.length };
+  });
+}
+
+export function listMemberReservationHistory(userId) {
+  const rows = db
+    .prepare(
+      `SELECT r.*, s.name AS space_name, s.kind AS space_kind, s.color AS space_color
+         FROM reservations r
+         JOIN spaces s ON s.id = r.space_id
+        WHERE r.user_id = ?
+        ORDER BY r.created_at DESC, r.id DESC
+        LIMIT 100`
+    )
+    .all(userId);
+  return rows.map((r) => ({
+    ...r,
+    events: eventsForResStmt.all(r.id).map(parseEventRow),
+  }));
+}
+
+export function getReservationHistoryDetail(idOrRef) {
+  const raw = String(idOrRef || '').trim();
+  if (!raw) return null;
+  let row = null;
+  if (/^\d+$/.test(raw)) {
+    row = detailStmt.get(Number(raw)) || null;
+  } else {
+    row = db
+      .prepare(
+        `SELECT r.*, s.name AS space_name, s.kind AS space_kind, s.color AS space_color,
+                s.capacity AS space_capacity,
+                u.display_name AS member_name, u.email AS member_email
+           FROM reservations r
+           JOIN spaces s ON s.id = r.space_id
+           JOIN users  u ON u.id = r.user_id
+          WHERE UPPER(r.ref) = UPPER(?)`
+      )
+      .get(raw) || null;
+  }
+  if (!row) return null;
+  return {
+    reservation: row,
+    events: eventsForResStmt.all(row.id).map(parseEventRow),
+  };
 }
