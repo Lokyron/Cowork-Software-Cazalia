@@ -367,10 +367,10 @@ const insertResStmt = db.prepare(
   `INSERT INTO reservations
      (user_id, space_id, start_at, end_at, credits_cost, seats,
       price_cents, paid_cents, tarif_type, payment_status, payment_method, quota_days,
-      stripe_session_id, payment_intent)
+      promo_code, promo_discount_cents, stripe_session_id, payment_intent)
    VALUES (@user_id, @space_id, @start_at, @end_at, 0, @seats,
            @price_cents, @paid_cents, @tarif_type, @payment_status, @payment_method, @quota_days,
-           @stripe_session_id, @payment_intent)`
+           @promo_code, @promo_discount_cents, @stripe_session_id, @payment_intent)`
 );
 
 /**
@@ -395,6 +395,8 @@ function insertReservation(p) {
     payment_status: p.paymentStatus ?? 'free',
     payment_method: p.paymentMethod ?? null,
     quota_days: p.quotaDays ?? 0,
+    promo_code: p.promoCode ?? null,
+    promo_discount_cents: p.promoDiscountCents ?? 0,
     stripe_session_id: p.stripeSessionId ?? null,
     payment_intent: p.paymentIntent ?? null,
   });

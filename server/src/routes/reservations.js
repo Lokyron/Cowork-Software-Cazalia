@@ -118,7 +118,7 @@ reservationsRouter.delete('/reservations/:id', requireAuth, async (req, res) => 
     const result = cancelReservation(id, req.user);
     await revokeVoucherForReservation(id); // best-effort
     await revokeAccessForReservation(id);  // révoque le PIN de porte (best-effort)
-    sendBookingCancelled(id, { refunded: result.refunded, amount: result.amount }).catch(() => {});
+    sendBookingCancelled(id, { refunded: result.refunded, amount: result.amount, inWindow: result.inWindow }).catch(() => {});
     if (result.refunded) sendRefundRequestToAdmin(id, { amount: result.amount }).catch(() => {});
     res.json(result);
   } catch (err) {

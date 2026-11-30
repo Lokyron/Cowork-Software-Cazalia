@@ -467,6 +467,38 @@ const adminEmailsStmt = db.prepare(`SELECT email FROM users WHERE role = 'admin'
 const eurFromCents = (cents) =>
   ((Number(cents) || 0) / 100).toLocaleString('fr-FR', { style: 'currency', currency: 'EUR' });
 
+// Quota en jours → chaîne « 0,5 jour » / « 1 jour » (France).
+const fmtQuotaDays = (days) => {
+  const n = Number(days) || 0;
+  return `${n.toLocaleString('fr-FR')} jour${n > 1 ? 's' : ''}`;
+};
+
+/**
+ * Libellé tarifaire / couverture d'une réservation pour les e-mails.
+ * Exporté pour les tests unitaires.
+ */
+export function reservationPriceLabel(r) {
+  if (r.payment_method === 'SUBSCRIPTION_UNLIMITED') {
+    return 'Inclus dans votre abonnement';
+  }
+  if (r.payment_method === 'SUBSCRIPTION_QUOTA') {
+    return Number(r.quota_days) > 0
+      ? `Inclus dans votre abonnement (${fmtQuotaDays(r.quota_days)} de quota)`
+      : 'Inclus dans votre abonnement';
+  }
+  if (r.promo_code && (Number(r.promo_discount_cents) > 0 || (r.paid_cents === 0 && Number(r.price_cents) > 0))) {
+    const net = r.paid_cents ?? Math.max(0, (r.price_cents || 0) - (r.promo_discount_cents || 0));
+    const disc = Number(r.promo_discount_cents) > 0
+      ? Number(r.promo_discount_cents)
+      : Math.max(0, (r.price_cents || 0) - net);
+    return `${eurFromCents(net)} (code ${r.promo_code} : −${eurFromCents(disc)} sur ${eurFromCents(r.price_cents)})`;
+  }
+  if (r.payment_method === 'FREE_ADMIN' && r.payment_status === 'free' && !(Number(r.paid_cents) > 0)) {
+    return 'Offert (sans frais)';
+  }
+  return eurFromCents(r.paid_cents ?? r.price_cents);
+}
+
 // Lien « Ajouter à Google Agenda » (même format que le front GoogleCalendarLink).
 const toGCalDate = (iso) => new Date(iso).toISOString().replace(/[-:]|\.\d{3}/g, '');
 function googleCalendarUrl(r) {
@@ -474,19 +506,20 @@ function googleCalendarUrl(r) {
     action: 'TEMPLATE',
     text: `Cazalia - ${r.space_name}`,
     dates: `${toGCalDate(r.start_at)}/${toGCalDate(r.end_at)}`,
-    details: `Réservation - ${r.space_name} (${eurFromCents(r.price_cents)}) chez Cazalia.`,
+    details: `Réservation - ${r.space_name} (${reservationPriceLabel(r)}) chez Cazalia.`,
     location: 'Cazalia',
   });
   return `https://calendar.google.com/calendar/render?${params.toString()}`;
 }
 
-function reservationVars(r) {
+export function reservationVars(r) {
+  const price = reservationPriceLabel(r);
   return {
     space_name: r.space_name,
     booking_date: fmtDate(r.start_at),
     booking_time: `${fmtTime(r.start_at)} - ${fmtTime(r.end_at)}`,
-    price: eurFromCents(r.price_cents),
-    credits_cost: eurFromCents(r.price_cents), // compat templates : affiche désormais des euros
+    price,
+    credits_cost: price, // compat templates hérités
     wifi_voucher: r.voucher_code || '',
     access_pin: r.access_pin || '',
     arrival_instructions: getArrival().instructions,
@@ -524,15 +557,36 @@ export async function sendBookingModified(reservationId, { previous } = {}) {
   return sendToUser({ userId: r.user_id, code: 'booking_modified', vars });
 }
 
-export async function sendBookingCancelled(reservationId, { refunded, amount } = {}) {
+export function cancellationRefundInfo(r, { refunded, amount, inWindow } = {}) {
+  if (r.payment_method === 'SUBSCRIPTION_UNLIMITED') {
+    return 'Cette réservation était incluse dans votre abonnement : aucun remboursement financier n’est dû.';
+  }
+  if (r.payment_method === 'SUBSCRIPTION_QUOTA') {
+    const restituted = inWindow !== undefined ? inWindow : new Date(r.start_at).getTime() > Date.now();
+    if (restituted && Number(r.quota_days) > 0) {
+      return `Votre réservation était couverte par votre abonnement : votre quota (${fmtQuotaDays(r.quota_days)}) a été restitué sur votre compte.`;
+    }
+    return 'Cette réservation était couverte par votre abonnement (créneau déjà entamé ou passé : le quota n’est pas restitué).';
+  }
+  if (r.payment_method === 'FREE_ADMIN' || r.payment_status === 'free') {
+    if (r.promo_code) {
+      return `Cette réservation était intégralement offerte via le code promo ${r.promo_code} : aucun remboursement financier n’est dû.`;
+    }
+    return 'Cette réservation était offerte (sans paiement en ligne) : aucun remboursement financier n’est dû.';
+  }
+  if (refunded) {
+    return `Votre annulation est dans les délais : un remboursement de ${eurFromCents(amount ?? r.paid_cents ?? r.price_cents)} vous sera effectué sous quelques jours.`;
+  }
+  return "Cette annulation n'ouvre pas droit à remboursement (hors délai).";
+}
+
+export async function sendBookingCancelled(reservationId, { refunded, amount, inWindow } = {}) {
   const r = getResStmt.get(reservationId);
   if (!r) {
     logSkipped({ toEmail: `reservation#${reservationId}`, templateCode: 'booking_cancelled', reason: 'RESA_INTROUVABLE' });
     return { sent: false, reason: 'RESA_INTROUVABLE' };
   }
-  const refund_info = refunded
-    ? `Votre annulation est dans les délais : un remboursement de ${eurFromCents(amount)} vous sera effectué sous quelques jours.`
-    : "Cette annulation n'ouvre pas droit à remboursement (hors délai).";
+  const refund_info = cancellationRefundInfo(r, { refunded, amount, inWindow });
   return sendToUser({ userId: r.user_id, code: 'booking_cancelled', vars: { ...reservationVars(r), refund_info } });
 }
 
@@ -563,7 +617,7 @@ export async function sendRefundRequestToAdmin(reservationId, { amount } = {}) {
     tpl.subject,
     tpl.body({ hasPaymentIntent: Boolean(r.payment_intent) }),
     {
-      amount: eurFromCents(amount ?? r.price_cents),
+      amount: eurFromCents(amount ?? r.paid_cents ?? r.price_cents),
       member_name: r.member_name,
       member_email: r.member_email,
       space_name: r.space_name,

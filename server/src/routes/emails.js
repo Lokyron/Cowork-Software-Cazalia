@@ -38,9 +38,10 @@ function sampleVars() {
   const a = getArrival();
   return {
     client_name: 'Marie Dupont', first_name: 'Marie', space_name: 'Salle Focus',
-    booking_date: 'lun. 14 oct. 2026', booking_time: '09:00 - 12:00', credits_cost: 6,
+    booking_date: 'lun. 14 oct. 2026', booking_time: '09:00 - 12:00',
+    price: '20,00 €', credits_cost: '20,00 €',
     wifi_voucher: '12345-67890', wifi_ssid: a.wifi_ssid, arrival_instructions: a.instructions,
-    refund_info: 'Vos 6 crédits ont été recrédités sur votre compte.',
+    refund_info: 'Votre annulation est dans les délais : un remboursement de 20,00 € vous sera effectué sous quelques jours.',
     calendar_url: 'https://calendar.google.com/calendar/render?action=TEMPLATE&text=Cazalia',
     reset_link: `${baseUrl()}/reset-password?token=exemple`, dashboard_url: `${baseUrl()}/mon-espace`,
     site_name: 'Cazalia',
