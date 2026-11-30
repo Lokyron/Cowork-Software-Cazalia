@@ -26,7 +26,13 @@ try {
 }
 
 const { db } = await import('../src/db.js');
-const { reservationPriceLabel, reservationVars, cancellationRefundInfo } = await import('../src/lib/mailer.js');
+const {
+  reservationPriceLabel,
+  reservationPricingRows,
+  reservationVars,
+  cancellationRefundInfo,
+  renderTemplate,
+} = await import('../src/lib/mailer.js');
 const { createPendingOrder, fulfillOrder } = await import('../src/lib/orders.js');
 
 test.after(() => { fs.rmSync(TMP_DIR, { recursive: true, force: true }); });
@@ -123,4 +129,41 @@ test('fulfillOrder propage promo_code et promo_discount_cents sur les réservati
   assert.equal(row.paid_cents, 3000);
   assert.equal(row.promo_code, 'JOURNEE-CAZALIA');
   assert.equal(row.promo_discount_cents, 2000);
+});
+
+test('renderTemplate(booking_confirmation) : lignes séparées code promo et zéro € pour abonnement', () => {
+  const promoMail = renderTemplate('booking_confirmation', reservationVars({
+    ...baseRes,
+    payment_method: 'STRIPE_ONE_OFF',
+    payment_status: 'free',
+    price_cents: 2000,
+    paid_cents: 0,
+    promo_code: 'JOURNEE-CAZALIA',
+    promo_discount_cents: 2000,
+    first_name: 'Jean',
+  }));
+  assert.ok(promoMail.html.includes('Montant initial'));
+  assert.ok(promoMail.html.includes('Code promo (JOURNEE-CAZALIA)'));
+  assert.ok(promoMail.html.includes('Total payé'));
+  assert.ok(sp(promoMail.html).includes('− 20,00 €'));
+  assert.ok(sp(promoMail.html).includes('0,00 €'));
+
+  const subMail = renderTemplate('booking_confirmation', reservationVars({
+    ...baseRes,
+    payment_method: 'SUBSCRIPTION_UNLIMITED',
+    payment_status: 'free',
+    price_cents: 0,
+    paid_cents: 0,
+    first_name: 'Jean',
+  }));
+  assert.ok(subMail.html.includes('Inclus dans votre abonnement'));
+  assert.ok(!subMail.html.includes('€'));
+
+  const rows = reservationPricingRows({
+    ...baseRes,
+    payment_method: 'SUBSCRIPTION_QUOTA',
+    quota_days: 0.5,
+  });
+  assert.ok(sp(rows).includes('Inclus dans votre abonnement (0,5 jour de quota)'));
+  assert.ok(!rows.includes('€'));
 });

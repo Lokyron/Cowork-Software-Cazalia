@@ -567,3 +567,21 @@ if (!bulletproofFlag) {
   });
   bulletproofTx();
 }
+
+// Migration idempotente : remplace la ligne unique « Montant : {{price}} » du
+// gabarit `booking_confirmation` par le bloc conditionnel `{{pricing_rows}}`
+// (lignes détaillées code promo / total payé, ou couverture abonnement sans €).
+const pricingRowsFlag = db.prepare(`SELECT value FROM app_settings WHERE key = ?`).get('migr_email_pricing_rows_v1');
+if (!pricingRowsFlag) {
+  const row = db.prepare(`SELECT body_html FROM email_templates WHERE code = 'booking_confirmation'`).get();
+  if (row && !row.body_html.includes('{{pricing_rows}}')) {
+    const next = row.body_html.replace(
+      /<tr><td[^>]*>\s*Montant\s*<\/td><td[^>]*>\s*\{\{\s*(?:price|credits_cost)\s*\}\}\s*<\/td><\/tr>/i,
+      '{{pricing_rows}}',
+    );
+    if (next !== row.body_html) {
+      db.prepare(`UPDATE email_templates SET body_html = ?, updated_at = datetime('now') WHERE code = 'booking_confirmation'`).run(next);
+    }
+  }
+  db.prepare(`INSERT OR REPLACE INTO app_settings (key, value, updated_at) VALUES ('migr_email_pricing_rows_v1', ?, datetime('now'))`).run(JSON.stringify('done'));
+}

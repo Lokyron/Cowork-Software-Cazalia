@@ -113,9 +113,12 @@ function dropEmptyCalendar(bodyHtml, full) {
 function fillBlocks(bodyHtml, full) {
   const wifiBlock = full.wifi_voucher ? interpolate(voucherBox, full) : '';
   const accessBlock = full.access_pin ? interpolate(accessBox, full) : '';
+  const pricingRows = full.pricing_rows
+    || `<tr><td style="padding:6px 0;color:#5b6577;">Montant</td><td style="padding:6px 0;text-align:right;font-weight:600;">${escapeHtml(full.price ?? '')}</td></tr>`;
   return dropEmptyCalendar(bodyHtml, full)
     .replace(/\{\{\s*wifi_block\s*\}\}/g, wifiBlock)
-    .replace(/\{\{\s*access_block\s*\}\}/g, accessBlock);
+    .replace(/\{\{\s*access_block\s*\}\}/g, accessBlock)
+    .replace(/\{\{\s*pricing_rows\s*\}\}/g, pricingRows);
 }
 
 const getTemplateStmt = db.prepare(`SELECT * FROM email_templates WHERE code = ?`);
@@ -512,6 +515,75 @@ function googleCalendarUrl(r) {
   return `https://calendar.google.com/calendar/render?${params.toString()}`;
 }
 
+const getOrderBySessionStmt = db.prepare(
+  `SELECT total_cents, amount_paid_cents, payload FROM reservation_orders WHERE session_id = ?`
+);
+
+const priceRow = (label, value, { color = '', bold = true, borderTop = false } = {}) => {
+  const topStyle = borderTop ? 'border-top:1px solid #e5e9f0;' : '';
+  const valStyle = `padding:6px 0;text-align:right;font-weight:${bold ? 700 : 600};${color ? `color:${color};` : ''}${topStyle}`;
+  return `<tr><td style="padding:6px 0;color:#5b6577;${topStyle}">${escapeHtml(label)}</td><td style="${valStyle}">${escapeHtml(value)}</td></tr>`;
+};
+
+function orderCartSummary(r) {
+  if (!r?.stripe_session_id) return null;
+  const ord = getOrderBySessionStmt.get(r.stripe_session_id);
+  if (!ord) return null;
+  let count = 1;
+  try {
+    const items = JSON.parse(ord.payload || '[]');
+    if (Array.isArray(items) && items.length > 0) count = items.length;
+  } catch { /* ignore */ }
+  return {
+    count,
+    totalCents: ord.total_cents,
+    amountPaidCents: ord.amount_paid_cents,
+  };
+}
+
+/**
+ * Construit les lignes HTML du tableau tarifaire pour l'e-mail de confirmation :
+ * - Abonnement couvert : aucune notion monétaire (inclus + quota éventuel)
+ * - Code promo : lignes séparées (Montant initial, Code promo -X €, Total payé)
+ * - Panier multi-créneaux : ajoute le total payé du panier (réduction comprise)
+ */
+export function reservationPricingRows(r) {
+  if (r.payment_method === 'SUBSCRIPTION_UNLIMITED') {
+    return priceRow('Tarif', 'Inclus dans votre abonnement', { bold: false });
+  }
+  if (r.payment_method === 'SUBSCRIPTION_QUOTA') {
+    const val = Number(r.quota_days) > 0
+      ? `Inclus dans votre abonnement (${fmtQuotaDays(r.quota_days)} de quota)`
+      : 'Inclus dans votre abonnement';
+    return priceRow('Tarif', val, { bold: false });
+  }
+  if (r.payment_method === 'FREE_ADMIN' && r.payment_status === 'free' && !(Number(r.paid_cents) > 0)) {
+    return priceRow('Tarif', 'Offert (sans frais)', { bold: false });
+  }
+
+  const rows = [];
+  const hasPromo = Boolean(
+    r.promo_code && (Number(r.promo_discount_cents) > 0 || (r.paid_cents === 0 && Number(r.price_cents) > 0))
+  );
+  if (hasPromo) {
+    const net = r.paid_cents ?? Math.max(0, (r.price_cents || 0) - (r.promo_discount_cents || 0));
+    const disc = Number(r.promo_discount_cents) > 0
+      ? Number(r.promo_discount_cents)
+      : Math.max(0, (r.price_cents || 0) - net);
+    rows.push(priceRow('Montant initial', eurFromCents(r.price_cents), { bold: false }));
+    rows.push(priceRow(`Code promo (${r.promo_code})`, `− ${eurFromCents(disc)}`, { color: '#2f7a33', bold: false }));
+    rows.push(priceRow('Total payé', eurFromCents(net), { bold: true, borderTop: true }));
+  } else {
+    rows.push(priceRow('Montant', eurFromCents(r.paid_cents ?? r.price_cents), { bold: false }));
+  }
+
+  const cart = orderCartSummary(r);
+  if (cart && cart.count > 1 && cart.amountPaidCents != null) {
+    rows.push(priceRow('Total du panier (réduction comprise)', eurFromCents(cart.amountPaidCents), { bold: true, borderTop: !hasPromo }));
+  }
+  return rows.join('\n  ');
+}
+
 export function reservationVars(r) {
   const price = reservationPriceLabel(r);
   return {
@@ -520,6 +592,7 @@ export function reservationVars(r) {
     booking_time: `${fmtTime(r.start_at)} - ${fmtTime(r.end_at)}`,
     price,
     credits_cost: price, // compat templates hérités
+    pricing_rows: reservationPricingRows(r),
     wifi_voucher: r.voucher_code || '',
     access_pin: r.access_pin || '',
     arrival_instructions: getArrival().instructions,
