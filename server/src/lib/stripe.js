@@ -38,9 +38,30 @@ export { client as getClient };
 // recréation.
 const FORMULE_NAMES = {
   heure: 'Formule Heure',
-  demi_journee: 'Formule Demi-journée',
-  journee: 'Formule Journée',
+  demi_journee: 'Formule Demi-Journée - Open Space',
+  journee: 'Formule Journée - Open Space',
 };
+
+const FORMULE_NAME_ALIASES = {
+  'cazalia - formule heure': 'heure',
+  'cazalia - formule demi-journee': 'demi_journee',
+  'cazalia - formule demi-journée': 'demi_journee',
+  'cazalia - formule demi-journee - open space': 'demi_journee',
+  'cazalia - formule demi-journée - open space': 'demi_journee',
+  'cazalia - formule journee': 'journee',
+  'cazalia - formule journée': 'journee',
+  'cazalia - formule journee - open space': 'journee',
+  'cazalia - formule journée - open space': 'journee',
+};
+
+/**
+ * Retrouve la clé de formule (`heure` | `demi_journee` | `journee`) à partir
+ * du nom d'un produit Stripe (insensible à la casse), ou null.
+ */
+export function tarifKeyForProductName(name) {
+  const clean = String(name || '').trim().toLowerCase();
+  return FORMULE_NAME_ALIASES[clean] || null;
+}
 
 /**
  * Garantit l'existence des trois produits « formule » et renvoie leurs ids.
@@ -57,6 +78,7 @@ export async function ensureFormuleProducts(stripe) {
   if (formulesVerifiees && cached.heure && cached.demi_journee && cached.journee) return cached;
 
   const ids = {};
+  let activeProducts = null;
   for (const [key, name] of Object.entries(FORMULE_NAMES)) {
     const id = cached[key];
     if (id) {
@@ -65,9 +87,18 @@ export async function ensureFormuleProducts(stripe) {
         // Un produit archivé n'accepte plus de nouveau prix : il faut le recréer.
         if (existing && !existing.deleted && existing.active !== false) { ids[key] = id; continue; }
       } catch {
-        /* supprimé, ou appartenant à un autre compte : on le recrée ci-dessous. */
+        /* supprimé, ou appartenant à un autre compte : on cherche ou on recrée ci-dessous. */
       }
     }
+    if (!activeProducts) {
+      try { activeProducts = (await stripe.products.list({ active: true, limit: 100 })).data || []; }
+      catch { activeProducts = []; }
+    }
+    const matched = activeProducts.find(
+      (p) => p?.metadata?.formule === key || tarifKeyForProductName(p?.name) === key,
+    );
+    if (matched) { ids[key] = matched.id; continue; }
+
     const product = await stripe.products.create({
       name: `Cazalia - ${name}`,
       metadata: { formule: key },

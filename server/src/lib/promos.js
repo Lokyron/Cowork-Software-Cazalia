@@ -20,7 +20,7 @@
 
 import { db } from '../db.js';
 import { fail } from './errors.js';
-import { getClient, ensureFormuleProducts } from './stripe.js';
+import { getClient, ensureFormuleProducts, tarifKeyForProductName } from './stripe.js';
 
 const VALID_TARIFS = new Set(['heure', 'demi_journee', 'journee']);
 
@@ -140,6 +140,15 @@ async function productToTarifMap(stripe) {
   const formules = await ensureFormuleProducts(stripe); // {heure, demi_journee, journee}
   const m = new Map();
   for (const [key, productId] of Object.entries(formules)) m.set(productId, key);
+  try {
+    const products = await stripe.products.list({ active: true, limit: 100 });
+    for (const p of products.data || []) {
+      const key = VALID_TARIFS.has(p?.metadata?.formule)
+        ? p.metadata.formule
+        : tarifKeyForProductName(p?.name);
+      if (key && !m.has(p.id)) m.set(p.id, key);
+    }
+  } catch { /* best-effort : on garde au moins les IDs de ensureFormuleProducts */ }
   return m;
 }
 
@@ -167,7 +176,12 @@ export async function syncPromosFromStripe() {
   let startingAfter;
   // eslint-disable-next-line no-constant-condition
   while (true) {
-    const resp = await stripe.promotionCodes.list({ active: true, limit: 100, ...(startingAfter ? { starting_after: startingAfter } : {}) });
+    const resp = await stripe.promotionCodes.list({
+      active: true,
+      limit: 100,
+      expand: ['data.coupon.applies_to'],
+      ...(startingAfter ? { starting_after: startingAfter } : {}),
+    });
     for (const promo of resp.data) {
       seenPromoIds.push(promo.id);
       const row = toMirrorRow(promo, productToTarif);
@@ -201,7 +215,12 @@ export async function ensurePromoMirrored(code) {
     const productToTarif = await productToTarifMap(stripe);
     // Stripe stocke les codes en majuscules ; on filtre sur cette forme. On ne
     // retient que les codes ACTIFS (un code désactivé ne doit pas être applicable).
-    const resp = await stripe.promotionCodes.list({ code: wanted.toUpperCase(), active: true, limit: 1 });
+    const resp = await stripe.promotionCodes.list({
+      code: wanted.toUpperCase(),
+      active: true,
+      limit: 1,
+      expand: ['data.coupon.applies_to'],
+    });
     const promo = resp.data[0];
     if (!promo) return;
     const row = toMirrorRow(promo, productToTarif);
