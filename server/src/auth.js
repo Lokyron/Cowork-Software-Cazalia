@@ -148,7 +148,7 @@ const insertSession = db.prepare(
 );
 const getSession = db.prepare(
   `SELECT s.id, s.user_id, s.expires_at, u.email, u.display_name, u.role, u.must_change_password, u.totp_enabled, u.email_verified,
-          u.subscription_tier, u.subscription_status, u.open_space_quota_used,
+          u.subscription_tier, u.subscription_status, u.subscription_source, u.open_space_quota_used,
           u.current_period_start, u.current_period_end
      FROM sessions s JOIN users u ON u.id = s.user_id
     WHERE s.id = ?`
@@ -188,6 +188,11 @@ export function resolveSession(sessionId) {
     deleteSession.run(sessionId);
     return null;
   }
+  // Abonnement offert par l'admin arrivé à échéance : on le considère expiré dès maintenant.
+  const adminExpired = row.subscription_source === 'admin'
+    && row.subscription_status === 'active'
+    && row.current_period_end
+    && Date.parse(row.current_period_end) <= Date.now();
   return {
     id: row.user_id,
     email: row.email,
@@ -198,11 +203,12 @@ export function resolveSession(sessionId) {
     // Adresse confirmée par e-mail ? Sinon les réservations sont refusées (EMAIL_NON_VERIFIE).
     email_verified: !!row.email_verified,
     // Abonnement (refonte modèle éco.) : nécessaire au calcul du prix effectif.
-    subscription_tier: row.subscription_tier || 'NONE',
-    subscription_status: row.subscription_status || 'none',
+    subscription_tier: adminExpired ? 'NONE' : (row.subscription_tier || 'NONE'),
+    subscription_status: adminExpired ? 'canceled' : (row.subscription_status || 'none'),
+    subscription_source: adminExpired ? 'none' : (row.subscription_source || 'none'),
     open_space_quota_used: Number(row.open_space_quota_used) || 0,
     current_period_start: row.current_period_start || null,
-    current_period_end: row.current_period_end || null,
+    current_period_end: adminExpired ? null : (row.current_period_end || null),
   };
 }
 

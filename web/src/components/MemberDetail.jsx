@@ -3,10 +3,24 @@ import { api, msg } from '../api.js';
 import DangerDelete from './DangerDelete.jsx';
 import PasswordInput from './PasswordInput.jsx';
 import { checkPassword, PASSWORD_MIN_LENGTH, PASSWORD_RULE } from '../password.js';
+import { addMonthsStr } from '../time.js';
+
+const SUB_TIERS = [
+  { value: 'ESSENTIEL', label: 'Essentiel (12 j/mois Open Space)' },
+  { value: 'CONFORT', label: 'Confort (Open Space illimité, −50 % salle)' },
+  { value: 'PREMIUM', label: 'Premium (Tout illimité)' },
+];
+const TIER_NAMES = { NONE: 'Aucun', ESSENTIEL: 'Essentiel', CONFORT: 'Confort', PREMIUM: 'Premium' };
+const parisDateInputFmt = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit', day: '2-digit' });
+const frDateFmt = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', day: 'numeric', month: 'long', year: 'numeric' });
+const toParisDateInput = (iso) => (iso ? parisDateInputFmt.format(new Date(iso)) : '');
+const todayParisStr = () => parisDateInputFmt.format(new Date());
 
 export default function MemberDetail({ memberId, onClose, onChanged, onBook }) {
   const [data, setData] = useState(null); // { member }
   const [info, setInfo] = useState(null); // formulaire infos
+  const [subForm, setSubForm] = useState({ tier: 'ESSENTIEL', limited: false, expires_at: '', note: '' });
+  const [subBusy, setSubBusy] = useState(false);
   const [pwd, setPwd] = useState('');
   const [resetLink, setResetLink] = useState(null);
   const [feedback, setFeedback] = useState(null);
@@ -20,6 +34,13 @@ export default function MemberDetail({ memberId, onClose, onChanged, onBook }) {
       email: r.member.email || '',
       phone: r.member.phone || '',
       role: r.member.role || 'member',
+    });
+    const isAdminSub = r.member.subscription_source === 'admin' && r.member.subscription_status === 'active';
+    setSubForm({
+      tier: isAdminSub && r.member.subscription_tier !== 'NONE' ? r.member.subscription_tier : 'ESSENTIEL',
+      limited: isAdminSub && !!r.member.current_period_end,
+      expires_at: isAdminSub && r.member.current_period_end ? toParisDateInput(r.member.current_period_end) : addMonthsStr(todayParisStr(), 1),
+      note: r.member.subscription_admin_note || '',
     });
   }, [memberId]);
   useEffect(() => { load(); }, [load]);
@@ -66,6 +87,33 @@ export default function MemberDetail({ memberId, onClose, onChanged, onBook }) {
     } catch (err) { flash('error', msg(err.code)); }
   };
 
+  const grantSub = async (e) => {
+    e.preventDefault();
+    setFeedback(null);
+    setSubBusy(true);
+    try {
+      await api.put(`/admin/users/${memberId}/subscription`, {
+        tier: subForm.tier,
+        expires_at: subForm.limited ? subForm.expires_at : null,
+        note: subForm.note || null,
+      });
+      flash('ok', 'Abonnement offert enregistré.');
+      refresh();
+    } catch (err) { flash('error', msg(err.code)); }
+    setSubBusy(false);
+  };
+
+  const revokeSub = async () => {
+    setFeedback(null);
+    setSubBusy(true);
+    try {
+      await api.del(`/admin/users/${memberId}/subscription`);
+      flash('ok', 'Abonnement offert retiré.');
+      refresh();
+    } catch (err) { flash('error', msg(err.code)); }
+    setSubBusy(false);
+  };
+
   if (!data) {
     return (
       <div className="modal-overlay" onClick={onClose}>
@@ -76,6 +124,9 @@ export default function MemberDetail({ memberId, onClose, onChanged, onBook }) {
 
   const m = data.member;
   const setI = (k) => (e) => setInfo((f) => ({ ...f, [k]: e.target.value }));
+  const subActive = m.subscription_status === 'active' || m.subscription_status === 'past_due';
+  const isStripeSub = subActive && m.subscription_source === 'stripe';
+  const isAdminSub = subActive && m.subscription_source === 'admin';
 
   return (
     <div className="modal-overlay" onClick={onClose}>
@@ -116,6 +167,101 @@ export default function MemberDetail({ memberId, onClose, onChanged, onBook }) {
           </div>
           <button type="submit" style={{ marginTop: 14 }}>Enregistrer les informations</button>
         </form>
+
+        {/* Abonnement offert / forcé */}
+        <div className="card" style={{ background: 'rgba(255,255,255,0.5)', marginBottom: 14 }}>
+          <div className="flex-between" style={{ marginBottom: 8 }}>
+            <h2 style={{ margin: 0 }}>Abonnement</h2>
+            {isAdminSub && <span className="badge green">Offert ({TIER_NAMES[m.subscription_tier] || m.subscription_tier})</span>}
+            {isStripeSub && <span className="badge grey">Stripe ({TIER_NAMES[m.subscription_tier] || m.subscription_tier})</span>}
+            {!subActive && <span className="muted" style={{ fontSize: 13 }}>Aucun abonnement actif</span>}
+          </div>
+
+          {isStripeSub ? (
+            <p className="muted" style={{ margin: 0 }}>
+              Ce membre dispose d’un abonnement payant géré via Stripe
+              {m.current_period_end ? ` (période jusqu’au ${frDateFmt.format(new Date(m.current_period_end))})` : ''}.
+              Il ne peut pas être remplacé par un abonnement offert tant qu’il est actif.
+            </p>
+          ) : (
+            <form onSubmit={grantSub}>
+              {isAdminSub && (
+                <p className="muted" style={{ marginTop: 0, fontSize: 13 }}>
+                  Actuellement : <strong>{TIER_NAMES[m.subscription_tier] || m.subscription_tier}</strong>
+                  {m.current_period_end
+                    ? ` · échéance le ${frDateFmt.format(new Date(m.current_period_end))}`
+                    : ' · sans limite de durée'}
+                  {m.subscription_admin_note ? ` (${m.subscription_admin_note})` : ''}.
+                </p>
+              )}
+              <div className="row">
+                <div className="field">
+                  <label>Formule à attribuer</label>
+                  <select value={subForm.tier} onChange={(e) => setSubForm((f) => ({ ...f, tier: e.target.value }))}>
+                    {SUB_TIERS.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
+                  </select>
+                </div>
+                <div className="field">
+                  <label>Durée</label>
+                  <select
+                    value={subForm.limited ? 'limited' : 'unlimited'}
+                    onChange={(e) => setSubForm((f) => ({ ...f, limited: e.target.value === 'limited' }))}
+                  >
+                    <option value="unlimited">Sans limite de durée</option>
+                    <option value="limited">Jusqu’à une date d’échéance</option>
+                  </select>
+                </div>
+              </div>
+              {subForm.limited && (
+                <div style={{ marginTop: 10 }}>
+                  <div className="field">
+                    <label>Date d’échéance (inclus jusqu’au soir)</label>
+                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                      <input
+                        type="date"
+                        required
+                        min={todayParisStr()}
+                        value={subForm.expires_at}
+                        onChange={(e) => setSubForm((f) => ({ ...f, expires_at: e.target.value }))}
+                        style={{ maxWidth: 190 }}
+                      />
+                      {[1, 3, 6, 12].map((months) => (
+                        <button
+                          key={months}
+                          type="button"
+                          className="outline small"
+                          onClick={() => setSubForm((f) => ({ ...f, expires_at: addMonthsStr(todayParisStr(), months) }))}
+                        >
+                          +{months === 12 ? '1 an' : `${months} mois`}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              )}
+              <div className="field" style={{ marginTop: 10 }}>
+                <label>Note interne (optionnelle)</label>
+                <input
+                  type="text"
+                  maxLength={200}
+                  placeholder="Ex. Ami, gagnant concours, partenariat…"
+                  value={subForm.note}
+                  onChange={(e) => setSubForm((f) => ({ ...f, note: e.target.value }))}
+                />
+              </div>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 12 }}>
+                <button type="submit" disabled={subBusy}>
+                  {isAdminSub ? 'Mettre à jour l’abonnement offert' : 'Attribuer l’abonnement offert'}
+                </button>
+                {isAdminSub && (
+                  <button type="button" className="danger outline" onClick={revokeSub} disabled={subBusy}>
+                    Retirer l’abonnement offert
+                  </button>
+                )}
+              </div>
+            </form>
+          )}
+        </div>
 
         {/* Vérification de l'adresse : visible uniquement tant qu'elle n'est pas confirmée */}
         {m.role !== 'admin' && !m.email_verified && (

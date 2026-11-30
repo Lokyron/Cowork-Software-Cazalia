@@ -33,7 +33,14 @@ export const CATEGORIES = ['OPEN_SPACE', 'MEETING_ROOM', 'CONFIDENTIAL', 'PRIVAT
 // Stripe finira par résilier (customer.subscription.deleted) si l'échec persiste.
 function entitled(user) {
   const st = user?.subscription_status;
-  return st === 'active' || st === 'past_due';
+  if (st !== 'active' && st !== 'past_due') return false;
+  // Un abonnement offert par l'admin avec une date d'échéance n'ouvre plus droit
+  // aux avantages dès que l'échéance est dépassée (même avant nettoyage paresseux).
+  if (user?.subscription_source === 'admin' && user?.current_period_end) {
+    const endMs = Date.parse(user.current_period_end);
+    if (Number.isFinite(endMs) && endMs <= Date.now()) return false;
+  }
+  return true;
 }
 function tierOf(user) {
   return entitled(user) && TIERS.includes(user?.subscription_tier) ? user.subscription_tier : 'NONE';
@@ -78,7 +85,8 @@ export function committedQuotaDays(userId) {
 // quota/abonnement en base - ne jamais se fier au snapshot de session pour le
 // décompte). Renvoie un objet minimal pour `effectivePricing`.
 const pricingUserStmt = db.prepare(
-  `SELECT id, role, subscription_tier, subscription_status, open_space_quota_used
+  `SELECT id, role, subscription_tier, subscription_status, subscription_source,
+          current_period_end, open_space_quota_used
      FROM users WHERE id = ?`
 );
 export function loadPricingUser(userId) {

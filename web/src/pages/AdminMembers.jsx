@@ -65,19 +65,31 @@ export default function AdminMembers() {
        <div className="table-wrap">
         <table>
           <thead>
-            <tr><th>Nom</th><th>Email</th><th>Téléphone</th><th>Rôle</th></tr>
+            <tr><th>Nom</th><th>Email</th><th>Téléphone</th><th>Abonnement</th><th>Rôle</th></tr>
           </thead>
           <tbody>
-            {filtered.map((m) => (
-              <tr key={m.id} className="row-clickable" onClick={() => setOpenId(m.id)}>
-                <td><strong>{m.display_name}</strong></td>
-                <td className="muted">{m.email}</td>
-                <td className="muted">{m.phone || '-'}</td>
-                <td>{m.role === 'admin' ? <span className="badge grey">admin</span> : 'membre'}</td>
-              </tr>
-            ))}
+            {filtered.map((m) => {
+              const subActive = m.subscription_status === 'active' || m.subscription_status === 'past_due';
+              const tierLabel = { ESSENTIEL: 'Essentiel', CONFORT: 'Confort', PREMIUM: 'Premium' }[m.subscription_tier];
+              return (
+                <tr key={m.id} className="row-clickable" onClick={() => setOpenId(m.id)}>
+                  <td><strong>{m.display_name}</strong></td>
+                  <td className="muted">{m.email}</td>
+                  <td className="muted">{m.phone || '-'}</td>
+                  <td>
+                    {subActive && tierLabel ? (
+                      <span>
+                        {tierLabel}
+                        {m.subscription_source === 'admin' && <span className="badge green" style={{ marginLeft: 6 }}>Offert</span>}
+                      </span>
+                    ) : <span className="muted">-</span>}
+                  </td>
+                  <td>{m.role === 'admin' ? <span className="badge grey">admin</span> : 'membre'}</td>
+                </tr>
+              );
+            })}
             {filtered.length === 0 && (
-              <tr><td colSpan={4} className="muted">Aucun membre ne correspond à « {query} ».</td></tr>
+              <tr><td colSpan={5} className="muted">Aucun membre ne correspond à « {query} ».</td></tr>
             )}
           </tbody>
         </table>

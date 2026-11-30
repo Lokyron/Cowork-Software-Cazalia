@@ -51,6 +51,7 @@ function SubscriptionCard({ sub, tarifs, onManage, onCancel, onResume, busy }) {
     );
   }
   const pct = Math.min(100, Math.round((sub.quota_used / sub.quota_total) * 100));
+  const isGifted = sub.source === 'admin';
   return (
     <div className="card" style={{ marginBottom: 20 }}>
       <div className="flex-between" style={{ flexWrap: 'wrap', gap: 10 }}>
@@ -58,13 +59,22 @@ function SubscriptionCard({ sub, tarifs, onManage, onCancel, onResume, busy }) {
           <div className="hero-tag" style={{ marginBottom: 6 }}>Mon abonnement</div>
           <h2 style={{ margin: '0 0 2px' }}>
             Formule {TIER_LABEL[sub.tier] || sub.tier}
+            {isGifted && <span className="badge green" style={{ marginLeft: 8 }}>Offert</span>}
             {sub.status === 'past_due' && <span className="badge red" style={{ marginLeft: 8 }}>Paiement en attente</span>}
           </h2>
-          {sub.current_period_end && (
+          {isGifted ? (
+            <div className="muted seats">
+              {sub.current_period_end
+                ? `Votre abonnement offert arrive à échéance le ${periodFmt.format(new Date(sub.current_period_end))}.`
+                : 'Abonnement offert sans limite de durée.'}
+            </div>
+          ) : sub.current_period_end && (
             <div className="muted seats">Période en cours jusqu'au {periodFmt.format(new Date(sub.current_period_end))}</div>
           )}
         </div>
-        <button className="outline" onClick={onManage} disabled={busy}>Gérer mon abonnement</button>
+        {!isGifted && (
+          <button className="outline" onClick={onManage} disabled={busy}>Gérer mon abonnement</button>
+        )}
       </div>
 
       {sub.tier === 'ESSENTIEL' && (
@@ -87,8 +97,8 @@ function SubscriptionCard({ sub, tarifs, onManage, onCancel, onResume, busy }) {
       )}
       <ReservationNotice variant="abonnement" compact style={{ marginTop: 14 }} />
 
-      {/* ── Résiliation : effet au terme de la période déjà payée ─────────── */}
-      {sub.cancel_at_period_end ? (
+      {/* ── Résiliation : effet au terme de la période déjà payée (Stripe uniquement) ── */}
+      {!isGifted && (sub.cancel_at_period_end ? (
         <div className="sub-cancel-notice">
           <div>
             <strong>Résiliation programmée.</strong>{' '}
@@ -115,7 +125,7 @@ function SubscriptionCard({ sub, tarifs, onManage, onCancel, onResume, busy }) {
         <button className="ghost small" style={{ marginTop: 12, padding: 0 }} onClick={() => setConfirming(true)}>
           Résilier mon abonnement
         </button>
-      )}
+      ))}
     </div>
   );
 }

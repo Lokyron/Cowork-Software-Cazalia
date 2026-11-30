@@ -27,6 +27,9 @@ CREATE TABLE IF NOT EXISTS users (
   email_verified INTEGER NOT NULL DEFAULT 0,
   -- 1 = résiliation demandée, effective au terme de la période déjà payée.
   subscription_cancel_at_period_end INTEGER NOT NULL DEFAULT 0,
+  -- Origine de l'abonnement : 'none' | 'stripe' (payant) | 'admin' (offert/forcé).
+  subscription_source    TEXT NOT NULL DEFAULT 'none',
+  subscription_admin_note TEXT,
   created_at    TEXT    NOT NULL DEFAULT (datetime('now'))
 );
 

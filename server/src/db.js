@@ -271,6 +271,12 @@ if (!subUserCols.includes('open_space_quota_used')) db.exec(`ALTER TABLE users A
 // Résiliation programmée en fin de période (miroir de `cancel_at_period_end`
 // chez Stripe, tenu à jour par le webhook customer.subscription.updated).
 if (!subUserCols.includes('subscription_cancel_at_period_end')) db.exec(`ALTER TABLE users ADD COLUMN subscription_cancel_at_period_end INTEGER NOT NULL DEFAULT 0`);
+// Origine de l'abonnement ('none' | 'stripe' | 'admin') + note admin optionnelle.
+if (!subUserCols.includes('subscription_source')) {
+  db.exec(`ALTER TABLE users ADD COLUMN subscription_source TEXT NOT NULL DEFAULT 'none'`);
+  db.exec(`UPDATE users SET subscription_source = 'stripe' WHERE stripe_subscription_id IS NOT NULL AND subscription_status IN ('active', 'past_due')`);
+}
+if (!subUserCols.includes('subscription_admin_note')) db.exec(`ALTER TABLE users ADD COLUMN subscription_admin_note TEXT`);
 
 // Mode de couverture + jours de quota sur réservations et verrous de panier.
 const covResCols = db.prepare(`PRAGMA table_info(reservations)`).all().map((c) => c.name);

@@ -89,6 +89,8 @@ const MESSAGES = {
   ESPACE_NON_RESERVABLE: 'Cet espace ne se réserve pas en ligne.',
   ESPACE_INTROUVABLE: 'Cet espace n’est plus disponible. Rechargez la page.',
   ABONNEMENT_INDISPONIBLE: 'La souscription en ligne n’est pas disponible pour le moment.',
+  ABONNEMENT_STRIPE_ACTIF: 'Ce membre possède déjà un abonnement payant géré via Stripe.',
+  DATE_EXPIRATION_PASSEE: 'La date d’échéance doit être dans le futur.',
   TIER_INVALIDE: 'Formule d’abonnement invalide.',
   DEJA_ABONNE: 'Vous avez déjà un abonnement actif. Gérez-le depuis votre espace client.',
   AUCUN_ABONNEMENT: 'Aucun abonnement à gérer.',

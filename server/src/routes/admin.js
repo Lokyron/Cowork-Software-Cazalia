@@ -26,6 +26,11 @@ import { getDashboardStats } from '../lib/dashboard.js';
 import { securityEvent } from '../lib/audit.js';
 import { adminMarkVerified } from '../lib/emailVerification.js';
 import {
+  adminGrantSubscription,
+  adminRevokeSubscription,
+  expireAdminSubscriptionIfDue,
+} from '../lib/subscriptions.js';
+import {
   listProspects,
   countsByStatus,
   setProspectStatus,
@@ -193,10 +198,12 @@ adminRouter.get('/planning', (req, res) => {
 adminRouter.get('/members', (_req, res) => {
   const users = db
     .prepare(
-      `SELECT id, email, display_name, first_name, last_name, phone, role, created_at
+      `SELECT id, email, display_name, first_name, last_name, phone, role, created_at,
+              subscription_tier, subscription_status, subscription_source, current_period_end
          FROM users ORDER BY display_name`
     )
-    .all();
+    .all()
+    .map((u) => expireAdminSubscriptionIfDue(u));
   res.json({ members: users });
 });
 
@@ -307,14 +314,26 @@ adminRouter.post('/cart/checkout', async (req, res) => {
 // Fiche d'un membre : informations du compte.
 adminRouter.get('/members/:id', (req, res) => {
   const id = Number(req.params.id);
-  const member = db
+  const raw = db
     .prepare(
-      `SELECT id, email, display_name, first_name, last_name, phone, role, created_at, email_verified
+      `SELECT id, email, display_name, first_name, last_name, phone, role, created_at, email_verified,
+              subscription_tier, subscription_status, subscription_source, subscription_admin_note,
+              current_period_start, current_period_end, open_space_quota_used,
+              subscription_cancel_at_period_end, stripe_subscription_id
          FROM users WHERE id = ?`
     )
     .get(id);
-  if (!member) return res.status(404).json({ error: 'UTILISATEUR_INTROUVABLE' });
-  res.json({ member: { ...member, email_verified: !!member.email_verified } });
+  if (!raw) return res.status(404).json({ error: 'UTILISATEUR_INTROUVABLE' });
+  const member = expireAdminSubscriptionIfDue(raw);
+  const { stripe_subscription_id: _subId, ...safeMember } = member;
+  res.json({
+    member: {
+      ...safeMember,
+      email_verified: !!member.email_verified,
+      subscription_cancel_at_period_end: !!member.subscription_cancel_at_period_end,
+      open_space_quota_used: Number(member.open_space_quota_used) || 0,
+    },
+  });
 });
 
 // Création d'un compte par l'admin (mot de passe par défaut + changement forcé).
@@ -412,6 +431,36 @@ adminRouter.post('/users/:id/verify-email', (req, res) => {
     const user = adminMarkVerified(id);
     securityEvent('admin_email_verifie', { adminId: req.user.id, cibleId: id, ip: req.ip });
     res.json({ ok: true, user });
+  } catch (err) {
+    sendBusinessError(res, err);
+  }
+});
+
+// ── Attribution / retrait d'un abonnement offert par l'admin ──────────────────
+adminRouter.put('/users/:id/subscription', (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    const { tier, expires_at = null, note = null } = req.body || {};
+    const subscription = adminGrantSubscription(id, { tier, expires_at, note });
+    securityEvent('admin_abonnement_attribue', {
+      adminId: req.user.id,
+      cibleId: id,
+      tier: subscription.tier,
+      expiresAt: subscription.current_period_end,
+      ip: req.ip,
+    });
+    res.json({ ok: true, subscription });
+  } catch (err) {
+    sendBusinessError(res, err);
+  }
+});
+
+adminRouter.delete('/users/:id/subscription', (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    const r = adminRevokeSubscription(id);
+    securityEvent('admin_abonnement_retire', { adminId: req.user.id, cibleId: id, ip: req.ip });
+    res.json(r);
   } catch (err) {
     sendBusinessError(res, err);
   }

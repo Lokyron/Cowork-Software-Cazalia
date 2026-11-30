@@ -9,6 +9,7 @@ import { db } from '../db.js';
 import { config } from '../config.js';
 import { fail } from './errors.js';
 import { getStripe } from './settings.js';
+import { nowIso, parisLocalToUtcIso, toUtcIso } from './time.js';
 import {
   createCustomer, createSubscriptionCheckoutSession, createBillingPortalSession, retrieveSubscription,
   setSubscriptionCancelAtPeriodEnd,
@@ -25,6 +26,7 @@ const applyStmt = db.prepare(
   `UPDATE users SET
       stripe_customer_id = @customer, stripe_subscription_id = @subscription,
       subscription_tier = @tier, subscription_status = @status,
+      subscription_source = 'stripe', subscription_admin_note = NULL,
       current_period_start = @start, current_period_end = @end,
       subscription_cancel_at_period_end = @cancelAtEnd
     WHERE id = @id`
@@ -35,11 +37,70 @@ const resetQuotaStmt = db.prepare(
 );
 const clearSubStmt = db.prepare(
   `UPDATE users SET stripe_subscription_id = NULL, subscription_tier = 'NONE',
-      subscription_status = 'canceled', subscription_cancel_at_period_end = 0 WHERE id = @id`
+      subscription_status = 'canceled', subscription_source = 'none',
+      subscription_admin_note = NULL, subscription_cancel_at_period_end = 0 WHERE id = @id`
 );
 const setCancelFlagStmt = db.prepare(
   `UPDATE users SET subscription_cancel_at_period_end = ? WHERE id = ?`
 );
+const grantAdminSubStmt = db.prepare(
+  `UPDATE users SET
+      stripe_subscription_id = NULL,
+      subscription_tier = @tier,
+      subscription_status = 'active',
+      subscription_source = 'admin',
+      subscription_admin_note = @note,
+      current_period_start = @start,
+      current_period_end = @end,
+      subscription_cancel_at_period_end = 0
+    WHERE id = @id`
+);
+const expireAdminSubStmt = db.prepare(
+  `UPDATE users SET
+      subscription_tier = 'NONE',
+      subscription_status = 'canceled',
+      subscription_source = 'none',
+      subscription_admin_note = NULL,
+      current_period_end = NULL,
+      subscription_cancel_at_period_end = 0
+    WHERE id = ?`
+);
+
+/**
+ * Si l'utilisateur porte un abonnement offert par l'admin dont l'échéance est
+ * dépassée, le fait expirer en base (passage en NONE / canceled) et renvoie
+ * l'état à jour. Sans effet pour les abonnements Stripe ou sans échéance.
+ */
+export function expireAdminSubscriptionIfDue(user) {
+  if (!user) return null;
+  if (user.subscription_source !== 'admin' || user.subscription_status !== 'active') return user;
+  if (!user.current_period_end) return user;
+  const endMs = Date.parse(user.current_period_end);
+  if (!Number.isFinite(endMs) || endMs > Date.now()) return user;
+  expireAdminSubStmt.run(user.id);
+  return {
+    ...user,
+    subscription_tier: 'NONE',
+    subscription_status: 'canceled',
+    subscription_source: 'none',
+    subscription_admin_note: null,
+    current_period_end: null,
+    subscription_cancel_at_period_end: 0,
+  };
+}
+
+function hasActiveStripeSub(user) {
+  return Boolean(
+    user?.stripe_subscription_id
+    && (user.subscription_status === 'active' || user.subscription_status === 'past_due')
+  );
+}
+
+function hasActiveAdminSub(user) {
+  return user?.subscription_source === 'admin'
+    && user?.subscription_status === 'active'
+    && (!user.current_period_end || Date.parse(user.current_period_end) > Date.now());
+}
 
 // ── Utilitaires de mapping Stripe ─────────────────────────────────────────────
 /** Formule correspondant à un Price ID d'abonnement, ou null. */
@@ -102,11 +163,10 @@ export async function startSubscriptionCheckout(userId, tier, baseUrl) {
   const cfg = getStripe();
   const priceId = cfg.subscriptionPrices?.[tier];
   if (!cfg.enabled || !priceId) throw fail('ABONNEMENT_INDISPONIBLE');
-  const user = getUser.get(userId);
+  const user = expireAdminSubscriptionIfDue(getUser.get(userId));
   if (!user) throw fail('UTILISATEUR_INTROUVABLE');
-  // Déjà abonné (actif) : la gestion (upgrade/downgrade/résiliation) passe par le
-  // Customer Portal, pas par un second Checkout.
-  if (user.stripe_subscription_id && (user.subscription_status === 'active' || user.subscription_status === 'past_due')) {
+  // Déjà abonné (actif Stripe ou offert par l'admin) : pas de second Checkout.
+  if (hasActiveStripeSub(user) || hasActiveAdminSub(user)) {
     throw fail('DEJA_ABONNE');
   }
   const customerId = await ensureCustomerId(user);
@@ -122,25 +182,26 @@ export async function startSubscriptionCheckout(userId, tier, baseUrl) {
  * @throws {Error} `AUCUN_ABONNEMENT`, `ABONNEMENT_INDISPONIBLE`.
  */
 export async function startBillingPortal(userId, baseUrl) {
-  const user = getUser.get(userId);
+  const user = expireAdminSubscriptionIfDue(getUser.get(userId));
   if (!user) throw fail('UTILISATEUR_INTROUVABLE');
   if (!getStripe().enabled) throw fail('ABONNEMENT_INDISPONIBLE');
-  if (!user.stripe_customer_id) throw fail('AUCUN_ABONNEMENT');
+  if (user.subscription_source === 'admin' || !user.stripe_customer_id) throw fail('AUCUN_ABONNEMENT');
   const session = await createBillingPortalSession({ customerId: user.stripe_customer_id, baseUrl });
   return { url: session.url };
 }
 
 /**
- * Résumé d'abonnement pour l'espace client (jauge de quota, statut, période).
+ * Résumé d'abonnement pour l'espace client (jauge de quota, statut, période, origine).
  * @param {number} userId
- * @returns {{tier:string, status:string, current_period_end:string|null, quota_used:number, quota_total:number}}
+ * @returns {{tier:string, status:string, source:string, current_period_end:string|null, cancel_at_period_end:boolean, quota_used:number, quota_total:number}}
  */
 export function getSubscriptionSummary(userId) {
-  const u = getUser.get(userId);
+  const u = expireAdminSubscriptionIfDue(getUser.get(userId));
   if (!u) throw fail('UTILISATEUR_INTROUVABLE');
   return {
     tier: u.subscription_tier || 'NONE',
     status: u.subscription_status || 'none',
+    source: u.subscription_source || (u.stripe_subscription_id ? 'stripe' : 'none'),
     current_period_end: u.current_period_end || null,
     cancel_at_period_end: !!u.subscription_cancel_at_period_end,
     quota_used: Number(u.open_space_quota_used) || 0,
@@ -259,4 +320,90 @@ export async function activateFromCheckoutSession(session) {
   if (!sub.metadata.tier && session.metadata?.tier) sub.metadata.tier = session.metadata.tier;
   if (!sub.customer && session.customer) sub.customer = session.customer;
   return applySubscriptionActive(sub);
+}
+
+// ── Attribution / retrait manuel par l'admin (abonnement offert) ──────────────
+function parseAdminExpiration(expiresAt) {
+  if (expiresAt === null || expiresAt === undefined) return null;
+  const raw = String(expiresAt).trim();
+  if (!raw) return null;
+  let iso;
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(raw);
+  if (m) {
+    const [, y, mo, d] = m;
+    const year = Number(y);
+    const month = Number(mo);
+    const day = Number(d);
+    const probe = new Date(Date.UTC(year, month - 1, day));
+    if (probe.getUTCFullYear() !== year || probe.getUTCMonth() !== month - 1 || probe.getUTCDate() !== day) {
+      throw fail('DATE_INVALIDE');
+    }
+    // Fin de la journée choisie en heure de Paris (minuit suivant).
+    iso = parisLocalToUtcIso(year, month, day, 1440);
+  } else {
+    iso = toUtcIso(raw);
+  }
+  if (Date.parse(iso) <= Date.now()) throw fail('DATE_EXPIRATION_PASSEE');
+  return iso;
+}
+
+/**
+ * Attribue ou met à jour un abonnement offert par l'administrateur sur un compte.
+ * Refuse si le membre possède déjà un abonnement Stripe actif/past_due afin de ne
+ * pas écraser une facturation en cours.
+ *
+ * @param {number} userId
+ * @param {{tier: string, expires_at?: string|null, note?: string|null}} opts
+ */
+export function adminGrantSubscription(userId, { tier, expires_at = null, note = null } = {}) {
+  const cleanTier = String(tier || '').toUpperCase();
+  if (!SUB_TIERS.includes(cleanTier)) throw fail('TIER_INVALIDE');
+
+  const user = expireAdminSubscriptionIfDue(getUser.get(userId));
+  if (!user) throw fail('UTILISATEUR_INTROUVABLE');
+  if (hasActiveStripeSub(user)) throw fail('ABONNEMENT_STRIPE_ACTIF');
+
+  const endIso = parseAdminExpiration(expires_at);
+  const cleanNote = note != null && String(note).trim() ? String(note).trim().slice(0, 200) : null;
+  const startIso = nowIso();
+  const shouldResetQuota = user.subscription_source !== 'admin'
+    || user.subscription_status !== 'active'
+    || user.subscription_tier !== cleanTier;
+
+  const tx = db.transaction(() => {
+    grantAdminSubStmt.run({
+      id: user.id,
+      tier: cleanTier,
+      note: cleanNote,
+      start: startIso,
+      end: endIso,
+    });
+    if (shouldResetQuota) {
+      db.prepare(`UPDATE users SET open_space_quota_used = 0 WHERE id = ?`).run(user.id);
+    }
+  });
+  tx();
+
+  return {
+    tier: cleanTier,
+    status: 'active',
+    source: 'admin',
+    current_period_end: endIso,
+    note: cleanNote,
+  };
+}
+
+/**
+ * Retire un abonnement offert par l'administrateur.
+ * Refuse si le membre n'a pas d'abonnement offert actif (ou s'il a un abonnement Stripe).
+ */
+export function adminRevokeSubscription(userId) {
+  const user = expireAdminSubscriptionIfDue(getUser.get(userId));
+  if (!user) throw fail('UTILISATEUR_INTROUVABLE');
+  if (hasActiveStripeSub(user)) throw fail('ABONNEMENT_STRIPE_ACTIF');
+  if (user.subscription_source !== 'admin' || user.subscription_status !== 'active') {
+    throw fail('AUCUN_ABONNEMENT');
+  }
+  expireAdminSubStmt.run(user.id);
+  return { ok: true };
 }
