@@ -1338,7 +1338,9 @@ figure.carousel-item { margin: 0 16px 0 0; overflow: hidden; }
 .plan-grid.plan-grid-quad { grid-template-columns: repeat(2, 1fr); }
 .plan-card { display: flex; flex-direction: column; position: relative; }
 .plan-card.popular { border: 2px solid var(--accent); box-shadow: 0 14px 40px rgba(184, 95, 62, 0.18); }
+.plan-card.current { border: 2px solid var(--navy); box-shadow: 0 14px 40px rgba(64, 86, 106, 0.2); }
 .plan-badge { position: absolute; top: -12px; left: 50%; transform: translateX(-50%); background: var(--accent); color: #fff; font-size: 12px; font-weight: 700; padding: 4px 14px; border-radius: 999px; white-space: nowrap; }
+.plan-badge.current { background: var(--navy); }
 .plan-name { margin: 6px 0 2px; }
 .plan-price { margin-bottom: 14px; }
 .plan-price strong { font-size: 30px; color: var(--navy); }

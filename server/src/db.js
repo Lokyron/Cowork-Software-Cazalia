@@ -328,6 +328,8 @@ if (!subUserCols.includes('subscription_source')) {
   db.exec(`UPDATE users SET subscription_source = 'stripe' WHERE stripe_subscription_id IS NOT NULL AND subscription_status IN ('active', 'past_due')`);
 }
 if (!subUserCols.includes('subscription_admin_note')) db.exec(`ALTER TABLE users ADD COLUMN subscription_admin_note TEXT`);
+if (!subUserCols.includes('subscription_pending_tier')) db.exec(`ALTER TABLE users ADD COLUMN subscription_pending_tier TEXT`);
+if (!subUserCols.includes('subscription_pending_at')) db.exec(`ALTER TABLE users ADD COLUMN subscription_pending_at TEXT`);
 
 // Mode de couverture + jours de quota sur réservations et verrous de panier.
 const covResCols = db.prepare(`PRAGMA table_info(reservations)`).all().map((c) => c.name);

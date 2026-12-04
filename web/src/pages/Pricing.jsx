@@ -3,8 +3,10 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { api, msg } from '../api.js';
 import { useAuth } from '../auth.jsx';
 import ContactModal from '../components/ContactModal.jsx';
+import { IconCalendar } from '../components/Icons.jsx';
 import PublicHeader from '../components/PublicHeader.jsx';
 import ReservationNotice from '../components/ReservationNotice.jsx';
+import { fmtDate } from '../time.js';
 import { CONFIDENTIELLE, bureauForfaitsLabel, eurc, ponctuelColumns, ponctuelFrom, samediNote } from '../vitrine-tarifs.js';
 
 // Les montants viennent de GET /api/pricing, c'est-à-dire de la source de vérité
@@ -67,12 +69,28 @@ const SEGMENTS = [
   { id: 'privatisation', label: 'Privatisation' },
 ];
 
+const TIER_RANK = { ESSENTIEL: 1, CONFORT: 2, PREMIUM: 3 };
+const TIER_NAMES = { ESSENTIEL: 'Essentiel', CONFORT: 'Confort', PREMIUM: 'Premium' };
+
+function previewAmountCents(preview) {
+  if (!preview) return null;
+  if (preview.amount_due_cents != null) return preview.amount_due_cents;
+  if (preview.difference_cents != null) return preview.difference_cents;
+  if (preview.proration_cents != null) return preview.proration_cents;
+  if (preview.amount_cents != null) return preview.amount_cents;
+  if (preview.amount_due != null) return preview.amount_due;
+  return null;
+}
+
 export default function Pricing() {
-  const { user } = useAuth();
+  const { user, refresh } = useAuth();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const [devis, setDevis] = useState(false);
   const [busyTier, setBusyTier] = useState(null);
+  const [cancelingPending, setCancelingPending] = useState(false);
+  const [changeModal, setChangeModal] = useState(null); // { mode: 'upgrade'|'downgrade', plan, preview }
+  const [confirmBusy, setConfirmBusy] = useState(false);
   const [feedback, setFeedback] = useState(null);
   const [tarifs, setTarifs] = useState(DEFAULTS);
   // Univers affiché via le sélecteur segmenté. Vue par défaut : l'abonnement.
@@ -92,6 +110,11 @@ export default function Pricing() {
     }
   }, [searchParams, setSearchParams]);
 
+  const hasActiveSub = Boolean(user && (user.subscription_status === 'active' || user.subscription_status === 'past_due'));
+  const currentTier = hasActiveSub ? user.subscription_tier : null;
+  const isAdminSub = hasActiveSub && user.subscription_source === 'admin';
+  const pendingTier = hasActiveSub ? user.subscription_pending_tier : null;
+
   const subscribe = async (tier) => {
     setFeedback(null);
     // Non connecté : on mémorise l'intention et on envoie vers la connexion ;
@@ -106,8 +129,67 @@ export default function Pricing() {
       const { url } = await api.post('/subscriptions/checkout', { tier });
       if (url) { window.location.assign(url); return; }
     } catch (err) {
-      setFeedback({ type: 'error', text: msg(err.code) });
+      setFeedback({ type: 'error', text: err.serverMessage || msg(err.code) });
       setBusyTier(null);
+    }
+  };
+
+  const openChangeModal = async (plan) => {
+    setFeedback(null);
+    const isUpgrade = TIER_RANK[plan.tier] > TIER_RANK[currentTier];
+    if (isUpgrade) {
+      setBusyTier(plan.tier);
+      try {
+        const preview = await api.get(`/subscriptions/preview-change?tier=${encodeURIComponent(plan.tier)}`);
+        setChangeModal({ mode: 'upgrade', plan, preview });
+      } catch (err) {
+        setFeedback({ type: 'error', text: err.serverMessage || msg(err.code) });
+      } finally {
+        setBusyTier(null);
+      }
+      return;
+    }
+    setChangeModal({ mode: 'downgrade', plan, preview: null });
+  };
+
+  const confirmPlanChange = async () => {
+    if (!changeModal) return;
+    setConfirmBusy(true);
+    setFeedback(null);
+    try {
+      const res = await api.post('/subscriptions/change', { tier: changeModal.plan.tier });
+      if (res?.payment_url) {
+        window.location.assign(res.payment_url);
+        return;
+      }
+      await refresh();
+      const targetName = changeModal.plan.name;
+      const mode = changeModal.mode;
+      setChangeModal(null);
+      setFeedback({
+        type: 'ok',
+        text: mode === 'upgrade'
+          ? `Votre abonnement est désormais passé à la formule ${targetName}.`
+          : `Passage vers ${targetName} programmé pour la prochaine facturation.`,
+      });
+    } catch (err) {
+      setFeedback({ type: 'error', text: err.serverMessage || msg(err.code) });
+    } finally {
+      setConfirmBusy(false);
+    }
+  };
+
+  const cancelPendingChange = async () => {
+    setCancelingPending(true);
+    setFeedback(null);
+    try {
+      await api.del('/subscriptions/pending-change');
+      await refresh();
+      setFeedback({ type: 'ok', text: 'Changement de formule programmé annulé.' });
+    } catch (err) {
+      setFeedback({ type: 'error', text: err.serverMessage || msg(err.code) });
+    } finally {
+      setCancelingPending(false);
     }
   };
 
@@ -152,10 +234,45 @@ export default function Pricing() {
       {/* ── Abonnement : les 3 cartes ─────────────────────────────────────── */}
       {tab === 'abonnement' && (
       <>
+      {pendingTier && (
+        <div className="sub-cancel-notice" style={{ maxWidth: 720, margin: '0 auto 18px' }}>
+          <span>
+            Passage vers <strong>{TIER_NAMES[pendingTier] || pendingTier}</strong> prévu le{' '}
+            <strong>{user.current_period_end ? fmtDate(user.current_period_end) : 'prochaine facturation'}</strong>
+            {' '}— vos avantages actuels restent actifs jusque-là.
+          </span>
+          <button
+            type="button"
+            className="outline"
+            disabled={cancelingPending}
+            onClick={cancelPendingChange}
+          >
+            {cancelingPending ? '…' : 'Annuler le changement'}
+          </button>
+        </div>
+      )}
+      {isAdminSub && (
+        <div className="alert ok" style={{ maxWidth: 720, margin: '0 auto 18px' }}>
+          Vous bénéficiez d'un abonnement offert géré par l'administration. Le changement de formule en ligne est désactivé.
+        </div>
+      )}
       <div className="plan-grid">
-        {plans.map((p) => (
-          <div key={p.tier} className={`card plan-card ${p.popular ? 'popular' : ''}`}>
-            {p.popular && <div className="plan-badge">Le plus populaire</div>}
+        {plans.map((p) => {
+          const isCurrent = hasActiveSub && p.tier === currentTier;
+          const isUpgrade = hasActiveSub && TIER_RANK[p.tier] > TIER_RANK[currentTier];
+          const isDowngrade = hasActiveSub && TIER_RANK[p.tier] < TIER_RANK[currentTier];
+          const isPendingTarget = hasActiveSub && pendingTier === p.tier;
+          const cardClass = `card plan-card ${isCurrent ? 'current' : p.popular ? 'popular' : ''}`;
+
+          return (
+          <div key={p.tier} className={cardClass}>
+            {isCurrent ? (
+              <div className="plan-badge current">
+                Votre abonnement actuel{isAdminSub ? ' · Offert' : ''}
+              </div>
+            ) : (
+              p.popular && <div className="plan-badge">Le plus populaire</div>
+            )}
             <h2 className="plan-name">{p.name}</h2>
             <div className="plan-price"><strong>{eurc(p.price)}</strong><span className="muted"> / mois</span></div>
             <ul className="plan-features">
@@ -164,19 +281,55 @@ export default function Pricing() {
               ))}
             </ul>
             <p className="muted" style={{ fontSize: 12, margin: '0 0 12px', display: 'flex', gap: 6, alignItems: 'flex-start' }}>
-              <span aria-hidden="true">📌</span>
+              <IconCalendar size={14} style={{ marginTop: 2, flexShrink: 0 }} />
               <span>Réservation du créneau à faire sur votre espace avant chaque venue.</span>
             </p>
-            <button
-              className={p.popular ? '' : 'outline'}
-              style={{ width: '100%', marginTop: 'auto' }}
-              disabled={busyTier === p.tier}
-              onClick={() => subscribe(p.tier)}
-            >
-              {busyTier === p.tier ? '…' : "S'abonner"}
-            </button>
+            {isCurrent ? (
+              <button
+                className="outline"
+                style={{ width: '100%', marginTop: 'auto' }}
+                disabled
+              >
+                Formule actuelle
+              </button>
+            ) : hasActiveSub ? (
+              <>
+                <button
+                  className={isUpgrade && !isAdminSub ? '' : 'outline'}
+                  style={{ width: '100%', marginTop: 'auto' }}
+                  disabled={isAdminSub || isPendingTarget || busyTier === p.tier}
+                  title={isAdminSub ? 'Abonnement offert géré par l’administration' : undefined}
+                  onClick={() => openChangeModal(p)}
+                >
+                  {busyTier === p.tier
+                    ? '…'
+                    : isPendingTarget
+                      ? 'Changement programmé'
+                      : isUpgrade
+                        ? 'Upgrader'
+                        : isDowngrade
+                          ? 'Downgrader'
+                          : 'Changer'}
+                </button>
+                {isAdminSub && (
+                  <p className="muted" style={{ fontSize: 11, margin: '8px 0 0', textAlign: 'center' }}>
+                    Abonnement offert géré par l'administration
+                  </p>
+                )}
+              </>
+            ) : (
+              <button
+                className={p.popular ? '' : 'outline'}
+                style={{ width: '100%', marginTop: 'auto' }}
+                disabled={busyTier === p.tier}
+                onClick={() => subscribe(p.tier)}
+              >
+                {busyTier === p.tier ? '…' : "S'abonner"}
+              </button>
+            )}
           </div>
-        ))}
+          );
+        })}
       </div>
       <ReservationNotice variant="abonnement" style={{ maxWidth: 720, margin: '16px auto 0' }} />
       </>
@@ -253,6 +406,71 @@ export default function Pricing() {
       <p className="muted" style={{ textAlign: 'center', marginTop: 18 }}>
         <Link to="/">← Retour à l'accueil</Link>
       </p>
+
+      {changeModal && (
+        <div className="modal-overlay" onClick={() => !confirmBusy && setChangeModal(null)}>
+          <div className="modal" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
+            <h2 style={{ margin: '0 0 8px' }}>
+              {changeModal.mode === 'upgrade'
+                ? `Passer à la formule ${changeModal.plan.name}`
+                : `Downgrader vers ${changeModal.plan.name}`}
+            </h2>
+            {changeModal.mode === 'upgrade' ? (
+              <div style={{ display: 'grid', gap: 10, fontSize: 14, margin: '12px 0 18px' }}>
+                <p style={{ margin: 0 }}>
+                  Votre formule passe immédiatement de <strong>{TIER_NAMES[currentTier] || currentTier}</strong> à{' '}
+                  <strong>{changeModal.plan.name}</strong> ({eurc(changeModal.plan.price)} / mois).
+                </p>
+                <div className="card" style={{ padding: '12px 14px' }}>
+                  <div className="muted" style={{ fontSize: 12 }}>Différence à régler aujourd'hui</div>
+                  <div style={{ fontSize: 22, fontWeight: 700, color: 'var(--navy)' }}>
+                    {previewAmountCents(changeModal.preview) != null
+                      ? eurc(previewAmountCents(changeModal.preview))
+                      : 'Calculée au paiement'}
+                  </div>
+                </div>
+                <p className="muted" style={{ margin: 0, fontSize: 13 }}>
+                  Activation immédiate dès confirmation du paiement.
+                </p>
+              </div>
+            ) : (
+              <div style={{ display: 'grid', gap: 10, fontSize: 14, margin: '12px 0 18px' }}>
+                <p style={{ margin: 0 }}>
+                  <strong>Aucun mouvement monétaire aujourd'hui</strong> : aucun montant ne sera prélevé ou remboursé immédiatement.
+                </p>
+                <p className="muted" style={{ margin: 0 }}>
+                  Vous conservez tous les avantages de votre formule actuelle (<strong>{TIER_NAMES[currentTier] || currentTier}</strong>) jusqu'à votre prochaine facturation
+                  {user.current_period_end ? <> le <strong>{fmtDate(user.current_period_end)}</strong></> : ''}.
+                </p>
+                <p className="muted" style={{ margin: 0 }}>
+                  La formule <strong>{changeModal.plan.name}</strong> ({eurc(changeModal.plan.price)} / mois) prendra effet automatiquement à cette date.
+                </p>
+              </div>
+            )}
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                className="outline"
+                disabled={confirmBusy}
+                onClick={() => setChangeModal(null)}
+              >
+                Annuler
+              </button>
+              <button
+                type="button"
+                disabled={confirmBusy}
+                onClick={confirmPlanChange}
+              >
+                {confirmBusy
+                  ? '…'
+                  : changeModal.mode === 'upgrade'
+                    ? "Confirmer l'upgrade"
+                    : 'Confirmer le downgrade'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {devis && (
         <ContactModal

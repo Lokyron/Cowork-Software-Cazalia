@@ -107,6 +107,8 @@ export function publicUser(u) {
     role: u.role,
     must_change_password: !!u.must_change_password,
     email_verified: !!u.email_verified,
+    subscription_pending_tier: u.subscription_pending_tier || null,
+    subscription_pending_at: u.subscription_pending_at || null,
   };
 }
 

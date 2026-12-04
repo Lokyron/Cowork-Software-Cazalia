@@ -17,6 +17,7 @@ import { nowIso, parisLocalToUtcIso, toUtcIso } from './time.js';
 const loadStripeLib = () => import('./stripe.js');
 
 export const SUB_TIERS = ['ESSENTIEL', 'CONFORT', 'PREMIUM'];
+export const TIER_RANK = { NONE: 0, ESSENTIEL: 1, CONFORT: 2, PREMIUM: 3 };
 
 const getUser = db.prepare(`SELECT * FROM users WHERE id = ?`);
 const setCustomerId = db.prepare(`UPDATE users SET stripe_customer_id = ? WHERE id = ?`);
@@ -39,7 +40,14 @@ const resetQuotaStmt = db.prepare(
 const clearSubStmt = db.prepare(
   `UPDATE users SET stripe_subscription_id = NULL, subscription_tier = 'NONE',
       subscription_status = 'canceled', subscription_source = 'none',
-      subscription_admin_note = NULL, subscription_cancel_at_period_end = 0 WHERE id = @id`
+      subscription_admin_note = NULL, subscription_cancel_at_period_end = 0,
+      subscription_pending_tier = NULL, subscription_pending_at = NULL WHERE id = @id`
+);
+const setPendingChangeStmt = db.prepare(
+  `UPDATE users SET subscription_pending_tier = ?, subscription_pending_at = ? WHERE id = ?`
+);
+const clearPendingChangeStmt = db.prepare(
+  `UPDATE users SET subscription_pending_tier = NULL, subscription_pending_at = NULL WHERE id = ?`
 );
 const setCancelFlagStmt = db.prepare(
   `UPDATE users SET subscription_cancel_at_period_end = ? WHERE id = ?`
@@ -205,11 +213,14 @@ function priceIdOf(sub) { return sub?.items?.data?.[0]?.price?.id || null; }
 // Résiliation programmée : vraie aussi quand Stripe pose une date `cancel_at`
 // (résiliation planifiée depuis le portail de facturation).
 function cancelAtEndOf(sub) { return (sub?.cancel_at_period_end || sub?.cancel_at) ? 1 : 0; }
-function tierOfSubscription(sub) {
-  // Priorité aux métadonnées posées à la souscription, repli sur le mapping prix.
+export function tierOfSubscription(sub) {
+  // Priorité au Price ID réel de l'abonnement (source de vérité lors d'un
+  // changement de formule), repli sur les métadonnées posées à la souscription.
+  const fromPrice = tierForPriceId(priceIdOf(sub));
+  if (fromPrice) return fromPrice;
   const metaTier = sub?.metadata?.tier;
   if (SUB_TIERS.includes(metaTier)) return metaTier;
-  return tierForPriceId(priceIdOf(sub));
+  return null;
 }
 
 // ── Souscription (parcours membre) ───────────────────────────────────────────
@@ -280,6 +291,8 @@ export function getSubscriptionSummary(userId) {
     source: u.subscription_source || (u.stripe_subscription_id ? 'stripe' : 'none'),
     current_period_end: u.current_period_end || null,
     cancel_at_period_end: !!u.subscription_cancel_at_period_end,
+    pending_tier: u.subscription_pending_tier || null,
+    pending_at: u.subscription_pending_at || null,
     quota_used: Number(u.open_space_quota_used) || 0,
     quota_total: config.pricing.ESSENTIEL_QUOTA_DAYS,
   };
@@ -313,6 +326,185 @@ export async function setCancellation(userId, cancel) {
   setCancelFlagStmt.run(flag, user.id);
   const { end } = periodFromSubscription(sub);
   return { cancel_at_period_end: !!flag, current_period_end: end || user.current_period_end || null };
+}
+
+function assertPlanChangeEligible(userId, targetTier) {
+  const cleanTier = String(targetTier || '').toUpperCase();
+  if (!SUB_TIERS.includes(cleanTier)) throw fail('TIER_INVALIDE');
+  const user = expireAdminSubscriptionIfDue(getUser.get(userId));
+  if (!user) throw fail('UTILISATEUR_INTROUVABLE');
+  if (user.subscription_source === 'admin') throw fail('ABONNEMENT_ADMIN');
+  if (!user.stripe_subscription_id || user.subscription_status !== 'active') throw fail('AUCUN_ABONNEMENT');
+  const currentTier = user.subscription_tier || 'NONE';
+  if (currentTier === cleanTier) throw fail('MEME_FORMULE');
+  const cfg = getStripe();
+  const newPriceId = cfg.subscriptionPrices?.[cleanTier];
+  if (!cfg.enabled || !newPriceId) throw fail('ABONNEMENT_INDISPONIBLE');
+  return { user, currentTier, targetTier: cleanTier, newPriceId, cfg };
+}
+
+/**
+ * Prévisualise un changement de formule (upgrade immédiat avec prorata ou
+ * downgrade programmé à la prochaine facturation sans mouvement monétaire).
+ *
+ * @param {number} userId
+ * @param {string} targetTier
+ * @returns {Promise<{direction:string, current_tier:string, target_tier:string, immediate:boolean, amount_due_cents:number, currency:string, effective_at:string|null}>}
+ */
+export async function previewPlanChange(userId, targetTier) {
+  const { user, currentTier, targetTier: cleanTier, newPriceId } = assertPlanChangeEligible(userId, targetTier);
+  const isUpgrade = (TIER_RANK[cleanTier] ?? 0) > (TIER_RANK[currentTier] ?? 0);
+
+  if (!isUpgrade) {
+    return {
+      direction: 'downgrade',
+      current_tier: currentTier,
+      target_tier: cleanTier,
+      immediate: false,
+      amount_due_cents: 0,
+      currency: 'eur',
+      effective_at: user.current_period_end || null,
+    };
+  }
+
+  const { retrieveSubscription, previewSubscriptionUpgrade } = await loadStripeLib();
+  const sub = await retrieveSubscription(user.stripe_subscription_id);
+  const item = sub?.items?.data?.[0];
+  if (!sub || !item?.id) throw fail('AUCUN_ABONNEMENT');
+
+  const invoice = await previewSubscriptionUpgrade({
+    customerId: user.stripe_customer_id || String(sub.customer),
+    subscriptionId: sub.id,
+    subscriptionItemId: item.id,
+    newPriceId,
+  });
+
+  return {
+    direction: 'upgrade',
+    current_tier: currentTier,
+    target_tier: cleanTier,
+    immediate: true,
+    amount_due_cents: Math.max(0, Number(invoice?.amount_due ?? invoice?.total ?? 0)),
+    currency: invoice?.currency || 'eur',
+    effective_at: nowIso(),
+  };
+}
+
+/**
+ * Exécute un changement de formule :
+ * - Upgrade : immédiat avec facturation de la différence au prorata.
+ * - Downgrade : programmé à la prochaine échéance via Subscription Schedule.
+ *
+ * @param {number} userId
+ * @param {string} targetTier
+ */
+export async function changePlan(userId, targetTier) {
+  const { user, currentTier, targetTier: cleanTier, newPriceId, cfg } = assertPlanChangeEligible(userId, targetTier);
+  const isUpgrade = (TIER_RANK[cleanTier] ?? 0) > (TIER_RANK[currentTier] ?? 0);
+
+  const {
+    retrieveSubscription,
+    updateSubscriptionTier,
+    scheduleSubscriptionDowngrade,
+    releaseSubscriptionSchedule,
+  } = await loadStripeLib();
+  const sub = await retrieveSubscription(user.stripe_subscription_id);
+  const item = sub?.items?.data?.[0];
+  if (!sub || !item?.id) throw fail('AUCUN_ABONNEMENT');
+
+  if (isUpgrade) {
+    const existingSchedId = typeof sub.schedule === 'string' ? sub.schedule : sub.schedule?.id;
+    if (existingSchedId) {
+      await releaseSubscriptionSchedule(existingSchedId);
+    }
+    const updatedSub = await updateSubscriptionTier({
+      subscriptionId: sub.id,
+      subscriptionItemId: item.id,
+      newPriceId,
+      newTier: cleanTier,
+    });
+
+    if (updatedSub?.pending_update) {
+      return {
+        direction: 'upgrade',
+        status: 'pending_payment',
+        tier: currentTier,
+        target_tier: cleanTier,
+        hosted_invoice_url: updatedSub.latest_invoice?.hosted_invoice_url || null,
+      };
+    }
+
+    applySubscriptionUpdate(updatedSub);
+    clearPendingChangeStmt.run(user.id);
+    return {
+      direction: 'upgrade',
+      status: 'applied',
+      tier: tierOfSubscription(updatedSub) || cleanTier,
+      pending_tier: null,
+      pending_at: null,
+      current_period_end: periodFromSubscription(updatedSub).end || user.current_period_end || null,
+    };
+  }
+
+  // Downgrade : programmé à la fin de la période en cours sans mouvement monétaire.
+  const currentPriceId = item.price?.id || cfg.subscriptionPrices?.[currentTier];
+  const currentPeriodStartUnix = sub.current_period_start ?? item.current_period_start;
+  const currentPeriodEndUnix = sub.current_period_end ?? item.current_period_end;
+  if (!currentPriceId || !currentPeriodStartUnix || !currentPeriodEndUnix) {
+    throw fail('ABONNEMENT_INDISPONIBLE');
+  }
+
+  await scheduleSubscriptionDowngrade({
+    subscriptionId: sub.id,
+    scheduleId: sub.schedule,
+    currentPriceId,
+    currentPeriodStartUnix,
+    currentPeriodEndUnix,
+    newPriceId,
+    newTier: cleanTier,
+  });
+
+  const pendingAtIso = new Date(currentPeriodEndUnix * 1000).toISOString();
+  setPendingChangeStmt.run(cleanTier, pendingAtIso, user.id);
+
+  return {
+    direction: 'downgrade',
+    status: 'scheduled',
+    tier: currentTier,
+    pending_tier: cleanTier,
+    pending_at: pendingAtIso,
+    current_period_end: pendingAtIso,
+  };
+}
+
+/**
+ * Annule un downgrade programmé (libère le Subscription Schedule Stripe et
+ * efface `subscription_pending_tier` / `subscription_pending_at`).
+ *
+ * @param {number} userId
+ */
+export async function cancelPendingDowngrade(userId) {
+  const user = expireAdminSubscriptionIfDue(getUser.get(userId));
+  if (!user) throw fail('UTILISATEUR_INTROUVABLE');
+  if (user.subscription_source === 'admin') throw fail('ABONNEMENT_ADMIN');
+  if (!user.stripe_subscription_id || user.subscription_status !== 'active') throw fail('AUCUN_ABONNEMENT');
+  if (!user.subscription_pending_tier) throw fail('AUCUN_CHANGEMENT_PROGRAMME');
+  if (!getStripe().enabled) throw fail('ABONNEMENT_INDISPONIBLE');
+
+  const { retrieveSubscription, releaseSubscriptionSchedule } = await loadStripeLib();
+  const sub = await retrieveSubscription(user.stripe_subscription_id);
+  const schedId = typeof sub?.schedule === 'string' ? sub.schedule : sub?.schedule?.id;
+  if (schedId) {
+    await releaseSubscriptionSchedule(schedId);
+  }
+  clearPendingChangeStmt.run(user.id);
+
+  return {
+    ok: true,
+    tier: user.subscription_tier,
+    pending_tier: null,
+    pending_at: null,
+  };
 }
 
 // ── Écritures déclenchées par le webhook ─────────────────────────────────────
@@ -354,10 +546,16 @@ export function applySubscriptionUpdate(sub) {
   const { start, end } = periodFromSubscription(sub);
   const tier = tierOfSubscription(sub) || user.subscription_tier || 'NONE';
   const status = mapStatus(sub.status);
-  applyStmt.run({
-    id: user.id, customer: String(sub.customer) || user.stripe_customer_id,
-    subscription: sub.id, tier, status, start, end, cancelAtEnd: cancelAtEndOf(sub),
+  const tx = db.transaction(() => {
+    applyStmt.run({
+      id: user.id, customer: String(sub.customer) || user.stripe_customer_id,
+      subscription: sub.id, tier, status, start, end, cancelAtEnd: cancelAtEndOf(sub),
+    });
+    if (user.subscription_pending_tier && user.subscription_pending_tier === tier) {
+      clearPendingChangeStmt.run(user.id);
+    }
   });
+  tx();
   return { matched: true, userId: user.id, tier, status };
 }
 

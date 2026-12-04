@@ -30,6 +30,8 @@ CREATE TABLE IF NOT EXISTS users (
   -- Origine de l'abonnement : 'none' | 'stripe' (payant) | 'admin' (offert/forcé).
   subscription_source    TEXT NOT NULL DEFAULT 'none',
   subscription_admin_note TEXT,
+  subscription_pending_tier TEXT,
+  subscription_pending_at   TEXT,
   created_at    TEXT    NOT NULL DEFAULT (datetime('now'))
 );
 

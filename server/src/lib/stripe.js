@@ -144,6 +144,119 @@ export async function setSubscriptionCancelAtPeriodEnd(subscriptionId, cancel) {
 }
 
 /**
+ * Prévisualise la facture de prorata générée par un upgrade immédiat.
+ *
+ * @param {object} p
+ * @param {string} p.customerId Client Stripe.
+ * @param {string} p.subscriptionId Abonnement Stripe.
+ * @param {string} p.subscriptionItemId Identifiant de l'item d'abonnement à remplacer.
+ * @param {string} p.newPriceId Price ID de la nouvelle formule.
+ * @returns {Promise<import('stripe').Stripe.UpcomingInvoice>}
+ * @throws {Error} `STRIPE_NON_CONFIGURE`.
+ */
+export async function previewSubscriptionUpgrade({ customerId, subscriptionId, subscriptionItemId, newPriceId }) {
+  const stripe = client();
+  if (!stripe) { const e = new Error('STRIPE_NON_CONFIGURE'); e.code = 'STRIPE_NON_CONFIGURE'; throw e; }
+  return stripe.invoices.retrieveUpcoming({
+    customer: customerId,
+    subscription: subscriptionId,
+    subscription_details: {
+      items: [{ id: subscriptionItemId, price: newPriceId }],
+      proration_behavior: 'always_invoice',
+    },
+  });
+}
+
+/**
+ * Applique un changement immédiat de formule (upgrade) avec facturation du prorata.
+ *
+ * @param {object} p
+ * @param {string} p.subscriptionId Abonnement Stripe.
+ * @param {string} p.subscriptionItemId Identifiant de l'item d'abonnement à remplacer.
+ * @param {string} p.newPriceId Price ID cible.
+ * @param {string} p.newTier Nom de la formule cible ('ESSENTIEL'|'CONFORT'|'PREMIUM').
+ * @returns {Promise<import('stripe').Stripe.Subscription>}
+ * @throws {Error} `STRIPE_NON_CONFIGURE`.
+ */
+export async function updateSubscriptionTier({ subscriptionId, subscriptionItemId, newPriceId, newTier }) {
+  const stripe = client();
+  if (!stripe) { const e = new Error('STRIPE_NON_CONFIGURE'); e.code = 'STRIPE_NON_CONFIGURE'; throw e; }
+  return stripe.subscriptions.update(subscriptionId, {
+    items: [{ id: subscriptionItemId, price: newPriceId }],
+    proration_behavior: 'always_invoice',
+    payment_behavior: 'pending_if_incomplete',
+    metadata: { tier: newTier },
+    expand: ['latest_invoice'],
+  });
+}
+
+/**
+ * Programme un downgrade à la prochaine échéance de facturation via Stripe
+ * Subscription Schedules (aucun prorata / mouvement monétaire immédiat).
+ *
+ * @param {object} p
+ * @param {string} p.subscriptionId Abonnement Stripe.
+ * @param {string|object|null} [p.scheduleId] Schedule existant éventuel (`sub.schedule`).
+ * @param {string} p.currentPriceId Price ID actuel.
+ * @param {number} p.currentPeriodStartUnix Début de période courante (secondes Unix).
+ * @param {number} p.currentPeriodEndUnix Fin de période courante (secondes Unix).
+ * @param {string} p.newPriceId Price ID cible.
+ * @param {string} p.newTier Nom de la formule cible.
+ * @returns {Promise<import('stripe').Stripe.SubscriptionSchedule>}
+ * @throws {Error} `STRIPE_NON_CONFIGURE`.
+ */
+export async function scheduleSubscriptionDowngrade({
+  subscriptionId,
+  scheduleId = null,
+  currentPriceId,
+  currentPeriodStartUnix,
+  currentPeriodEndUnix,
+  newPriceId,
+  newTier,
+}) {
+  const stripe = client();
+  if (!stripe) { const e = new Error('STRIPE_NON_CONFIGURE'); e.code = 'STRIPE_NON_CONFIGURE'; throw e; }
+  let schedId = typeof scheduleId === 'string' ? scheduleId : scheduleId?.id || null;
+  if (!schedId) {
+    const sub = await stripe.subscriptions.retrieve(subscriptionId);
+    schedId = typeof sub?.schedule === 'string' ? sub.schedule : sub?.schedule?.id || null;
+  }
+  if (!schedId) {
+    const created = await stripe.subscriptionSchedules.create({ from_subscription: subscriptionId });
+    schedId = created.id;
+  }
+  return stripe.subscriptionSchedules.update(schedId, {
+    end_behavior: 'release',
+    phases: [
+      {
+        items: [{ price: currentPriceId, quantity: 1 }],
+        start_date: currentPeriodStartUnix,
+        end_date: currentPeriodEndUnix,
+        proration_behavior: 'none',
+      },
+      {
+        items: [{ price: newPriceId, quantity: 1 }],
+        proration_behavior: 'none',
+        metadata: { tier: newTier },
+      },
+    ],
+  });
+}
+
+/**
+ * Libère un Subscription Schedule Stripe (annule un downgrade programmé).
+ *
+ * @param {string} scheduleId Identifiant du Subscription Schedule.
+ * @returns {Promise<import('stripe').Stripe.SubscriptionSchedule>}
+ * @throws {Error} `STRIPE_NON_CONFIGURE`.
+ */
+export async function releaseSubscriptionSchedule(scheduleId) {
+  const stripe = client();
+  if (!stripe) { const e = new Error('STRIPE_NON_CONFIGURE'); e.code = 'STRIPE_NON_CONFIGURE'; throw e; }
+  return stripe.subscriptionSchedules.release(scheduleId);
+}
+
+/**
  * Crée une session de Customer Portal (gestion CB, factures, résiliation).
  * @param {{customerId:string, baseUrl:string}} p
  * @returns {Promise<import('stripe').Stripe.BillingPortal.Session>}
