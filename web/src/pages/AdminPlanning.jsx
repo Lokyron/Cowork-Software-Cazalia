@@ -5,6 +5,12 @@ import ReservationDetail from '../components/ReservationDetail.jsx';
 import WeekGrid from '../components/WeekGrid.jsx';
 import BookingModal from '../components/BookingModal.jsx';
 import AdminCartModal from '../components/AdminCartModal.jsx';
+import {
+  IconCalendar,
+  IconCreditCard,
+  IconFileText,
+  IconPlus,
+} from '../components/Icons.jsx';
 
 export default function AdminPlanning() {
   const [weekStart, setWeekStart] = useState(() => startOfWeekStr(todayStr()));
@@ -33,22 +39,32 @@ export default function AdminPlanning() {
     color: ev.space_color,
     tooltip: `${ev.space_name}, ${ev.member_name}`,
     main: ev.space_name,
-    sub: `${ev.member_name}${ev.note ? ' 📝' : ''}`,
+    sub: ev.note ? (
+      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+        {ev.member_name} <IconFileText size={11} />
+      </span>
+    ) : ev.member_name,
   });
 
   return (
-    <div>
-      <div className="flex-between" style={{ marginBottom: 16 }}>
+    <div className="crm-page">
+      <div className="crm-page-header">
         <div>
           <h1>Planning</h1>
-          <p className="subtitle" style={{ margin: 0 }}>Semaine du {rangeLabel} · glissez sur la grille pour réserver</p>
+          <p className="subtitle" style={{ marginBottom: 0 }}>Semaine du {rangeLabel} · glissez sur la grille pour réserver</p>
         </div>
-        <div style={{ display: 'flex', gap: 8 }}>
-          <button className="small" onClick={() => setBooking({})}>＋ Réserver</button>
-          <button className="outline small" onClick={() => setCart(true)}>＋ Panier</button>
-          <button className="outline small" onClick={prev}>‹</button>
-          <button className="outline small" onClick={goToday}>Aujourd'hui</button>
-          <button className="outline small" onClick={next}>›</button>
+        <div className="crm-header-actions">
+          <button type="button" className="small" onClick={() => setBooking({})}>
+            <IconPlus size={15} /> Réserver
+          </button>
+          <button type="button" className="outline small" onClick={() => setCart(true)}>
+            <IconCreditCard size={15} /> Panier
+          </button>
+          <button type="button" className="outline small" onClick={prev} aria-label="Semaine précédente">‹</button>
+          <button type="button" className="outline small" onClick={goToday}>
+            <IconCalendar size={14} /> Aujourd'hui
+          </button>
+          <button type="button" className="outline small" onClick={next} aria-label="Semaine suivante">›</button>
         </div>
       </div>
 

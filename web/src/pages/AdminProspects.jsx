@@ -1,5 +1,15 @@
 import { useEffect, useState, useCallback, useMemo } from 'react';
 import { api, msg } from '../api.js';
+import {
+  IconCheckCircle,
+  IconDownload,
+  IconSearch,
+  IconSparkles,
+  IconTicket,
+  IconTrash,
+  IconUsers,
+  IconX,
+} from '../components/Icons.jsx';
 
 const STATUSES = [
   ['nouveau', 'Nouveau'],
@@ -27,7 +37,7 @@ const ACTIVITY_LABEL = {
 // Date ISO AAAA-MM-JJ -> JJ/MM/AAAA ; `DES_QUE_POSSIBLE` -> libellé.
 const fmtStart = (v) => (v === 'DES_QUE_POSSIBLE' ? 'Dès que possible' : String(v).split('-').reverse().join('/'));
 
-const norm = (s) => (s || '').toString().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+const norm = (s) => (s || '').toString().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 const fmtDate = (iso) => {
   const d = new Date(String(iso).replace(' ', 'T') + (String(iso).includes('Z') ? '' : 'Z'));
   return d.toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', year: '2-digit' });
@@ -67,45 +77,107 @@ export default function AdminProspects() {
   const open = prospects.find((p) => p.id === openId) || null;
 
   return (
-    <div>
-      <div className="flex-between">
-        <h1>Prospects</h1>
-        <a className="qa" href="/api/admin/prospects/export.csv">⬇ Exporter en CSV</a>
-      </div>
-      <p className="subtitle">
-        Les personnes qui se sont pré-inscrites via la page <code>/rejoindre</code>. Cliquez sur une ligne
-        pour changer son statut, ajouter une note ou la supprimer.
-      </p>
-
-      <div className="card" style={{ marginBottom: 16 }}>
-        <div className="dash-kpis">
-          <div className="kpi"><span className="kpi-l">Contacts</span><span className="kpi-v">{counts.total || 0}</span></div>
-          <div className="kpi"><span className="kpi-l">Nouveaux</span><span className="kpi-v" style={{ color: '#40566a' }}>{counts.nouveau || 0}</span></div>
-          <div className="kpi"><span className="kpi-l">Journée offerte</span><span className="kpi-v">{counts.journee_offerte || 0}</span></div>
-          <div className="kpi"><span className="kpi-l">Convertis</span><span className="kpi-v" style={{ color: '#648077' }}>{counts.converti || 0}</span></div>
+    <div className="crm-page">
+      <div className="crm-page-header">
+        <div>
+          <h1>Prospects</h1>
+          <p className="subtitle" style={{ marginBottom: 0 }}>
+            Les personnes qui se sont pré-inscrites via la page <code>/rejoindre</code>. Cliquez sur une ligne
+            pour changer son statut, ajouter une note ou la supprimer.
+          </p>
+        </div>
+        <div className="crm-header-actions">
+          <a
+            className="qa"
+            href="/api/admin/prospects/export.csv"
+            style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+          >
+            <IconDownload size={15} /> Exporter en CSV
+          </a>
         </div>
       </div>
 
-      <div className="card" style={{ marginBottom: 16, padding: 14 }}>
-        <div className="row">
-          <div className="field" style={{ flex: 2 }}>
+      <div className="crm-kpi-grid">
+        <button
+          type="button"
+          className={`crm-kpi-card ${statusFilter === '' ? 'active' : ''}`}
+          onClick={() => setStatusFilter('')}
+        >
+          <div className="crm-kpi-label"><span>Contacts</span><IconUsers size={16} /></div>
+          <div className="crm-kpi-val">{counts.total || 0}</div>
+          <div className="crm-kpi-sub">Total pré-inscriptions</div>
+        </button>
+
+        <button
+          type="button"
+          className={`crm-kpi-card ${statusFilter === 'nouveau' ? 'active' : ''}`}
+          onClick={() => setStatusFilter(statusFilter === 'nouveau' ? '' : 'nouveau')}
+        >
+          <div className="crm-kpi-label"><span>Nouveaux</span><IconSparkles size={16} /></div>
+          <div className="crm-kpi-val" style={{ color: '#40566a' }}>{counts.nouveau || 0}</div>
+          <div className="crm-kpi-sub">À recontacter</div>
+        </button>
+
+        <button
+          type="button"
+          className={`crm-kpi-card ${statusFilter === 'journee_offerte' ? 'active' : ''}`}
+          onClick={() => setStatusFilter(statusFilter === 'journee_offerte' ? '' : 'journee_offerte')}
+        >
+          <div className="crm-kpi-label"><span>Journée offerte</span><IconTicket size={16} /></div>
+          <div className="crm-kpi-val">{counts.journee_offerte || 0}</div>
+          <div className="crm-kpi-sub">En essai découverte</div>
+        </button>
+
+        <button
+          type="button"
+          className={`crm-kpi-card ${statusFilter === 'converti' ? 'active' : ''}`}
+          onClick={() => setStatusFilter(statusFilter === 'converti' ? '' : 'converti')}
+        >
+          <div className="crm-kpi-label"><span>Convertis</span><IconCheckCircle size={16} /></div>
+          <div className="crm-kpi-val" style={{ color: '#648077' }}>{counts.converti || 0}</div>
+          <div className="crm-kpi-sub">Devenus membres</div>
+        </button>
+      </div>
+
+      <div className="card crm-toolbar">
+        <div className="crm-toolbar-row">
+          <div className="crm-search-box">
+            <IconSearch size={16} className="crm-search-icon" />
             <input
               type="search"
-              placeholder="🔍 Rechercher par nom, e-mail ou téléphone…"
+              placeholder="Rechercher par nom, e-mail ou téléphone…"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
             />
           </div>
-          <div className="field">
-            <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
-              <option value="">Tous les statuts</option>
-              {STATUSES.map(([v, label]) => <option key={v} value={v}>{label}</option>)}
-            </select>
-          </div>
+          <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} aria-label="Filtrer par statut">
+            <option value="">Tous les statuts</option>
+            {STATUSES.map(([v, label]) => <option key={v} value={v}>{label}</option>)}
+          </select>
+        </div>
+
+        <div className="crm-pills">
+          <button
+            type="button"
+            className={`crm-pill ${statusFilter === '' ? 'active' : ''}`}
+            onClick={() => setStatusFilter('')}
+          >
+            Tous
+          </button>
+          {STATUSES.map(([v, label]) => (
+            <button
+              key={v}
+              type="button"
+              className={`crm-pill ${statusFilter === v ? 'active' : ''}`}
+              onClick={() => setStatusFilter(statusFilter === v ? '' : v)}
+            >
+              {label}
+            </button>
+          ))}
         </div>
       </div>
 
-      <div className="card">
+      <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
         <div className="table-wrap">
           <table>
             <thead>
@@ -118,8 +190,8 @@ export default function AdminProspects() {
               {filtered.map((p) => (
                 <tr key={p.id} className="row-clickable" onClick={() => setOpenId(p.id)}>
                   <td>
-                    <strong>{p.first_name} {p.last_name}</strong>
-                    <div className="muted" style={{ fontSize: 12 }}>{p.email}</div>
+                    <div className="crm-member-name">{p.first_name} {p.last_name}</div>
+                    <div className="crm-member-sub">{p.email}</div>
                   </td>
                   <td className="muted">{p.phone}</td>
                   <td>
@@ -203,7 +275,7 @@ function ProspectDetail({ prospect, onClose, onChanged, onDeleted }) {
       <div className="modal" onClick={(e) => e.stopPropagation()}>
         <div className="flex-between" style={{ marginBottom: 4 }}>
           <h2 style={{ margin: 0 }}>{prospect.first_name} {prospect.last_name}</h2>
-          <button className="ghost" onClick={onClose}>✕</button>
+          <button type="button" className="ghost" onClick={onClose} aria-label="Fermer"><IconX size={16} /></button>
         </div>
 
         <table style={{ marginBottom: 14 }}>
@@ -237,13 +309,17 @@ function ProspectDetail({ prospect, onClose, onChanged, onDeleted }) {
 
         <div className="flex-between" style={{ marginTop: 6 }}>
           {confirmDel ? (
-            <button className="danger small" disabled={busy} onClick={remove}>
-              {busy ? '…' : 'Confirmer la suppression'}
+            <button type="button" className="danger small" disabled={busy} onClick={remove}>
+              <IconTrash size={14} /> {busy ? '…' : 'Confirmer la suppression'}
             </button>
           ) : (
-            <button className="outline small" onClick={() => setConfirmDel(true)}>Supprimer</button>
+            <button type="button" className="outline small" onClick={() => setConfirmDel(true)}>
+              <IconTrash size={14} /> Supprimer
+            </button>
           )}
-          <button disabled={busy} onClick={saveNote}>{busy ? '…' : 'Enregistrer la note'}</button>
+          <button type="button" disabled={busy} onClick={saveNote}>
+            <IconCheckCircle size={15} /> {busy ? '…' : 'Enregistrer la note'}
+          </button>
         </div>
       </div>
     </div>

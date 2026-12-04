@@ -2073,3 +2073,97 @@ html.dp-lock { overflow: hidden; }
   .admin-topbar { padding: 8px 16px; }
   .crm-tier-cards { grid-template-columns: 1fr; }
 }
+
+/* ── QG Admin : Espaces cards, Drawer, Promos stats, Photos ──────────────────── */
+.crm-spaces-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+.crm-space-card {
+  background: var(--glass-strong);
+  border: 1px solid var(--glass-border);
+  border-radius: 16px;
+  overflow: hidden;
+  box-shadow: var(--glass-shadow);
+  display: flex;
+  flex-direction: column;
+}
+.crm-space-top { height: 8px; width: 100%; }
+.crm-space-body { padding: 16px; flex: 1; display: flex; flex-direction: column; gap: 10px; }
+.crm-space-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+.crm-space-title { font-size: 16px; font-weight: 700; color: var(--navy-2); margin: 0; }
+.crm-space-prices {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  padding: 10px;
+  border-radius: 10px;
+  background: rgba(64, 86, 106, 0.05);
+  text-align: center;
+}
+.crm-space-prices strong { display: block; font-size: 13.5px; color: var(--navy-2); }
+.crm-space-prices span { font-size: 11px; color: var(--muted); }
+.crm-space-foot {
+  padding: 11px 16px;
+  border-top: 1px solid var(--line);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: rgba(255, 255, 255, 0.45);
+}
+
+.crm-drawer-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  background: rgba(20, 28, 35, 0.48);
+  backdrop-filter: blur(3px);
+  display: flex;
+  justify-content: flex-end;
+}
+.crm-drawer-panel {
+  width: min(560px, 100%);
+  height: 100%;
+  background: #FAF8F5;
+  box-shadow: -12px 0 40px rgba(0, 0, 0, 0.2);
+  display: flex;
+  flex-direction: column;
+  border-left: 1px solid var(--line);
+}
+.crm-drawer-head {
+  padding: 16px 22px;
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.crm-drawer-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 20px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.crm-drawer-foot {
+  padding: 14px 22px;
+  border-top: 1px solid var(--line);
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  background: rgba(255, 255, 255, 0.75);
+}
+
+.crm-bar-row { display: flex; flex-direction: column; gap: 5px; }
+.crm-bar-head { display: flex; justify-content: space-between; font-size: 12.5px; gap: 8px; }
+.crm-bar-track { height: 9px; border-radius: 999px; background: rgba(64, 86, 106, 0.12); overflow: hidden; }
+.crm-bar-fill { height: 100%; border-radius: 999px; background: var(--accent); }
+
+@media (max-width: 1040px) {
+  .crm-spaces-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 760px) {
+  .crm-spaces-grid { grid-template-columns: 1fr; }
+}

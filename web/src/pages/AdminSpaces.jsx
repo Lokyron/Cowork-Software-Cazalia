@@ -1,8 +1,39 @@
-import { useEffect, useState, useCallback, useRef } from 'react';
+import { useEffect, useState, useCallback, useRef, useMemo } from 'react';
 import { api, msg } from '../api.js';
 import { prepareImage } from '../lib/image.js';
+import {
+  IconBuilding,
+  IconPlus,
+  IconEdit,
+  IconUsers,
+  IconCheckCircle,
+  IconFileText,
+  IconX,
+  IconRefresh,
+  IconImage,
+} from '../components/Icons.jsx';
 
-const EMPTY = { name: '', kind: 'zone', category: '', online_bookable: false, quote_available: false, capacity: 8, exclusive: false, privatizable: false, price_per_hour: 7, price_half_day: '', price_day: '', color: '#1C3155', description: '', tagline: '', amenities: '', photo: null, position: 0, active: true };
+const EMPTY = {
+  name: '',
+  kind: 'zone',
+  category: '',
+  online_bookable: false,
+  quote_available: false,
+  capacity: 8,
+  exclusive: false,
+  privatizable: false,
+  price_per_hour: 7,
+  price_half_day: '',
+  price_day: '',
+  color: '#1C3155',
+  description: '',
+  tagline: '',
+  amenities: '',
+  photo: null,
+  position: 0,
+  active: true,
+};
+
 // Centimes (API) → chaîne euros pour l'édition ('' si forfait non défini).
 const centsToEur = (c) => (c == null ? '' : String(c / 100));
 
@@ -14,16 +45,43 @@ const defaultModes = (category) => ({
   quote_available: category === 'PRIVATE_OFFICE',
 });
 
+const CATEGORY_LABELS = {
+  OPEN_SPACE: 'Open Space',
+  MEETING_ROOM: 'Salle de réunion',
+  PRIVATE_OFFICE: 'Bureau privé',
+  CONFIDENTIAL: 'Confidentielle',
+};
+
+const FILTER_PILLS = [
+  { key: 'ALL', label: 'Tous' },
+  { key: 'OPEN_SPACE', label: 'Open Space' },
+  { key: 'MEETING_ROOM', label: 'Salle de réunion' },
+  { key: 'PRIVATE_OFFICE', label: 'Bureau privé' },
+  { key: 'CONFIDENTIAL', label: 'Confidentielle' },
+  { key: 'HIDDEN', label: 'Masqués' },
+];
+
 export default function AdminSpaces() {
   const [spaces, setSpaces] = useState([]);
+  const [loading, setLoading] = useState(true);
   const [form, setForm] = useState(EMPTY);
   const [editingId, setEditingId] = useState(null);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [categoryFilter, setCategoryFilter] = useState('ALL');
   const [feedback, setFeedback] = useState(null);
 
   const load = useCallback(async () => {
-    const r = await api.get('/admin/spaces');
-    setSpaces(r.spaces);
+    setLoading(true);
+    try {
+      const r = await api.get('/admin/spaces');
+      setSpaces(r.spaces || []);
+    } catch {
+      setFeedback({ type: 'error', text: 'Impossible de charger les espaces.' });
+    } finally {
+      setLoading(false);
+    }
   }, []);
+
   useEffect(() => { load(); }, [load]);
 
   const set = (k) => (e) => {
@@ -43,11 +101,49 @@ export default function AdminSpaces() {
     }));
   };
 
+  const openNew = () => {
+    setEditingId(null);
+    setForm(EMPTY);
+    setDrawerOpen(true);
+  };
+
   const startEdit = (s) => {
     setEditingId(s.id);
-    setForm({ name: s.name, kind: s.kind, category: s.category || '', online_bookable: !!s.online_bookable, quote_available: !!s.quote_available, capacity: s.capacity, exclusive: !!s.exclusive, privatizable: !!s.privatizable, price_per_hour: centsToEur(s.price_per_hour_cents), price_half_day: centsToEur(s.price_half_day_cents), price_day: centsToEur(s.price_day_cents), color: s.color, description: s.description || '', tagline: s.tagline || '', amenities: s.amenities || '', photo: s.photo || null, position: s.position ?? 0, active: !!s.active });
+    setForm({
+      name: s.name,
+      kind: s.kind,
+      category: s.category || '',
+      online_bookable: !!s.online_bookable,
+      quote_available: !!s.quote_available,
+      capacity: s.capacity,
+      exclusive: !!s.exclusive,
+      privatizable: !!s.privatizable,
+      price_per_hour: centsToEur(s.price_per_hour_cents),
+      price_half_day: centsToEur(s.price_half_day_cents),
+      price_day: centsToEur(s.price_day_cents),
+      color: s.color,
+      description: s.description || '',
+      tagline: s.tagline || '',
+      amenities: s.amenities || '',
+      photo: s.photo || null,
+      position: s.position ?? 0,
+      active: !!s.active,
+    });
+    setDrawerOpen(true);
   };
-  const reset = () => { setEditingId(null); setForm(EMPTY); };
+
+  const reset = useCallback(() => {
+    setDrawerOpen(false);
+    setEditingId(null);
+    setForm(EMPTY);
+  }, []);
+
+  useEffect(() => {
+    if (!drawerOpen) return undefined;
+    const onKey = (e) => { if (e.key === 'Escape') reset(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [drawerOpen, reset]);
 
   const submit = async (e) => {
     e.preventDefault();
@@ -65,158 +161,372 @@ export default function AdminSpaces() {
       if (editingId) await api.put(`/admin/spaces/${editingId}`, payload);
       else await api.post('/admin/spaces', payload);
       reset();
-      load();
+      await load();
       setFeedback({ type: 'ok', text: 'Espace enregistré.' });
     } catch {
-      setFeedback({ type: 'error', text: 'Échec de l\'enregistrement.' });
+      setFeedback({ type: 'error', text: "Échec de l'enregistrement." });
     }
   };
 
+  const stats = useMemo(() => {
+    const active = spaces.filter((s) => s.active);
+    const hidden = spaces.filter((s) => !s.active);
+    const totalCapacity = active.reduce((acc, s) => acc + (Number(s.capacity) || 0), 0);
+    const onlineCount = spaces.filter((s) => s.online_bookable).length;
+    const quoteCount = spaces.filter((s) => s.quote_available).length;
+    return {
+      total: spaces.length,
+      activeCount: active.length,
+      hiddenCount: hidden.length,
+      totalCapacity,
+      onlineCount,
+      quoteCount,
+    };
+  }, [spaces]);
+
+  const filteredSpaces = useMemo(() => {
+    if (categoryFilter === 'ALL') return spaces;
+    if (categoryFilter === 'HIDDEN') return spaces.filter((s) => !s.active);
+    return spaces.filter((s) => s.category === categoryFilter);
+  }, [spaces, categoryFilter]);
+
+  const countForPill = (key) => {
+    if (key === 'ALL') return spaces.length;
+    if (key === 'HIDDEN') return stats.hiddenCount;
+    return spaces.filter((s) => s.category === key).length;
+  };
+
   return (
-    <div>
-      <h1>Espaces</h1>
-      <p className="subtitle">Espaces d'inventaire (tarif par place) ou salle exclusive (forfait). Option de privatisation pour les salles focus.</p>
-      {feedback && <div className={`alert ${feedback.type === 'ok' ? 'ok' : 'error'}`}>{feedback.text}</div>}
-
-      <div className="grid cols-2">
-        <div className="card">
-          <h2>{editingId ? 'Modifier l\'espace' : 'Nouvel espace'}</h2>
-          <form onSubmit={submit}>
-            <div className="field">
-              <label>Nom</label>
-              <input value={form.name} onChange={set('name')} required />
-            </div>
-            <div className="row">
-              <div className="field">
-                <label>Type</label>
-                <select value={form.kind} onChange={set('kind')}>
-                  <option value="zone">Zone (open-space)</option>
-                  <option value="room">Salle</option>
-                </select>
-              </div>
-              <div className="field">
-                <label>{form.exclusive ? 'Occupants max' : 'Capacité (places)'}</label>
-                <input type="number" min="1" value={form.capacity} onChange={set('capacity')} />
-              </div>
-            </div>
-            <div className="field">
-              <label>Catégorie <span className="muted" style={{ fontWeight: 400 }}>(grille de tarification ; les modes se règlent ci-dessous)</span></label>
-              <select value={form.category} onChange={setCategory}>
-                <option value="">- Non catégorisé (aucune grille de prix) -</option>
-                <option value="OPEN_SPACE">Open Space (½-journée / journée)</option>
-                <option value="MEETING_ROOM">Salle de réunion (heure / forfaits)</option>
-                <option value="CONFIDENTIAL">Salle confidentielle (libre-service, même pièce que le bureau privatif)</option>
-                <option value="PRIVATE_OFFICE">Bureau privé (½-journée / journée, tarif de l'espace)</option>
-              </select>
-            </div>
-            <div style={{ display: 'flex', gap: 18, flexWrap: 'wrap', marginTop: 14 }}>
-              <label style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                <input type="checkbox" style={{ width: 'auto' }} checked={form.online_bookable} onChange={set('online_bookable')} />
-                Réservable en ligne
-              </label>
-              <label style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                <input type="checkbox" style={{ width: 'auto' }} checked={form.quote_available} onChange={set('quote_available')} />
-                Devis sur demande
-              </label>
-            </div>
-            <p className="muted" style={{ fontSize: 13, margin: '6px 0 0' }}>
-              Les deux modes sont cumulables (ex. bureau privé : ponctuel en ligne et longue durée sur devis).
-            </p>
-            <div style={{ display: 'flex', gap: 18, flexWrap: 'wrap', marginTop: 14 }}>
-              <label style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                <input type="checkbox" style={{ width: 'auto' }} checked={form.exclusive} disabled={form.category === 'PRIVATE_OFFICE'} onChange={set('exclusive')} />
-                Réservation exclusive (bloque toute la salle, tarif forfait)
-              </label>
-              <label style={{ display: 'flex', gap: 8, alignItems: 'center', opacity: form.exclusive ? 0.5 : 1 }}>
-                <input type="checkbox" style={{ width: 'auto' }} checked={form.privatizable} disabled={form.exclusive} onChange={set('privatizable')} />
-                Option privatisation (prendre toutes les places)
-              </label>
-            </div>
-            <div className="row" style={{ marginTop: 14 }}>
-              <div className="field">
-                <label>{form.exclusive ? 'Tarif horaire € (forfait salle)' : 'Tarif horaire € (par place)'}</label>
-                <input type="number" min="0" step="0.01" value={form.price_per_hour} onChange={set('price_per_hour')} />
-              </div>
-              <div className="field" style={{ maxWidth: 110 }}>
-                <label>Ordre <span className="muted">(1, 2, 3…)</span></label>
-                <input type="number" min="0" step="1" value={form.position} onChange={set('position')} />
-              </div>
-              <div className="field" style={{ maxWidth: 90 }}>
-                <label>Couleur</label>
-                <input type="color" value={form.color} onChange={set('color')} style={{ height: 42, padding: 4 }} />
-              </div>
-            </div>
-            <div className="row">
-              <div className="field">
-                <label>Forfait demi-journée € <span className="muted">(vide = non proposé)</span></label>
-                <input type="number" min="0" step="0.01" placeholder="ex. 12" value={form.price_half_day} onChange={set('price_half_day')} />
-              </div>
-              <div className="field">
-                <label>Forfait journée € <span className="muted">(vide = non proposé)</span></label>
-                <input type="number" min="0" step="0.01" placeholder="ex. 20" value={form.price_day} onChange={set('price_day')} />
-              </div>
-            </div>
-            <p className="muted" style={{ fontSize: 13, margin: '0 0 8px' }}>
-              La réservation en ligne d'un bureau privé exige un tarif demi-journée et/ou journée renseigné (supérieur à 0) :
-              à défaut, l'espace reste seulement sur devis. Seuls ces deux forfaits sont acceptés pour un bureau privé.
-            </p>
-            <SpacePhotoField
-              photo={form.photo}
-              onChange={(photo) => setForm((f) => ({ ...f, photo }))}
-              onError={(text) => setFeedback({ type: 'error', text })}
-            />
-            <div className="field" style={{ marginTop: 14 }}>
-              <label>Phrase d'accroche <span className="muted">(carte de la landing ; vide = phrase par défaut)</span></label>
-              <input value={form.tagline} onChange={set('tagline')} placeholder="Ex. Jusqu'à 7 places sur ce créneau." />
-            </div>
-            <div className="field">
-              <label>Description (affichée sur la landing)</label>
-              <textarea rows={3} value={form.description} onChange={set('description')} placeholder="Descriptif de l'espace…" />
-            </div>
-            <div className="field">
-              <label>Prestations incluses (une par ligne)</label>
-              <textarea rows={5} value={form.amenities} onChange={set('amenities')} placeholder={'Wi-Fi fibre\nCafé à volonté\n…'} />
-            </div>
-            <label style={{ marginTop: 4, display: 'flex', gap: 8, alignItems: 'center' }}>
-              <input type="checkbox" style={{ width: 'auto' }} checked={form.active} onChange={set('active')} />
-              Actif (réservable)
-            </label>
-            <div style={{ marginTop: 16, display: 'flex', gap: 8 }}>
-              <button type="submit">{editingId ? 'Enregistrer' : 'Créer'}</button>
-              {editingId && <button type="button" className="outline" onClick={reset}>Annuler</button>}
-            </div>
-          </form>
+    <div className="crm-page">
+      <div className="crm-page-header">
+        <div>
+          <h1>Espaces & Tarification</h1>
+          <p className="subtitle" style={{ marginBottom: 0 }}>
+            Espaces d'inventaire (tarif par place) ou salle exclusive (forfait). Option de privatisation pour les salles focus.
+          </p>
         </div>
-
-        <div className="card">
-          <h2>Espaces existants</h2>
-          <table>
-            <thead><tr><th>#</th><th>Nom</th><th>Type</th><th>Cap.</th><th>Modes</th><th>€/h · ½j · j</th><th></th></tr></thead>
-            <tbody>
-              {spaces.map((s) => (
-                <tr key={s.id} style={{ opacity: s.active ? 1 : 0.5 }}>
-                  <td className="muted">{s.position}</td>
-                  <td><span className="dot" style={{ background: s.color }} />{s.name}</td>
-                  <td>{s.exclusive ? 'Exclusive' : s.privatizable ? 'Focus' : 'Open-space'}</td>
-                  <td>{s.capacity}</td>
-                  <td>
-                    {s.online_bookable ? <span className="badge green">En ligne</span> : null}
-                    {s.online_bookable && s.quote_available ? ' ' : null}
-                    {s.quote_available ? <span className="badge grey">Devis</span> : null}
-                    {!s.online_bookable && !s.quote_available ? <span className="muted">Aucun</span> : null}
-                  </td>
-                  <td className="muted seats">
-                    {centsToEur(s.price_per_hour_cents) || '-'}€
-                    {' · '}{s.price_half_day_cents != null ? `${s.price_half_day_cents / 100}€` : '-'}
-                    {' · '}{s.price_day_cents != null ? `${s.price_day_cents / 100}€` : '-'}
-                  </td>
-                  <td><button className="outline small" onClick={() => startEdit(s)}>Éditer</button></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <div className="crm-header-actions">
+          <button type="button" className="btn outline" onClick={load} disabled={loading}>
+            <IconRefresh size={15} /> Actualiser
+          </button>
+          <button type="button" className="btn" onClick={openNew}>
+            <IconPlus size={15} /> Nouvel espace
+          </button>
         </div>
       </div>
+
+      {feedback && (
+        <div className={`alert ${feedback.type === 'ok' ? 'ok' : 'error'}`} style={{ marginBottom: 16 }}>
+          {feedback.text}
+        </div>
+      )}
+
+      <div className="crm-kpi-grid">
+        <div className="crm-kpi-card">
+          <div className="crm-kpi-label">
+            <span>Espaces configurés</span>
+            <IconBuilding size={16} />
+          </div>
+          <div className="crm-kpi-val">{stats.total}</div>
+          <div className="crm-kpi-sub">{stats.activeCount} actifs · {stats.hiddenCount} masqués</div>
+        </div>
+
+        <div className="crm-kpi-card">
+          <div className="crm-kpi-label">
+            <span>Capacité globale</span>
+            <IconUsers size={16} />
+          </div>
+          <div className="crm-kpi-val">{stats.totalCapacity}</div>
+          <div className="crm-kpi-sub">Places sur les espaces actifs</div>
+        </div>
+
+        <div className="crm-kpi-card">
+          <div className="crm-kpi-label">
+            <span>Réservables en ligne</span>
+            <IconCheckCircle size={16} />
+          </div>
+          <div className="crm-kpi-val">{stats.onlineCount}</div>
+          <div className="crm-kpi-sub">Paiement & confirmation directe</div>
+        </div>
+
+        <div className="crm-kpi-card">
+          <div className="crm-kpi-label">
+            <span>Sur devis</span>
+            <IconFileText size={16} />
+          </div>
+          <div className="crm-kpi-val">{stats.quoteCount}</div>
+          <div className="crm-kpi-sub">Demande d'offre personnalisée</div>
+        </div>
+      </div>
+
+      <div className="crm-pills" style={{ marginBottom: 18 }}>
+        {FILTER_PILLS.map((pill) => (
+          <button
+            key={pill.key}
+            type="button"
+            className={`crm-pill ${categoryFilter === pill.key ? 'active' : ''}`}
+            onClick={() => setCategoryFilter(pill.key)}
+          >
+            {pill.label} ({countForPill(pill.key)})
+          </button>
+        ))}
+      </div>
+
+      {loading && !spaces.length ? (
+        <div className="card">
+          <p className="muted" style={{ margin: 0 }}>Chargement des espaces…</p>
+        </div>
+      ) : !filteredSpaces.length ? (
+        <div className="card">
+          <p className="muted" style={{ margin: 0 }}>
+            Aucun espace ne correspond à ce filtre.
+          </p>
+        </div>
+      ) : (
+        <div className="crm-spaces-grid">
+          {filteredSpaces.map((s) => {
+            const catLabel = CATEGORY_LABELS[s.category] || (s.kind === 'zone' ? 'Zone' : 'Salle');
+            const capLabel = s.exclusive ? `${s.capacity} occ. max` : `${s.capacity} places`;
+            const hourPrice = s.price_per_hour_cents != null ? `${centsToEur(s.price_per_hour_cents)} €` : '—';
+            const halfPrice = s.price_half_day_cents != null ? `${centsToEur(s.price_half_day_cents)} €` : '—';
+            const dayPrice = s.price_day_cents != null ? `${centsToEur(s.price_day_cents)} €` : '—';
+
+            return (
+              <article
+                key={s.id}
+                className="crm-space-card"
+                style={{ opacity: s.active ? 1 : 0.68 }}
+              >
+                <div className="crm-space-top" style={{ background: s.color || '#1C3155' }} />
+
+                <div className="crm-space-body">
+                  <div className="crm-space-head">
+                    <div>
+                      <h3 className="crm-space-title">{s.name}</h3>
+                      <div className="muted" style={{ fontSize: 12.5, marginTop: 2 }}>
+                        {catLabel} · {capLabel}
+                      </div>
+                    </div>
+                    <span className="badge grey">#{s.position ?? 0}</span>
+                  </div>
+
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                    {s.online_bookable ? <span className="badge green">En ligne</span> : null}
+                    {s.quote_available ? <span className="badge grey">Sur devis</span> : null}
+                    {s.exclusive ? <span className="badge amber">Exclusif</span> : null}
+                    {s.privatizable && !s.exclusive ? <span className="badge grey">Privatisable</span> : null}
+                    <span className={`badge ${s.active ? 'green' : 'grey'}`}>
+                      {s.active ? 'Actif' : 'Masqué'}
+                    </span>
+                  </div>
+
+                  {s.tagline ? (
+                    <p className="muted" style={{ margin: 0, fontSize: 13, lineHeight: 1.45 }}>
+                      {s.tagline}
+                    </p>
+                  ) : null}
+
+                  <div className="crm-space-prices" style={{ marginTop: 'auto' }}>
+                    <div>
+                      <strong>{hourPrice}</strong>
+                      <span>Heure</span>
+                    </div>
+                    <div>
+                      <strong>{halfPrice}</strong>
+                      <span>½-journée</span>
+                    </div>
+                    <div>
+                      <strong>{dayPrice}</strong>
+                      <span>Journée</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="crm-space-foot">
+                  <span className="muted" style={{ fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                    {s.photo ? (
+                      <>
+                        <IconImage size={13} /> Photo personnalisée
+                      </>
+                    ) : (
+                      s.kind === 'zone' ? 'Zone inventaire' : 'Salle dédiée'
+                    )}
+                  </span>
+                  <button type="button" className="btn outline small" onClick={() => startEdit(s)}>
+                    <IconEdit size={14} /> Modifier
+                  </button>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      )}
+
+      {drawerOpen && (
+        <div className="crm-drawer-overlay" onClick={reset}>
+          <div
+            className="crm-drawer-panel"
+            onClick={(e) => e.stopPropagation()}
+            role="dialog"
+            aria-modal="true"
+            aria-label={editingId ? "Modifier l'espace" : 'Nouvel espace'}
+          >
+            <div className="crm-drawer-head">
+              <h2 style={{ margin: 0, fontSize: 18 }}>
+                {editingId ? "Modifier l'espace" : 'Nouvel espace'}
+              </h2>
+              <button
+                type="button"
+                className="ghost small"
+                style={{ color: 'var(--ink)', border: '1px solid var(--line)', padding: '6px 8px' }}
+                onClick={reset}
+                aria-label="Fermer"
+              >
+                <IconX size={16} />
+              </button>
+            </div>
+
+            <form onSubmit={submit} style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
+              <div className="crm-drawer-body">
+                <div className="field">
+                  <label>Nom</label>
+                  <input value={form.name} onChange={set('name')} required />
+                </div>
+
+                <div className="row">
+                  <div className="field">
+                    <label>Type</label>
+                    <select value={form.kind} onChange={set('kind')}>
+                      <option value="zone">Zone (open-space)</option>
+                      <option value="room">Salle</option>
+                    </select>
+                  </div>
+                  <div className="field">
+                    <label>{form.exclusive ? 'Occupants max' : 'Capacité (places)'}</label>
+                    <input type="number" min="1" value={form.capacity} onChange={set('capacity')} />
+                  </div>
+                </div>
+
+                <div className="field">
+                  <label>
+                    Catégorie{' '}
+                    <span className="muted" style={{ fontWeight: 400 }}>
+                      (grille de tarification ; les modes se règlent ci-dessous)
+                    </span>
+                  </label>
+                  <select value={form.category} onChange={setCategory}>
+                    <option value="">- Non catégorisé (aucune grille de prix) -</option>
+                    <option value="OPEN_SPACE">Open Space (½-journée / journée)</option>
+                    <option value="MEETING_ROOM">Salle de réunion (heure / forfaits)</option>
+                    <option value="CONFIDENTIAL">Salle confidentielle (libre-service, même pièce que le bureau privatif)</option>
+                    <option value="PRIVATE_OFFICE">Bureau privé (½-journée / journée, tarif de l'espace)</option>
+                  </select>
+                </div>
+
+                <div style={{ display: 'flex', gap: 18, flexWrap: 'wrap' }}>
+                  <label style={{ display: 'flex', gap: 8, alignItems: 'center', margin: 0 }}>
+                    <input type="checkbox" style={{ width: 'auto' }} checked={form.online_bookable} onChange={set('online_bookable')} />
+                    Réservable en ligne
+                  </label>
+                  <label style={{ display: 'flex', gap: 8, alignItems: 'center', margin: 0 }}>
+                    <input type="checkbox" style={{ width: 'auto' }} checked={form.quote_available} onChange={set('quote_available')} />
+                    Devis sur demande
+                  </label>
+                </div>
+
+                <p className="muted" style={{ fontSize: 12.5, margin: 0 }}>
+                  Les deux modes sont cumulables (ex. bureau privé : ponctuel en ligne et longue durée sur devis).
+                </p>
+
+                <div style={{ display: 'flex', gap: 18, flexWrap: 'wrap' }}>
+                  <label style={{ display: 'flex', gap: 8, alignItems: 'center', margin: 0 }}>
+                    <input
+                      type="checkbox"
+                      style={{ width: 'auto' }}
+                      checked={form.exclusive}
+                      disabled={form.category === 'PRIVATE_OFFICE'}
+                      onChange={set('exclusive')}
+                    />
+                    Réservation exclusive (bloque toute la salle, tarif forfait)
+                  </label>
+                  <label style={{ display: 'flex', gap: 8, alignItems: 'center', margin: 0, opacity: form.exclusive ? 0.5 : 1 }}>
+                    <input
+                      type="checkbox"
+                      style={{ width: 'auto' }}
+                      checked={form.privatizable}
+                      disabled={form.exclusive}
+                      onChange={set('privatizable')}
+                    />
+                    Option privatisation (prendre toutes les places)
+                  </label>
+                </div>
+
+                <div className="row">
+                  <div className="field">
+                    <label>{form.exclusive ? 'Tarif horaire € (forfait salle)' : 'Tarif horaire € (par place)'}</label>
+                    <input type="number" min="0" step="0.01" value={form.price_per_hour} onChange={set('price_per_hour')} />
+                  </div>
+                  <div className="field" style={{ maxWidth: 110 }}>
+                    <label>Ordre <span className="muted">(1, 2…)</span></label>
+                    <input type="number" min="0" step="1" value={form.position} onChange={set('position')} />
+                  </div>
+                  <div className="field" style={{ maxWidth: 90 }}>
+                    <label>Couleur</label>
+                    <input type="color" value={form.color} onChange={set('color')} style={{ height: 42, padding: 4 }} />
+                  </div>
+                </div>
+
+                <div className="row">
+                  <div className="field">
+                    <label>Forfait demi-journée € <span className="muted">(vide = non proposé)</span></label>
+                    <input type="number" min="0" step="0.01" placeholder="ex. 12" value={form.price_half_day} onChange={set('price_half_day')} />
+                  </div>
+                  <div className="field">
+                    <label>Forfait journée € <span className="muted">(vide = non proposé)</span></label>
+                    <input type="number" min="0" step="0.01" placeholder="ex. 20" value={form.price_day} onChange={set('price_day')} />
+                  </div>
+                </div>
+
+                <p className="muted" style={{ fontSize: 12.5, margin: 0 }}>
+                  La réservation en ligne d'un bureau privé exige un tarif demi-journée et/ou journée renseigné (supérieur à 0) :
+                  à défaut, l'espace reste seulement sur devis. Seuls ces deux forfaits sont acceptés pour un bureau privé.
+                </p>
+
+                <SpacePhotoField
+                  photo={form.photo}
+                  onChange={(photo) => setForm((f) => ({ ...f, photo }))}
+                  onError={(text) => setFeedback({ type: 'error', text })}
+                />
+
+                <div className="field">
+                  <label>Phrase d'accroche <span className="muted">(carte de la landing ; vide = phrase par défaut)</span></label>
+                  <input value={form.tagline} onChange={set('tagline')} placeholder="Ex. Jusqu'à 7 places sur ce créneau." />
+                </div>
+
+                <div className="field">
+                  <label>Description (affichée sur la landing)</label>
+                  <textarea rows={3} value={form.description} onChange={set('description')} placeholder="Descriptif de l'espace…" />
+                </div>
+
+                <div className="field">
+                  <label>Prestations incluses (une par ligne)</label>
+                  <textarea rows={4} value={form.amenities} onChange={set('amenities')} placeholder={'Wi-Fi fibre\nCafé à volonté\n…'} />
+                </div>
+
+                <label style={{ display: 'flex', gap: 8, alignItems: 'center', margin: 0 }}>
+                  <input type="checkbox" style={{ width: 'auto' }} checked={form.active} onChange={set('active')} />
+                  Actif (réservable)
+                </label>
+              </div>
+
+              <div className="crm-drawer-foot">
+                <button type="button" className="btn outline" onClick={reset}>Annuler</button>
+                <button type="submit" className="btn">{editingId ? 'Enregistrer' : 'Créer'}</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -245,7 +555,7 @@ function SpacePhotoField({ photo, onChange, onError }) {
   };
 
   return (
-    <div className="field" style={{ marginTop: 14 }}>
+    <div className="field">
       <label>Photo (affichée sur la landing)</label>
       <div className="space-photo-field">
         {photo && <img src={`/api/media/${encodeURIComponent(photo)}`} alt="" className="space-photo-preview" />}

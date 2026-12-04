@@ -2,6 +2,17 @@ import { useEffect, useState, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { api, msg } from '../api.js';
 import { fmtTime, toDate } from '../time.js';
+import {
+  IconAlertTriangle,
+  IconBarChart,
+  IconBuilding,
+  IconCalendar,
+  IconCheckCircle,
+  IconClock,
+  IconCreditCard,
+  IconUserPlus,
+  IconUsers,
+} from '../components/Icons.jsx';
 
 const eur = (n) => `${n.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`;
 const daysAgo = (created) => {
@@ -56,49 +67,60 @@ export default function AdminDashboard() {
   const maxBar = Math.max(1, ...d.bookings14.map((b) => b.count));
 
   return (
-    <div>
-      <div className="flex-between">
+    <div className="crm-page">
+      <div className="crm-page-header">
         <div>
           <h1>Tableau de bord</h1>
-          <p className="subtitle" style={{ margin: 0 }}>Vue d'ensemble de votre espace</p>
+          <p className="subtitle" style={{ marginBottom: 0 }}>Vue d'ensemble de votre espace</p>
+        </div>
+        <div className="crm-header-actions">
+          <Link className="qa primary" to="/admin/membres?new=1">
+            <IconUserPlus size={15} /> Nouveau membre
+          </Link>
+          <Link className="qa" to="/admin/planning">
+            <IconCalendar size={15} /> Voir le planning
+          </Link>
+          <Link className="qa" to="/admin/espaces">
+            <IconBuilding size={15} /> Gérer les espaces
+          </Link>
+          <Link className="qa" to="/admin/prospects">
+            <IconUsers size={15} /> Prospects
+          </Link>
         </div>
       </div>
 
-      {/* Actions rapides (passerelles) */}
-      <div className="qa-row">
-        <Link className="qa primary" to="/admin/membres?new=1">＋ Nouveau membre</Link>
-        <Link className="qa" to="/admin/planning">Voir le planning</Link>
-        <Link className="qa" to="/admin/espaces">Gérer les espaces</Link>
-        <Link className="qa" to="/admin/prospects">Prospects</Link>
-      </div>
-
       {/* Indicateurs clés */}
-      <div className="dash-kpis">
-        <Link className="card kpi" to="/admin/planning">
-          <div className="kpi-l">Réservations aujourd'hui</div>
-          <div className="kpi-v">{k.reservations_today}</div>
-          <Delta value={k.reservations_today - k.reservations_yesterday} unit=" vs hier" />
+      <div className="crm-kpi-grid">
+        <Link className="crm-kpi-card" to="/admin/planning" style={{ textDecoration: 'none' }}>
+          <div className="crm-kpi-label"><span>Réservations aujourd'hui</span><IconCalendar size={16} /></div>
+          <div className="crm-kpi-val">{k.reservations_today}</div>
+          <div className="crm-kpi-sub">
+            <Delta value={k.reservations_today - k.reservations_yesterday} unit=" vs hier" />
+          </div>
         </Link>
-        <Link className="card kpi" to="/admin/planning">
-          <div className="kpi-l">Taux d'occupation (7 j)</div>
-          <div className="kpi-v">{k.occupancy7}%</div>
-          <Delta value={k.occupancy7 - k.occupancy_prev7} unit=" pts" />
+        <Link className="crm-kpi-card" to="/admin/planning" style={{ textDecoration: 'none' }}>
+          <div className="crm-kpi-label"><span>Taux d'occupation (7 j)</span><IconBarChart size={16} /></div>
+          <div className="crm-kpi-val">{k.occupancy7}%</div>
+          <div className="crm-kpi-sub">
+            <Delta value={k.occupancy7 - k.occupancy_prev7} unit=" pts" />
+          </div>
         </Link>
-        <Link className="card kpi" to="/admin/membres">
-          <div className="kpi-l">Membres actifs (30 j)</div>
-          <div className="kpi-v">{k.active_members}</div>
-          <span className="kpi-d mut">{k.total_members} au total · +{k.new_members_month} ce mois</span>
+        <Link className="crm-kpi-card" to="/admin/membres" style={{ textDecoration: 'none' }}>
+          <div className="crm-kpi-label"><span>Membres actifs (30 j)</span><IconUsers size={16} /></div>
+          <div className="crm-kpi-val">{k.active_members}</div>
+          <div className="crm-kpi-sub">{k.total_members} au total · +{k.new_members_month} ce mois</div>
         </Link>
-        <div className="card kpi">
-          <div className="kpi-l">Encaissé ce mois</div>
-          <div className="kpi-v">{eur(k.revenue_month_eur)}</div>
-          <span className="kpi-d mut">{k.orders_month} paiement{k.orders_month > 1 ? 's' : ''} · net des remboursements</span>
+        <div className="crm-kpi-card">
+          <div className="crm-kpi-label"><span>Encaissé ce mois</span><IconCreditCard size={16} /></div>
+          <div className="crm-kpi-val">{eur(k.revenue_month_eur)}</div>
+          <div className="crm-kpi-sub">{k.orders_month} paiement{k.orders_month > 1 ? 's' : ''} · net des remboursements</div>
         </div>
       </div>
       {pending.length > 0 && (
         <div className="card" style={{ marginTop: 16 }}>
-          <h2 style={{ marginTop: 0 }}>
-            ⚠️ {pending.length} paiement{pending.length > 1 ? 's' : ''} en attente depuis plus de 15 minutes
+          <h2 style={{ marginTop: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
+            <IconAlertTriangle size={18} style={{ color: 'var(--amber)' }} />
+            <span>{pending.length} paiement{pending.length > 1 ? 's' : ''} en attente depuis plus de 15 minutes</span>
           </h2>
           <p className="muted" style={{ fontSize: 13, marginTop: 0 }}>
             Le membre voit « paiement en cours de traitement » tant que la commande reste ouverte.
@@ -117,7 +139,7 @@ export default function AdminDashboard() {
                     <td>{eur((o.total_cents || 0) / 100)}</td>
                     <td style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
                       <button className="small" disabled={busyOrder === o.id} onClick={() => resolveOrder(o.id, 'reconcile')}>
-                        Réconcilier
+                        <IconCheckCircle size={14} /> Réconcilier
                       </button>
                       <button className="outline small" disabled={busyOrder === o.id} onClick={() => resolveOrder(o.id, 'abandon')}>
                         Clore
@@ -134,7 +156,9 @@ export default function AdminDashboard() {
       {/* Réservations 14 j + occupation par espace */}
       <div className="dash-row2" style={{ marginTop: 16 }}>
         <Link className="card" to="/admin/planning" style={{ textDecoration: 'none', color: 'inherit' }}>
-          <h2>Réservations - 14 derniers jours</h2>
+          <h2 style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <IconBarChart size={17} /> Réservations - 14 derniers jours
+          </h2>
           <div className="bars">
             {d.bookings14.map((b, i) => (
               <div key={i} className="bar-wrap" title={`${b.count} réservation(s)`}>
@@ -148,7 +172,9 @@ export default function AdminDashboard() {
         </Link>
 
         <Link className="card" to="/admin/planning" style={{ textDecoration: 'none', color: 'inherit' }}>
-          <h2>Occupation par espace (7 j)</h2>
+          <h2 style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <IconBuilding size={17} /> Occupation par espace (7 j)
+          </h2>
           <div className="occ">
             {d.occupancy_by_space.map((s) => (
               <div key={s.id} className="occ-row">
@@ -165,7 +191,9 @@ export default function AdminDashboard() {
       {/* Prochaines réservations + membres */}
       <div className="dash-row2" style={{ marginTop: 16 }}>
         <div className="card">
-          <h2>Prochaines réservations aujourd'hui</h2>
+          <h2 style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <IconClock size={17} /> Prochaines réservations aujourd'hui
+          </h2>
           {d.upcoming_today.length === 0 && <p className="muted">Aucune réservation à venir aujourd'hui.</p>}
           {d.upcoming_today.map((r) => (
             <Link key={r.id} className="li" to="/admin/planning">
@@ -178,7 +206,9 @@ export default function AdminDashboard() {
         </div>
 
         <div className="card">
-          <h2>Nouveaux membres</h2>
+          <h2 style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <IconUsers size={17} /> Nouveaux membres
+          </h2>
           {d.recent_members.map((m) => (
             <Link key={m.id} className="mem" to={`/admin/membres?open=${m.id}`}>
               <span>{m.display_name}</span>

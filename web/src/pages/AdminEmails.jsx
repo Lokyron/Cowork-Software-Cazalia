@@ -1,5 +1,17 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api, msg } from '../api.js';
+import {
+  IconAlertTriangle,
+  IconCheckCircle,
+  IconClock,
+  IconFileText,
+  IconMail,
+  IconRefresh,
+  IconSearch,
+  IconSettings,
+  IconWifi,
+  IconX,
+} from '../components/Icons.jsx';
 
 function Section({ title, children, aside }) {
   return (
@@ -17,6 +29,7 @@ export default function AdminEmails() {
   const [templates, setTemplates] = useState([]);
   const [members, setMembers] = useState([]);
   const [feedback, setFeedback] = useState(null);
+  const [tab, setTab] = useState('templates'); // 'templates' | 'manual' | 'log' | 'settings'
 
   const flash = (type, text) => { setFeedback({ type, text }); setTimeout(() => setFeedback(null), 6000); };
 
@@ -30,17 +43,136 @@ export default function AdminEmails() {
 
   if (!settings) return <p className="muted">Chargement…</p>;
 
+  const isBrevo = settings.mail?.provider === 'brevo';
+  const configured = isBrevo ? (settings.brevo?.configured && !!settings.smtp?.from_email) : settings.smtp?.configured;
+  const quota = settings.quota || {};
+
   return (
-    <div>
-      <h1>E-mails</h1>
-      <p className="subtitle">Fournisseur d'envoi, templates et envois.</p>
+    <div className="crm-page">
+      <div className="crm-page-header">
+        <div>
+          <h1>E-mails</h1>
+          <p className="subtitle" style={{ marginBottom: 0 }}>
+            Fournisseur d&apos;envoi, templates, envois manuels et journal de délivrabilité.
+          </p>
+        </div>
+        <div className="crm-header-actions">
+          <span className={`badge ${configured ? 'green' : 'red'}`}>
+            {configured ? 'Envoi configuré' : 'Non configuré'}
+          </span>
+        </div>
+      </div>
+
       {feedback && <div className={`alert ${feedback.type === 'ok' ? 'ok' : 'error'}`}>{feedback.text}</div>}
 
-      <ProviderSection settings={settings} setSettings={setSettings} flash={flash} />
-      <ArrivalSection arrival={arrival} setArrival={setArrival} flash={flash} />
-      <TemplatesSection templates={templates} variables={variables} flash={flash} onSaved={loadAll} />
-      <ManualSection templates={templates} members={members} flash={flash} />
-      <LogSection />
+      <div className="crm-kpi-grid">
+        <button
+          type="button"
+          className={`crm-kpi-card ${tab === 'settings' ? 'active' : ''}`}
+          onClick={() => setTab('settings')}
+        >
+          <div className="crm-kpi-label"><span>Fournisseur</span><IconSettings size={16} /></div>
+          <div className="crm-kpi-val">{isBrevo ? 'Brevo' : 'SMTP'}</div>
+          <div className="crm-kpi-sub">{configured ? (settings.smtp?.from_email || 'Prêt') : 'Configuration requise'}</div>
+        </button>
+
+        <button
+          type="button"
+          className={`crm-kpi-card ${tab === 'log' ? 'active' : ''}`}
+          onClick={() => setTab('log')}
+        >
+          <div className="crm-kpi-label"><span>Envois du jour</span><IconMail size={16} /></div>
+          <div className="crm-kpi-val">{quota.sentToday ?? 0}</div>
+          <div className="crm-kpi-sub">
+            {quota.dailyLimit ? `Plafond : ${quota.dailyLimit} / jour` : 'Aucun plafond appliqué'}
+          </div>
+        </button>
+
+        <button
+          type="button"
+          className={`crm-kpi-card ${tab === 'templates' ? 'active' : ''}`}
+          onClick={() => setTab('templates')}
+        >
+          <div className="crm-kpi-label"><span>Templates</span><IconFileText size={16} /></div>
+          <div className="crm-kpi-val">{templates.length}</div>
+          <div className="crm-kpi-sub">Modèles transactionnels</div>
+        </button>
+
+        <button
+          type="button"
+          className={`crm-kpi-card ${tab === 'settings' ? 'active' : ''}`}
+          onClick={() => setTab('settings')}
+        >
+          <div className="crm-kpi-label">
+            <span>Délivrabilité</span>
+            {settings.brevo?.has_webhook_token ? <IconCheckCircle size={16} /> : <IconAlertTriangle size={16} />}
+          </div>
+          <div className="crm-kpi-val">
+            {isBrevo ? (settings.brevo?.has_webhook_token ? 'Actif' : 'Inactif') : 'SMTP'}
+          </div>
+          <div className="crm-kpi-sub">
+            {isBrevo ? 'Suivi webhook Brevo' : 'Suivi basique'}
+          </div>
+        </button>
+      </div>
+
+      <div className="crm-tabs" role="tablist" aria-label="Sections e-mails">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'templates'}
+          className={`crm-tab-btn ${tab === 'templates' ? 'active' : ''}`}
+          onClick={() => setTab('templates')}
+        >
+          <IconFileText size={15} /> Templates
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'manual'}
+          className={`crm-tab-btn ${tab === 'manual' ? 'active' : ''}`}
+          onClick={() => setTab('manual')}
+        >
+          <IconMail size={15} /> Envoi manuel
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'log'}
+          className={`crm-tab-btn ${tab === 'log' ? 'active' : ''}`}
+          onClick={() => setTab('log')}
+        >
+          <IconClock size={15} /> Journal des envois
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'settings'}
+          className={`crm-tab-btn ${tab === 'settings' ? 'active' : ''}`}
+          onClick={() => setTab('settings')}
+        >
+          <IconSettings size={15} /> Configuration &amp; test
+        </button>
+      </div>
+
+      {tab === 'templates' && (
+        <TemplatesSection templates={templates} variables={variables} flash={flash} onSaved={loadAll} />
+      )}
+
+      {tab === 'manual' && (
+        <ManualSection templates={templates} members={members} flash={flash} />
+      )}
+
+      {tab === 'log' && (
+        <LogSection />
+      )}
+
+      {tab === 'settings' && (
+        <>
+          <ProviderSection settings={settings} setSettings={setSettings} flash={flash} />
+          <ArrivalSection arrival={arrival} setArrival={setArrival} flash={flash} />
+        </>
+      )}
     </div>
   );
 }
@@ -125,21 +257,21 @@ function ProviderSection({ settings, setSettings, flash }) {
         <>
           <div className="row">
             <div className="field" style={{ flex: 2 }}>
-              <label>Clé d'API Brevo {brevo.has_api_key && <span className="muted">(déjà définie)</span>}</label>
+              <label>Clé d&apos;API Brevo {brevo.has_api_key && <span className="muted">(déjà définie)</span>}</label>
               <input type="password" value={apiKey} onChange={(e) => setApiKey(e.target.value)}
                 placeholder={brevo.has_api_key ? '•••••• (laisser vide pour conserver)' : 'xkeysib-…'} />
             </div>
           </div>
           <p className="muted" style={{ fontSize: 12, marginTop: 0 }}>
-            Le domaine de l'adresse d'expédition doit être authentifié chez Brevo (SPF, DKIM et DMARC),
-            sinon les envois sont refusés. L'offre gratuite autorise 300 e-mails par jour.
+            Le domaine de l&apos;adresse d&apos;expédition doit être authentifié chez Brevo (SPF, DKIM et DMARC),
+            sinon les envois sont refusés. L&apos;offre gratuite autorise 300 e-mails par jour.
           </p>
           <div style={{ marginTop: 8 }}>
-            <button className="outline" onClick={makeWebhook} disabled={busy || !brevo.has_api_key}>
-              {brevo.has_webhook_token ? "Régénérer l'URL de délivrabilité" : "Activer le suivi de délivrabilité"}
+            <button type="button" className="outline" onClick={makeWebhook} disabled={busy || !brevo.has_api_key}>
+              <IconRefresh size={14} /> {brevo.has_webhook_token ? "Régénérer l'URL de délivrabilité" : "Activer le suivi de délivrabilité"}
             </button>
             {brevo.has_webhook_token && !webhook && (
-              <span className="muted" style={{ fontSize: 12, marginLeft: 8 }}>Suivi actif. Régénérer invalide l'URL précédente.</span>
+              <span className="muted" style={{ fontSize: 12, marginLeft: 8 }}>Suivi actif. Régénérer invalide l&apos;URL précédente.</span>
             )}
           </div>
           {webhook && (
@@ -166,8 +298,8 @@ function ProviderSection({ settings, setSettings, flash }) {
             Son identifiant se trouve dans Brevo → Contacts → Listes.
           </p>
           <div style={{ marginTop: 8 }}>
-            <button className="outline" onClick={syncNewsletter} disabled={busy || !brevo.has_api_key || !brevo.newsletter_list_id}>
-              Synchroniser les abonnés
+            <button type="button" className="outline" onClick={syncNewsletter} disabled={busy || !brevo.has_api_key || !brevo.newsletter_list_id}>
+              <IconRefresh size={14} /> Synchroniser les abonnés
             </button>
           </div>
         </>
@@ -200,15 +332,19 @@ function ProviderSection({ settings, setSettings, flash }) {
       </div>
       <p className="muted" style={{ fontSize: 12, marginTop: 0 }}>
         {quota.dailyLimit
-          ? <>Aujourd'hui : <strong>{quota.sentToday} / {quota.dailyLimit}</strong> envois.
-            Les envois commerciaux s'arrêtent à {quota.dailyLimit - quota.marketingReserve} pour garder
+          ? <>Aujourd&apos;hui : <strong>{quota.sentToday} / {quota.dailyLimit}</strong> envois.
+            Les envois commerciaux s&apos;arrêtent à {quota.dailyLimit - quota.marketingReserve} pour garder
             {' '}{quota.marketingReserve} e-mails aux confirmations de réservation et aux mots de passe oubliés.</>
-          : <>Aujourd'hui : <strong>{quota.sentToday}</strong> envois. Aucun plafond appliqué.</>}
+          : <>Aujourd&apos;hui : <strong>{quota.sentToday}</strong> envois. Aucun plafond appliqué.</>}
       </p>
 
-      <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
-        <button onClick={save} disabled={busy}>Enregistrer</button>
-        <button className="outline" onClick={test} disabled={busy}>Envoyer un e-mail de test</button>
+      <div style={{ display: 'flex', gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
+        <button type="button" onClick={save} disabled={busy}>
+          <IconCheckCircle size={15} /> Enregistrer
+        </button>
+        <button type="button" className="outline" onClick={test} disabled={busy}>
+          <IconMail size={15} /> Envoyer un e-mail de test
+        </button>
       </div>
     </Section>
   );
@@ -226,12 +362,14 @@ function ArrivalSection({ arrival, setArrival, flash }) {
     } catch (err) { flash('error', msg(err.code)); } finally { setBusy(false); }
   };
   return (
-    <Section title="Consignes d'arrivée & réseau Wi-Fi">
+    <Section title="Consignes d'arrivée & réseau Wi-Fi" aside={<IconWifi size={18} className="muted" />}>
       <div className="field"><label>Nom du réseau Wi-Fi (SSID)</label>
         <input value={f.wifi_ssid || ''} onChange={(e) => setF((c) => ({ ...c, wifi_ssid: e.target.value }))} style={{ maxWidth: 320 }} /></div>
-      <div className="field"><label>Consignes d'arrivée (affichées sur l'espace client et dans l'e-mail de confirmation)</label>
+      <div className="field"><label>Consignes d&apos;arrivée (affichées sur l&apos;espace client et dans l&apos;e-mail de confirmation)</label>
         <textarea rows={3} value={f.instructions || ''} onChange={(e) => setF((c) => ({ ...c, instructions: e.target.value }))} /></div>
-      <button onClick={save} disabled={busy}>Enregistrer</button>
+      <button type="button" onClick={save} disabled={busy}>
+        <IconCheckCircle size={15} /> Enregistrer
+      </button>
     </Section>
   );
 }
@@ -271,9 +409,13 @@ function TemplatesSection({ templates, variables, flash, onSaved }) {
             Variables : {variables.map(([k]) => <code key={k} style={{ marginRight: 6 }}>{`{{${k}}}`}</code>)}
             {' '}· <code>{'{{wifi_block}}'}</code> (encart voucher)
           </div>
-          <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
-            <button onClick={save} disabled={busy}>Enregistrer</button>
-            <button className="outline" onClick={doPreview}>Prévisualiser</button>
+          <div style={{ display: 'flex', gap: 8, marginBottom: 12, flexWrap: 'wrap' }}>
+            <button type="button" onClick={save} disabled={busy}>
+              <IconCheckCircle size={15} /> Enregistrer
+            </button>
+            <button type="button" className="outline" onClick={doPreview}>
+              <IconFileText size={15} /> Prévisualiser
+            </button>
           </div>
           {preview && <iframe title="preview" srcDoc={preview} style={{ width: '100%', height: 460, border: '1px solid var(--line)', borderRadius: 10, background: '#fff' }} />}
         </>
@@ -342,7 +484,14 @@ function ManualSection({ templates, members, flash }) {
             )}
           </div>
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 8 }}>
-            {selected.map((s) => <span key={s.id} className="chip">{s.display_name} <button className="chip-x" onClick={() => remove(s.id)}>✕</button></span>)}
+            {selected.map((s) => (
+              <span key={s.id} className="chip">
+                {s.display_name}
+                <button type="button" className="chip-x" onClick={() => remove(s.id)} aria-label="Retirer">
+                  <IconX size={12} />
+                </button>
+              </span>
+            ))}
           </div>
         </div>
       )}
@@ -363,7 +512,9 @@ function ManualSection({ templates, members, flash }) {
       )}
 
       <p className="muted" style={{ fontSize: 12 }}>Les clients ayant refusé les communications (opt-out) sont automatiquement exclus.</p>
-      <button onClick={send} disabled={!canSend || busy}>{busy ? 'Envoi…' : 'Envoyer'}</button>
+      <button type="button" onClick={send} disabled={!canSend || busy}>
+        <IconMail size={15} /> {busy ? 'Envoi…' : 'Envoyer'}
+      </button>
     </Section>
   );
 }
@@ -394,7 +545,15 @@ function LogSection() {
     }, 250);
     return () => clearTimeout(t);
   }, [query, status, offset, reloadKey]);
-  if (!log) return null;
+
+  if (!log) {
+    return (
+      <Section title="Journal des envois">
+        <p className="muted">Chargement du journal…</p>
+      </Section>
+    );
+  }
+
   // 'sent' = accepté par le fournisseur ; les statuts suivants viennent du
   // webhook de délivrabilité et disent ce qui est VRAIMENT arrivé.
   const STY = {
@@ -409,26 +568,27 @@ function LogSection() {
   const hasFilter = Boolean(query.trim() || status);
   return (
     <Section title="Journal des envois">
-      <div className="row">
-        <div className="field" style={{ flex: 2 }}>
+      <div className="crm-toolbar-row" style={{ marginBottom: 14 }}>
+        <div className="crm-search-box">
+          <IconSearch size={16} className="crm-search-icon" />
           <input
             type="search"
-            placeholder="🔍 Rechercher par adresse e-mail…"
+            placeholder="Rechercher par adresse e-mail…"
             value={query}
             onChange={(e) => { setQuery(e.target.value); setOffset(0); }}
           />
         </div>
-        <div className="field">
-          <select value={status} onChange={(e) => { setStatus(e.target.value); setOffset(0); }}>
-            <option value="">Tous les statuts</option>
-            {Object.entries(LABEL).map(([v, label]) => <option key={v} value={v}>{label}</option>)}
-          </select>
-        </div>
+        <select value={status} onChange={(e) => { setStatus(e.target.value); setOffset(0); }} aria-label="Filtrer par statut">
+          <option value="">Tous les statuts</option>
+          {Object.entries(LABEL).map(([v, label]) => <option key={v} value={v}>{label}</option>)}
+        </select>
       </div>
       {loadError && (
         <div className="alert error">
           Impossible de charger le journal des envois.{' '}
-          <button className="ghost" onClick={() => setReloadKey((k) => k + 1)}>Réessayer</button>
+          <button type="button" className="ghost" onClick={() => setReloadKey((k) => k + 1)}>
+            <IconRefresh size={14} /> Réessayer
+          </button>
         </div>
       )}
       <div className="table-wrap">
@@ -452,7 +612,7 @@ function LogSection() {
                 {hasFilter ? (
                   <>
                     Aucun envoi ne correspond à ce filtre.{' '}
-                    <button className="ghost" onClick={() => { setQuery(''); setStatus(''); setOffset(0); }}>Effacer les filtres</button>
+                    <button type="button" className="ghost" onClick={() => { setQuery(''); setStatus(''); setOffset(0); }}>Effacer les filtres</button>
                   </>
                 ) : 'Aucun envoi.'}
               </td></tr>
@@ -464,9 +624,9 @@ function LogSection() {
         <div className="flex-between" style={{ marginTop: 12 }}>
           <span className="muted">{offset + 1}-{pageEnd} sur {total}</span>
           <div>
-            <button className="ghost" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - LOG_PAGE_SIZE))}>Précédent</button>
+            <button type="button" className="ghost" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - LOG_PAGE_SIZE))}>Précédent</button>
             {' '}
-            <button className="ghost" disabled={pageEnd >= total} onClick={() => setOffset(offset + LOG_PAGE_SIZE)}>Suivant</button>
+            <button type="button" className="ghost" disabled={pageEnd >= total} onClick={() => setOffset(offset + LOG_PAGE_SIZE)}>Suivant</button>
           </div>
         </div>
       )}

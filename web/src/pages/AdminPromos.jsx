@@ -1,6 +1,18 @@
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useMemo } from 'react';
 import { api, msg } from '../api.js';
 import { toDate, parisDateKey, parisMinutes } from '../time.js';
+import {
+  IconTag,
+  IconBarChart,
+  IconPlus,
+  IconEdit,
+  IconTrash,
+  IconX,
+  IconRefresh,
+  IconCheckCircle,
+  IconAlertTriangle,
+  IconSparkles,
+} from '../components/Icons.jsx';
 
 const SPACE_OPTIONS = [
   { value: 'open_space', label: 'Open Space' },
@@ -23,6 +35,8 @@ const fmtReduction = (p) => (
     ? `−${p.discount_value} %`
     : `−${eur(p.discount_value)}`
 );
+
+const getPromoUses = (p) => Number(p.used_count ?? p.uses_count ?? 0);
 
 const shortDayFmt = new Intl.DateTimeFormat('fr-FR', {
   timeZone: 'Europe/Paris',
@@ -93,6 +107,7 @@ function formFromPromo(p) {
 export default function AdminPromos() {
   const [promos, setPromos] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [tab, setTab] = useState('catalog');
   const [feedback, setFeedback] = useState(null);
   const [togglingId, setTogglingId] = useState(null);
   const [deletingId, setDeletingId] = useState(null);
@@ -260,134 +275,272 @@ export default function AdminPromos() {
     }
   };
 
+  const stats = useMemo(() => {
+    const activeCount = promos.filter((p) => p.is_active).length;
+    const totalUses = promos.reduce((acc, p) => acc + getPromoUses(p), 0);
+    const limitReachedCount = promos.filter(
+      (p) => p.max_total_uses != null && getPromoUses(p) >= p.max_total_uses,
+    ).length;
+    const ranked = [...promos].sort((a, b) => getPromoUses(b) - getPromoUses(a));
+    const topPromo = ranked[0] && getPromoUses(ranked[0]) > 0 ? ranked[0] : null;
+    const maxUses = Math.max(1, ...ranked.map((p) => getPromoUses(p)));
+    return { activeCount, totalUses, limitReachedCount, ranked, topPromo, maxUses };
+  }, [promos]);
+
   return (
-    <div>
-      <div className="flex-between" style={{ marginBottom: 6 }}>
+    <div className="crm-page">
+      <div className="crm-page-header">
         <div>
           <h1>Codes promo</h1>
           <p className="subtitle" style={{ marginBottom: 0 }}>
             Créez et gérez les codes promotionnels applicables dans le panier de réservation.
           </p>
         </div>
-        <button type="button" className="btn" onClick={openCreate}>
-          + Nouveau code promo
-        </button>
+        <div className="crm-header-actions">
+          <button type="button" className="btn outline" onClick={load} disabled={loading}>
+            <IconRefresh size={15} /> Actualiser
+          </button>
+          <button type="button" className="btn" onClick={openCreate}>
+            <IconPlus size={15} /> Nouveau code promo
+          </button>
+        </div>
       </div>
 
       {feedback && (
-        <div className={`alert ${feedback.type === 'ok' ? 'ok' : 'error'}`} style={{ marginTop: 16 }}>
+        <div className={`alert ${feedback.type === 'ok' ? 'ok' : 'error'}`} style={{ marginBottom: 16 }}>
           {feedback.text}
         </div>
       )}
 
-      <div className="card" style={{ marginTop: 20 }}>
-        {loading && !promos.length ? (
-          <p className="muted" style={{ margin: 0 }}>Chargement des codes promo…</p>
-        ) : !promos.length ? (
-          <p className="muted" style={{ margin: 0 }}>
-            Aucun code promo configuré pour le moment. Cliquez sur « + Nouveau code promo » pour en créer un.
-          </p>
-        ) : (
-          <div className="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Code</th>
-                  <th>Réduction</th>
-                  <th>Espaces</th>
-                  <th>Durées</th>
-                  <th>Cumul abo.</th>
-                  <th>Utilisations</th>
-                  <th>Par pers.</th>
-                  <th>Validité</th>
-                  <th>État</th>
-                  <th style={{ textAlign: 'right' }}>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {promos.map((p) => (
-                  <tr key={p.id}>
-                    <td>
-                      <code className="voucher-code" style={{ fontSize: 13, padding: '2px 8px' }}>
-                        {p.code}
-                      </code>
-                    </td>
-                    <td style={{ whiteSpace: 'nowrap', fontWeight: 600 }}>{fmtReduction(p)}</td>
-                    <td>
-                      {!p.applicable_spaces?.length ? (
-                        <span className="badge grey">Tous</span>
-                      ) : (
-                        <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
-                          {p.applicable_spaces.map((s) => (
-                            <span key={s} className="badge grey">{SPACE_LABELS[s] || s}</span>
-                          ))}
-                        </div>
-                      )}
-                    </td>
-                    <td>
-                      {!p.applicable_durations?.length ? (
-                        <span className="badge grey">Toutes</span>
-                      ) : (
-                        <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
-                          {p.applicable_durations.map((d) => (
-                            <span key={d} className="badge grey">{DURATION_LABELS[d] || d}</span>
-                          ))}
-                        </div>
-                      )}
-                    </td>
-                    <td>
-                      <span className={`badge ${p.stackable_with_subscription ? 'green' : 'grey'}`}>
-                        {p.stackable_with_subscription ? 'Oui' : 'Non'}
-                      </span>
-                    </td>
-                    <td style={{ whiteSpace: 'nowrap' }}>
-                      {p.used_count ?? 0}
-                      {p.max_total_uses != null ? ` / ${p.max_total_uses}` : ''}
-                    </td>
-                    <td>{p.max_uses_per_user ?? '∞'}</td>
-                    <td style={{ whiteSpace: 'nowrap', fontSize: 13 }}>{fmtValidity(p)}</td>
-                    <td>
-                      <button
-                        type="button"
-                        className="ghost small"
-                        onClick={() => handleToggleActive(p)}
-                        disabled={togglingId === p.id}
-                        title={p.is_active ? 'Cliquer pour désactiver' : 'Cliquer pour activer'}
-                        style={{ padding: 0, border: 'none', background: 'transparent', boxShadow: 'none' }}
-                      >
-                        <span className={`badge ${p.is_active ? 'green' : 'grey'}`}>
-                          {togglingId === p.id ? '…' : p.is_active ? 'Actif' : 'Inactif'}
-                        </span>
-                      </button>
-                    </td>
-                    <td style={{ whiteSpace: 'nowrap', textAlign: 'right' }}>
-                      <div style={{ display: 'inline-flex', gap: 6 }}>
-                        <button
-                          type="button"
-                          className="btn outline small"
-                          onClick={() => openEdit(p)}
-                          disabled={deletingId === p.id}
-                        >
-                          Modifier
-                        </button>
-                        <button
-                          type="button"
-                          className="btn ghost small"
-                          style={{ color: 'var(--red)', border: '1px solid rgba(190, 18, 60, 0.25)' }}
-                          onClick={() => handleDelete(p)}
-                          disabled={deletingId === p.id}
-                        >
-                          {deletingId === p.id ? '…' : 'Supprimer'}
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
+      <div className="crm-tabs" role="tablist">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'catalog'}
+          className={`crm-tab-btn ${tab === 'catalog' ? 'active' : ''}`}
+          onClick={() => setTab('catalog')}
+        >
+          <IconTag size={15} /> Codes actifs & catalogue ({promos.length})
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'stats'}
+          className={`crm-tab-btn ${tab === 'stats' ? 'active' : ''}`}
+          onClick={() => setTab('stats')}
+        >
+          <IconBarChart size={15} /> Statistiques & performances
+        </button>
       </div>
+
+      {tab === 'catalog' ? (
+        <div className="card">
+          {loading && !promos.length ? (
+            <p className="muted" style={{ margin: 0 }}>Chargement des codes promo…</p>
+          ) : !promos.length ? (
+            <p className="muted" style={{ margin: 0 }}>
+              Aucun code promo configuré pour le moment. Cliquez sur « Nouveau code promo » pour en créer un.
+            </p>
+          ) : (
+            <div className="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Code</th>
+                    <th>Réduction</th>
+                    <th>Espaces</th>
+                    <th>Durées</th>
+                    <th>Cumul abo.</th>
+                    <th>Utilisations</th>
+                    <th>Par pers.</th>
+                    <th>Validité</th>
+                    <th>État</th>
+                    <th style={{ textAlign: 'right' }}>Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {promos.map((p) => {
+                    const used = getPromoUses(p);
+                    const hasQuota = p.max_total_uses != null;
+                    const quotaPct = hasQuota && p.max_total_uses > 0
+                      ? Math.min(100, Math.round((used / p.max_total_uses) * 100))
+                      : 0;
+
+                    return (
+                      <tr key={p.id}>
+                        <td>
+                          <code className="voucher-code" style={{ fontSize: 13, padding: '2px 8px' }}>
+                            {p.code}
+                          </code>
+                        </td>
+                        <td style={{ whiteSpace: 'nowrap', fontWeight: 600 }}>{fmtReduction(p)}</td>
+                        <td>
+                          {!p.applicable_spaces?.length ? (
+                            <span className="badge grey">Tous</span>
+                          ) : (
+                            <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+                              {p.applicable_spaces.map((s) => (
+                                <span key={s} className="badge grey">{SPACE_LABELS[s] || s}</span>
+                              ))}
+                            </div>
+                          )}
+                        </td>
+                        <td>
+                          {!p.applicable_durations?.length ? (
+                            <span className="badge grey">Toutes</span>
+                          ) : (
+                            <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+                              {p.applicable_durations.map((d) => (
+                                <span key={d} className="badge grey">{DURATION_LABELS[d] || d}</span>
+                              ))}
+                            </div>
+                          )}
+                        </td>
+                        <td>
+                          <span className={`badge ${p.stackable_with_subscription ? 'green' : 'grey'}`}>
+                            {p.stackable_with_subscription ? 'Oui' : 'Non'}
+                          </span>
+                        </td>
+                        <td style={{ whiteSpace: 'nowrap' }}>
+                          <div>
+                            {used}
+                            {hasQuota ? ` / ${p.max_total_uses}` : ''}
+                          </div>
+                          {hasQuota && (
+                            <div className="crm-quota-mini">
+                              <div className="crm-quota-bar">
+                                <div
+                                  className={`crm-quota-fill ${quotaPct >= 85 ? 'warn' : ''}`}
+                                  style={{ width: `${quotaPct}%` }}
+                                />
+                              </div>
+                            </div>
+                          )}
+                        </td>
+                        <td>{p.max_uses_per_user ?? '∞'}</td>
+                        <td style={{ whiteSpace: 'nowrap', fontSize: 13 }}>{fmtValidity(p)}</td>
+                        <td>
+                          <button
+                            type="button"
+                            className="ghost small"
+                            onClick={() => handleToggleActive(p)}
+                            disabled={togglingId === p.id}
+                            title={p.is_active ? 'Cliquer pour désactiver' : 'Cliquer pour activer'}
+                            style={{ padding: 0, border: 'none', background: 'transparent', boxShadow: 'none' }}
+                          >
+                            <span className={`badge ${p.is_active ? 'green' : 'grey'}`}>
+                              {togglingId === p.id ? '…' : p.is_active ? 'Actif' : 'Inactif'}
+                            </span>
+                          </button>
+                        </td>
+                        <td style={{ whiteSpace: 'nowrap', textAlign: 'right' }}>
+                          <div style={{ display: 'inline-flex', gap: 6 }}>
+                            <button
+                              type="button"
+                              className="btn outline small"
+                              onClick={() => openEdit(p)}
+                              disabled={deletingId === p.id}
+                            >
+                              <IconEdit size={13} /> Modifier
+                            </button>
+                            <button
+                              type="button"
+                              className="btn ghost small"
+                              style={{ color: 'var(--red)', border: '1px solid rgba(190, 18, 60, 0.25)' }}
+                              onClick={() => handleDelete(p)}
+                              disabled={deletingId === p.id}
+                            >
+                              <IconTrash size={13} /> {deletingId === p.id ? '…' : 'Supprimer'}
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      ) : (
+        <div>
+          <div className="crm-kpi-grid">
+            <div className="crm-kpi-card">
+              <div className="crm-kpi-label">
+                <span>Codes actifs</span>
+                <IconCheckCircle size={16} />
+              </div>
+              <div className="crm-kpi-val">{stats.activeCount}</div>
+              <div className="crm-kpi-sub">Sur {promos.length} code(s) configuré(s)</div>
+            </div>
+
+            <div className="crm-kpi-card">
+              <div className="crm-kpi-label">
+                <span>Utilisations totales</span>
+                <IconTag size={16} />
+              </div>
+              <div className="crm-kpi-val">{stats.totalUses}</div>
+              <div className="crm-kpi-sub">Toutes campagnes confondues</div>
+            </div>
+
+            <div className="crm-kpi-card">
+              <div className="crm-kpi-label">
+                <span>Codes à limite atteinte</span>
+                <IconAlertTriangle size={16} />
+              </div>
+              <div className="crm-kpi-val">{stats.limitReachedCount}</div>
+              <div className="crm-kpi-sub">Quota global épuisé</div>
+            </div>
+
+            <div className="crm-kpi-card">
+              <div className="crm-kpi-label">
+                <span>Code le plus utilisé</span>
+                <IconSparkles size={16} />
+              </div>
+              <div className="crm-kpi-val" style={{ fontSize: stats.topPromo ? 20 : 24 }}>
+                {stats.topPromo ? stats.topPromo.code : '—'}
+              </div>
+              <div className="crm-kpi-sub">
+                {stats.topPromo ? `${getPromoUses(stats.topPromo)} utilisation(s)` : 'Aucune utilisation'}
+              </div>
+            </div>
+          </div>
+
+          <div className="card">
+            <h2 style={{ marginTop: 0, marginBottom: 14, fontSize: 17 }}>Classement des codes par utilisation</h2>
+            {!stats.ranked.length ? (
+              <p className="muted" style={{ margin: 0 }}>Aucun code promo disponible.</p>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                {stats.ranked.map((p) => {
+                  const used = getPromoUses(p);
+                  const pct = Math.round((used / stats.maxUses) * 100);
+                  return (
+                    <div key={p.id} className="crm-bar-row">
+                      <div className="crm-bar-head">
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                          <code className="voucher-code" style={{ fontSize: 12.5, padding: '2px 7px' }}>
+                            {p.code}
+                          </code>
+                          <span className="muted">{fmtReduction(p)}</span>
+                          {!p.is_active && <span className="badge grey">Inactif</span>}
+                        </span>
+                        <strong>
+                          {used}
+                          {p.max_total_uses != null ? ` / ${p.max_total_uses}` : ''} util.
+                        </strong>
+                      </div>
+                      <div className="crm-bar-track">
+                        <div className="crm-bar-fill" style={{ width: `${pct}%` }} />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
 
       {modalOpen && (
         <div className="modal-overlay" onClick={closeModal}>
@@ -399,12 +552,12 @@ export default function AdminPromos() {
               <button
                 type="button"
                 className="ghost small"
-                style={{ color: 'var(--ink)', border: '1px solid var(--line)' }}
+                style={{ color: 'var(--ink)', border: '1px solid var(--line)', padding: '6px 8px' }}
                 onClick={closeModal}
                 disabled={saving}
                 aria-label="Fermer"
               >
-                ✕
+                <IconX size={16} />
               </button>
             </div>
 

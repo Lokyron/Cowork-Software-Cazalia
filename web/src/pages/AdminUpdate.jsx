@@ -1,5 +1,13 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
 import { api, msg } from '../api.js';
+import {
+  IconAlertTriangle,
+  IconCheckCircle,
+  IconDownload,
+  IconRefresh,
+  IconSettings,
+  IconSparkles,
+} from '../components/Icons.jsx';
 
 const CHANNEL_LABEL = { stable: 'Stable', beta: 'Bêta' };
 const CHANNEL_HINT = {
@@ -131,17 +139,56 @@ export default function AdminUpdate() {
   const updateAvailable = latest && !upToDate;
 
   return (
-    <div className="admin-update">
-      <h1>Mises à jour</h1>
-      <p className="muted">
-        Installez les nouvelles versions de la plateforme directement d’ici. L’application ne
-        modifie jamais son propre code&nbsp;: la mise à jour est exécutée par un service système dédié,
-        avec retour automatique à la version précédente si la nouvelle ne démarre pas.
-      </p>
+    <div className="crm-page admin-update">
+      <div className="crm-page-header">
+        <div>
+          <h1>Mises à jour</h1>
+          <p className="subtitle" style={{ marginBottom: 0 }}>
+            Installez les nouvelles versions de la plateforme directement d’ici. L’application ne
+            modifie jamais son propre code&nbsp;: la mise à jour est exécutée par un service système dédié,
+            avec retour automatique à la version précédente si la nouvelle ne démarre pas.
+          </p>
+        </div>
+        <div className="crm-header-actions">
+          {upToDate && <span className="badge green">À jour</span>}
+          {updateAvailable && <span className="badge amber">Mise à jour disponible</span>}
+          {!data?.enabled && <span className="badge red">In-app désactivé</span>}
+        </div>
+      </div>
+
+      <div className="crm-kpi-grid">
+        <div className="crm-kpi-card">
+          <div className="crm-kpi-label"><span>Canal actif</span><IconSettings size={16} /></div>
+          <div className="crm-kpi-val">{CHANNEL_LABEL[data?.channel] || data?.channel || '-'}</div>
+          <div className="crm-kpi-sub">{installed.branch || 'Branche courante'}</div>
+        </div>
+        <div className="crm-kpi-card">
+          <div className="crm-kpi-label"><span>Version installée</span><IconCheckCircle size={16} /></div>
+          <div className="crm-kpi-val">v{installed.version || '?'}</div>
+          <div className="crm-kpi-sub">Commit {shortSha(installed.commit)}</div>
+        </div>
+        <div className="crm-kpi-card">
+          <div className="crm-kpi-label"><span>Dernière version</span><IconSparkles size={16} /></div>
+          <div className="crm-kpi-val">{latest ? shortSha(latest.commit) : 'Indisponible'}</div>
+          <div className="crm-kpi-sub">
+            {upToDate ? 'Plateforme à jour' : (updateAvailable ? 'Nouvelle version prête' : (data?.error || 'Non vérifié'))}
+          </div>
+        </div>
+        <div className="crm-kpi-card">
+          <div className="crm-kpi-label">
+            <span>Service système</span>
+            {data?.enabled ? <IconCheckCircle size={16} /> : <IconAlertTriangle size={16} />}
+          </div>
+          <div className="crm-kpi-val">{running ? 'En cours' : (data?.enabled ? 'Prêt' : 'Désactivé')}</div>
+          <div className="crm-kpi-sub">{running ? (STEP_LABEL[data.status.step] || 'Mise à jour…') : 'cowork-update'}</div>
+        </div>
+      </div>
 
       {!data?.enabled && (
-        <div className="card" style={{ borderLeft: '4px solid #b85f3e' }}>
-          <strong>Mises à jour in-app désactivées sur cette instance.</strong>
+        <div className="card" style={{ borderLeft: '4px solid #b85f3e', marginBottom: 16 }}>
+          <strong style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+            <IconAlertTriangle size={16} /> Mises à jour in-app désactivées sur cette instance.
+          </strong>
           <p className="muted" style={{ margin: '6px 0 0' }}>
             Activez-les en posant <code>UPDATE_ENABLED=1</code> dans l’environnement du service,
             et installez les unités <code>cowork-update.path</code> / <code>.service</code> (voir <code>deploy/</code>).
@@ -149,8 +196,18 @@ export default function AdminUpdate() {
         </div>
       )}
 
-      {error && <div className="card" style={{ borderLeft: '4px solid #b85f3e' }}>{error}</div>}
-      {notice && <div className="card" style={{ borderLeft: '4px solid #648077' }}>{notice}</div>}
+      {error && (
+        <div className="card" style={{ borderLeft: '4px solid #b85f3e', marginBottom: 16, display: 'flex', alignItems: 'center', gap: 8 }}>
+          <IconAlertTriangle size={16} style={{ color: '#b85f3e', flexShrink: 0 }} />
+          <span>{error}</span>
+        </div>
+      )}
+      {notice && (
+        <div className="card" style={{ borderLeft: '4px solid #648077', marginBottom: 16, display: 'flex', alignItems: 'center', gap: 8 }}>
+          <IconCheckCircle size={16} style={{ color: '#648077', flexShrink: 0 }} />
+          <span>{notice}</span>
+        </div>
+      )}
 
       {/* Canal */}
       <div className="card">
@@ -206,20 +263,23 @@ export default function AdminUpdate() {
         </dl>
 
         <div className="update-actions">
-          <button className="outline" onClick={onCheck} disabled={checking || running}>
-            {checking ? 'Vérification…' : 'Vérifier maintenant'}
+          <button type="button" className="outline" onClick={onCheck} disabled={checking || running}>
+            <IconRefresh size={15} /> {checking ? 'Vérification…' : 'Vérifier maintenant'}
           </button>
           <button
+            type="button"
             className="primary"
             onClick={onStart}
             disabled={!data?.enabled || busy || running || !updateAvailable}
           >
-            {running ? 'Mise à jour en cours…' : 'Mettre à jour maintenant'}
+            <IconDownload size={15} /> {running ? 'Mise à jour en cours…' : 'Mettre à jour maintenant'}
           </button>
         </div>
 
         {upToDate && !running && (
-          <p className="muted" style={{ marginTop: 8 }}>✓ Vous êtes à jour sur ce canal.</p>
+          <p className="muted" style={{ marginTop: 8, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+            <IconCheckCircle size={15} style={{ color: '#648077' }} /> Vous êtes à jour sur ce canal.
+          </p>
         )}
         {updateAvailable && !running && (
           <p className="muted" style={{ marginTop: 8 }}>Une nouvelle version est disponible.</p>
@@ -237,11 +297,13 @@ export default function AdminUpdate() {
             </p>
           )}
           {data.status.state === 'done' && (
-            <p>✓ {data.status.message || 'Mise à jour terminée.'}</p>
+            <p style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: '#648077' }}>
+              <IconCheckCircle size={16} /> {data.status.message || 'Mise à jour terminée.'}
+            </p>
           )}
           {data.status.state === 'failed' && (
-            <p style={{ color: '#b85f3e' }}>
-              ✕ {data.status.message || 'La mise à jour a échoué.'} - la version précédente a été remise en place.
+            <p style={{ color: '#b85f3e', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+              <IconAlertTriangle size={16} /> {data.status.message || 'La mise à jour a échoué.'} - la version précédente a été remise en place.
             </p>
           )}
           <p className="muted" style={{ fontSize: 12, marginBottom: 0 }}>

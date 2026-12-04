@@ -2,6 +2,11 @@ import { useEffect, useState, useCallback } from 'react';
 import { api } from '../api.js';
 import { fmtDateTime } from '../time.js';
 import ReservationTimeline from '../components/ReservationTimeline.jsx';
+import {
+  IconRefresh,
+  IconSearch,
+  IconX,
+} from '../components/Icons.jsx';
 
 const eur = (cents) => ((Number(cents) || 0) / 100).toLocaleString('fr-FR', { style: 'currency', currency: 'EUR' });
 
@@ -58,30 +63,55 @@ export default function AdminHistory() {
   };
 
   return (
-    <>
-      <h1>Historique des réservations</h1>
-      <p className="subtitle">Vue globale et journal complet des créations, déplacements et annulations.</p>
+    <div className="crm-page">
+      <div className="crm-page-header">
+        <div>
+          <h1>Historique des réservations</h1>
+          <p className="subtitle" style={{ marginBottom: 0 }}>
+            Vue globale et journal complet des créations, déplacements et annulations.
+          </p>
+        </div>
+        <div className="crm-header-actions">
+          <button type="button" className="outline" onClick={load} disabled={loading}>
+            <IconRefresh size={15} /> Actualiser
+          </button>
+        </div>
+      </div>
 
-      <div className="card" style={{ marginBottom: 16, padding: 16 }}>
-        <div className="row">
-          <div className="field" style={{ flex: 2 }}>
-            <label>Rechercher</label>
+      <div className="card crm-toolbar">
+        <div className="crm-toolbar-row">
+          <div className="crm-search-box">
+            <IconSearch size={16} className="crm-search-icon" />
             <input
               type="search"
-              placeholder="🔍 Numéro (CAZ-…), membre, e-mail, espace ou code promo…"
+              placeholder="Numéro (CAZ-…), membre, e-mail, espace ou code promo…"
               value={q}
               onChange={(e) => setQ(e.target.value)}
             />
           </div>
-          <div className="field" style={{ maxWidth: 230 }}>
-            <label>Statut / action</label>
-            <select value={status} onChange={(e) => setStatus(e.target.value)}>
-              <option value="ALL">Toutes les réservations</option>
-              <option value="confirmed">Confirmées</option>
-              <option value="moved">Ayant été déplacées</option>
-              <option value="cancelled">Annulées</option>
-            </select>
-          </div>
+          <select value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Filtrer par statut">
+            <option value="ALL">Toutes les réservations</option>
+            <option value="confirmed">Confirmées</option>
+            <option value="moved">Ayant été déplacées</option>
+            <option value="cancelled">Annulées</option>
+          </select>
+        </div>
+        <div className="crm-pills">
+          {[
+            ['ALL', 'Toutes'],
+            ['confirmed', 'Confirmées'],
+            ['moved', 'Déplacées'],
+            ['cancelled', 'Annulées'],
+          ].map(([val, label]) => (
+            <button
+              key={val}
+              type="button"
+              className={`crm-pill ${status === val ? 'active' : ''}`}
+              onClick={() => setStatus(val)}
+            >
+              {label}
+            </button>
+          ))}
         </div>
       </div>
 
@@ -152,7 +182,9 @@ export default function AdminHistory() {
                   {fmtDateTime(selected.reservation.start_at)} → {fmtDateTime(selected.reservation.end_at)} · {coverageLabel(selected.reservation)}
                 </div>
               </div>
-              <button className="outline small" onClick={() => setSelected(null)}>✕ Fermer</button>
+              <button type="button" className="outline small" onClick={() => setSelected(null)}>
+                <IconX size={14} /> Fermer
+              </button>
             </div>
 
             <div style={{ marginTop: 16 }}>
@@ -161,6 +193,6 @@ export default function AdminHistory() {
           </div>
         </div>
       )}
-    </>
+    </div>
   );
 }
