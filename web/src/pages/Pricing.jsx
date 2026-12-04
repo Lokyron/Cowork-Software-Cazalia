@@ -430,13 +430,13 @@ export default function Pricing() {
                   </div>
                 </div>
                 <p className="muted" style={{ margin: 0, fontSize: 13 }}>
-                  Activation immédiate dès confirmation du paiement.
+                  Ce montant est facturé dès confirmation sur le moyen de paiement enregistré pour votre abonnement actuel. Si votre banque demande une validation (3-D Secure), le changement de formule ne prend effet qu'une fois le paiement confirmé.
                 </p>
               </div>
             ) : (
               <div style={{ display: 'grid', gap: 10, fontSize: 14, margin: '12px 0 18px' }}>
                 <p style={{ margin: 0 }}>
-                  <strong>Aucun mouvement monétaire aujourd'hui</strong> : aucun montant ne sera prélevé ou remboursé immédiatement.
+                  <strong>Aucun paiement aujourd'hui</strong> : aucun montant ne sera prélevé ni remboursé immédiatement.
                 </p>
                 <p className="muted" style={{ margin: 0 }}>
                   Vous conservez tous les avantages de votre formule actuelle (<strong>{TIER_NAMES[currentTier] || currentTier}</strong>) jusqu'à votre prochaine facturation
