@@ -241,12 +241,23 @@ export default function MemberDashboard() {
       // le temps que le webhook mette la base à jour.
       let tries = 0;
       const tick = () => { tries += 1; refreshUser?.(); loadSub(); if (tries < 6) setTimeout(tick, 2000); };
-      setTimeout(tick, 1500);
+      const sessionId = searchParams.get('session_id');
+      if (sessionId) {
+        // Confirmation serveur immédiate (session relue chez Stripe). Si elle
+        // échoue ou reste « pending », le polling décroissant prend le relais.
+        api.post('/subscriptions/confirm', { session_id: sessionId })
+          .then((out) => {
+            if (out?.subscription) { refreshUser?.(); loadSub(); } else setTimeout(tick, 1500);
+          })
+          .catch(() => setTimeout(tick, 1500));
+      } else {
+        setTimeout(tick, 1500);
+      }
     }
     if (status === 'cancel') {
       setFeedback({ type: 'error', text: "Souscription annulée - aucun montant n'a été prélevé." });
     }
-    searchParams.delete('abonnement'); setSearchParams(searchParams, { replace: true });
+    searchParams.delete('abonnement'); searchParams.delete('session_id'); setSearchParams(searchParams, { replace: true });
   }, [searchParams, setSearchParams, refreshUser, loadSub]);
 
   const { current, next, upcoming, past } = useMemo(() => {

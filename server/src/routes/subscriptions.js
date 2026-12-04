@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { config } from '../config.js';
 import {
-  startSubscriptionCheckout, startBillingPortal, getSubscriptionSummary, setCancellation,
+  startSubscriptionCheckout, confirmSubscriptionCheckout, startBillingPortal, getSubscriptionSummary, setCancellation,
   previewPlanChange, changePlan, cancelPendingDowngrade,
 } from '../lib/subscriptions.js';
 import { requireAuth, sendBusinessError } from '../middleware.js';
@@ -18,6 +18,29 @@ subscriptionsRouter.post('/subscriptions/checkout', requireAuth, async (req, res
     const tier = String(req.body?.tier || '').toUpperCase();
     const baseUrl = config.publicBaseUrl || `${req.protocol}://${req.get('host')}`;
     res.json(await startSubscriptionCheckout(req.user.id, tier, baseUrl));
+  } catch (err) {
+    if (err.code === 'STRIPE_NON_CONFIGURE') return res.status(409).json({ error: 'ABONNEMENT_INDISPONIBLE' });
+    sendBusinessError(res, err);
+  }
+});
+
+/**
+ * POST /api/subscriptions/confirm - confirme l'abonnement au retour du Checkout
+ * (session relue chez Stripe, propriété vérifiée) sans attendre le webhook.
+ * @returns 200 `{subscription}` · 202 `{status:'pending'}` · 400 `SESSION_INVALIDE` ·
+ *          403 `SESSION_AUTRE_UTILISATEUR` · 404 `SESSION_INTROUVABLE` · 409 `ABONNEMENT_INDISPONIBLE`
+ */
+subscriptionsRouter.post('/subscriptions/confirm', requireAuth, async (req, res) => {
+  try {
+    const sessionId = req.body?.session_id;
+    if (typeof sessionId !== 'string' || !sessionId.trim()) {
+      return res.status(400).json({ error: 'SESSION_INVALIDE' });
+    }
+    const out = await confirmSubscriptionCheckout(req.user.id, sessionId.trim());
+    if (out.status === 'activated') return res.json({ subscription: out.subscription });
+    if (out.status === 'pending') return res.status(202).json({ status: 'pending' });
+    if (out.status === 'invalid') return res.status(400).json({ error: 'SESSION_INVALIDE' });
+    return res.status(404).json({ error: 'SESSION_INTROUVABLE' });
   } catch (err) {
     if (err.code === 'STRIPE_NON_CONFIGURE') return res.status(409).json({ error: 'ABONNEMENT_INDISPONIBLE' });
     sendBusinessError(res, err);

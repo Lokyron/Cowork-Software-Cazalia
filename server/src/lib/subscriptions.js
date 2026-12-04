@@ -531,8 +531,14 @@ export function applySubscriptionActive(sub) {
       id: user.id, customer: String(sub.customer) || user.stripe_customer_id,
       subscription: sub.id, tier, status, start, end, cancelAtEnd: cancelAtEndOf(sub),
     });
-    // Nouvelle période / nouvelle souscription : quota remis à zéro.
-    db.prepare(`UPDATE users SET open_space_quota_used = 0 WHERE id = ?`).run(user.id);
+    // Quota remis à zéro UNIQUEMENT à l'entrée dans une nouvelle souscription.
+    // Cette fonction est rejouée (webhook + confirmation au retour du Checkout,
+    // rechargement de page) : sans cette garde, un rejeu pour la même
+    // souscription effacerait le quota déjà consommé. Les renouvellements
+    // passent par `applyInvoicePaid`, qui gère son propre reset.
+    if (user.stripe_subscription_id !== sub.id) {
+      db.prepare(`UPDATE users SET open_space_quota_used = 0 WHERE id = ?`).run(user.id);
+    }
   });
   tx();
   return { matched: true, userId: user.id, tier, status };
@@ -600,6 +606,33 @@ export async function activateFromCheckoutSession(session) {
   if (!sub.metadata.tier && session.metadata?.tier) sub.metadata.tier = session.metadata.tier;
   if (!sub.customer && session.customer) sub.customer = session.customer;
   return applySubscriptionActive(sub);
+}
+
+/**
+ * Confirme au retour du Checkout (sans attendre le webhook) qu'une session
+ * d'abonnement est payée, puis active l'abonnement. Vérification côté serveur :
+ * la session est relue chez Stripe et doit appartenir à l'appelant.
+ *
+ * @param {number|string} userId Utilisateur authentifié.
+ * @param {string} sessionId Identifiant de session Checkout (`cs_...`).
+ * @returns {Promise<{status:'not_found'|'invalid'|'pending'}|{status:'activated', subscription:object}>}
+ * @throws {Error} `SESSION_AUTRE_UTILISATEUR`, `STRIPE_NON_CONFIGURE`.
+ */
+export async function confirmSubscriptionCheckout(userId, sessionId) {
+  if (!getStripe().enabled) throw fail('STRIPE_NON_CONFIGURE');
+  const { retrieveCheckoutSession } = await loadStripeLib();
+  const session = await retrieveCheckoutSession(sessionId);
+  if (!session) return { status: 'not_found' };
+  if (session.mode !== 'subscription') return { status: 'invalid' };
+  // Contrôle de propriété : on n'active jamais l'abonnement d'un autre membre.
+  const me = String(userId);
+  if (String(session.client_reference_id) !== me && String(session.metadata?.user_id) !== me) {
+    throw fail('SESSION_AUTRE_UTILISATEUR');
+  }
+  // Paiement asynchrone non encore abouti : on laisse le webhook trancher.
+  if (session.payment_status !== 'paid') return { status: 'pending' };
+  await activateFromCheckoutSession(session);
+  return { status: 'activated', subscription: getSubscriptionSummary(userId) };
 }
 
 // ── Attribution / retrait manuel par l'admin (abonnement offert) ──────────────

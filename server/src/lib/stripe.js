@@ -123,7 +123,9 @@ export async function createSubscriptionCheckoutSession({ customerId, priceId, u
     // ne sachant pas la gérer. Réserver les codes d'abonnement à des Promotion
     // Codes dédiés, restreints au produit de la formule.
     allow_promotion_codes: true,
-    success_url: `${base}/mon-espace?abonnement=success`,
+    // {CHECKOUT_SESSION_ID} est remplacé littéralement par Stripe : permet au
+    // retour de confirmer la session côté serveur sans attendre le webhook.
+    success_url: `${base}/mon-espace?abonnement=success&session_id={CHECKOUT_SESSION_ID}`,
     cancel_url: `${base}/tarifs?abonnement=cancel`,
   });
 }

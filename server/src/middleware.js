@@ -117,6 +117,10 @@ const CODE_TO_STATUS = {
   PROMO_DEJA_UTILISE: 400,
   PROMO_NON_CUMULABLE: 400,
   PROMO_NON_APPLICABLE: 400,
+  // Confirmation d'un Checkout d'abonnement au retour de Stripe.
+  SESSION_INTROUVABLE: 404,
+  SESSION_AUTRE_UTILISATEUR: 403,
+  SESSION_INVALIDE: 400,
 };
 
 /**
