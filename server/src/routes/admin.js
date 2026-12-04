@@ -202,11 +202,24 @@ adminRouter.get('/members', (_req, res) => {
   const users = db
     .prepare(
       `SELECT id, email, display_name, first_name, last_name, phone, role, created_at,
-              subscription_tier, subscription_status, subscription_source, current_period_end
+              email_verified, totp_enabled, open_space_quota_used,
+              subscription_tier, subscription_status, subscription_source,
+              subscription_admin_note, current_period_end,
+              (SELECT COUNT(*) FROM reservations r WHERE r.user_id = users.id) AS reservation_count,
+              (SELECT MAX(r.start_at) FROM reservations r WHERE r.user_id = users.id AND r.status = 'confirmed') AS last_visit_at
          FROM users ORDER BY display_name`
     )
     .all()
-    .map((u) => expireAdminSubscriptionIfDue(u));
+    .map((u) => {
+      const m = expireAdminSubscriptionIfDue(u);
+      return {
+        ...m,
+        email_verified: !!m.email_verified,
+        totp_enabled: !!m.totp_enabled,
+        open_space_quota_used: Number(m.open_space_quota_used) || 0,
+        reservation_count: Number(m.reservation_count) || 0,
+      };
+    });
   res.json({ members: users });
 });
 
@@ -314,13 +327,13 @@ adminRouter.post('/cart/checkout', async (req, res) => {
   } catch (err) { sendBusinessError(res, err); }
 });
 
-// Fiche d'un membre : informations du compte.
+// Fiche d'un membre : informations du compte, réservations et paiements.
 adminRouter.get('/members/:id', (req, res) => {
   const id = Number(req.params.id);
   const raw = db
     .prepare(
       `SELECT id, email, display_name, first_name, last_name, phone, role, created_at, email_verified,
-              subscription_tier, subscription_status, subscription_source, subscription_admin_note,
+              totp_enabled, subscription_tier, subscription_status, subscription_source, subscription_admin_note,
               current_period_start, current_period_end, open_space_quota_used,
               subscription_cancel_at_period_end, stripe_subscription_id
          FROM users WHERE id = ?`
@@ -329,15 +342,37 @@ adminRouter.get('/members/:id', (req, res) => {
   if (!raw) return res.status(404).json({ error: 'UTILISATEUR_INTROUVABLE' });
   const member = expireAdminSubscriptionIfDue(raw);
   const { stripe_subscription_id: _subId, ...safeMember } = member;
+  const payments = db
+    .prepare(
+      `SELECT r.id, r.ref, s.name AS space_name, r.price_cents, r.paid_cents, r.refunded_cents,
+              r.payment_status, r.payment_method, r.receipt_url, r.created_at, r.start_at
+         FROM reservations r
+         LEFT JOIN spaces s ON s.id = r.space_id
+        WHERE r.user_id = ? AND (r.paid_cents > 0 OR r.payment_status IN ('paid', 'refunded'))
+        ORDER BY r.created_at DESC LIMIT 50`
+    )
+    .all(id);
   res.json({
     member: {
       ...safeMember,
       email_verified: !!member.email_verified,
+      totp_enabled: !!member.totp_enabled,
       subscription_cancel_at_period_end: !!member.subscription_cancel_at_period_end,
       open_space_quota_used: Number(member.open_space_quota_used) || 0,
     },
     reservations: listMemberReservationHistory(id),
+    payments,
   });
+});
+
+// Enregistrement rapide de la note interne CRM d'un membre.
+adminRouter.patch('/users/:id/note', (req, res) => {
+  const id = Number(req.params.id);
+  const user = db.prepare(`SELECT id FROM users WHERE id = ?`).get(id);
+  if (!user) return res.status(404).json({ error: 'UTILISATEUR_INTROUVABLE' });
+  const note = typeof req.body?.note === 'string' ? req.body.note.trim().slice(0, 500) : '';
+  db.prepare(`UPDATE users SET subscription_admin_note = ? WHERE id = ?`).run(note || null, id);
+  res.json({ ok: true, note: note || null });
 });
 
 // Création d'un compte par l'admin (mot de passe par défaut + changement forcé).

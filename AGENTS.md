@@ -23,7 +23,18 @@ React Router 6 + Vite 5. Base SQLite en fichier unique, transactions synchrones.
 **En production** : CT 120 (`10.1.20.120`) sur le PVE Cazalia, service **systemd natif**
 `lucie-cowork.service` — **pas Docker**, malgré le `Dockerfile` et les `docker-compose` présents
 dans le dépôt. Public sur `https://cazalia.fr` via Nginx Proxy Manager (CT 100) → nginx local →
-API `127.0.0.1:3001`. Mise à jour depuis Administration ▸ Mise à jour, **canal `beta`**.
+API `127.0.0.1:3001`. Mise à jour depuis Administration ▸ Mise à jour, **canal `stable`**.
+
+**En pré-production** (depuis le 2026-11-25) : **CT 121** (`10.1.20.121`), installé à l'identique
+(clone du CT 120, systemd natif), public sur `https://beta.cazalia.fr`, mis à jour sur le
+**canal `beta`**. Base SQLite et fichier d'environnement **séparés** de ceux de la prod.
+
+> **Le chemin d'une nouveauté :** branche de sujet → `beta` → le CT 121 se met à jour, on vérifie
+> sur `beta.cazalia.fr` → une fois bon, `main` → le CT 120 se met à jour sur `stable`.
+> Autrement dit : **on n'éprouve plus une nouveauté sur la prod, on l'éprouve sur le CT 121.**
+> Attention tout de même : le CT 121 étant un clone, il est parti avec les **secrets de prod**
+> (Stripe livemode, SMTP) — à basculer en mode test avant d'y jouer un paiement ou un e-mail.
+> Détail de l'infra : `Infra local/README.md` §5.
 
 ## 1. Les trois règles qui ne se discutent pas
 
@@ -117,6 +128,7 @@ Chacun de ces points a coûté du temps ou de l'argent. Ce sont des **pièges de
 - Horaires **stockés en UTC ISO 8601**, affichés en `Europe/Paris`. Passe par `server/src/lib/time.js`.
 - Pas d'erreur avalée silencieusement : `server/src/lib/errors.js`.
 - Pas de dépendance nouvelle sans qu'elle soit demandée ou justifiée. Le projet en a peu, c'est voulu.
+- **Jamais d'icônes en émojis dans l'interface utilisateur** : utiliser exclusivement de vraies icônes vectorielles (composants SVG propres dans `web/src/components/Icons.jsx` ou bibliothèque d'icônes). Les émojis dans l'UI sont interdits.
 - Les secrets viennent de `/etc/lucie-cowork/lucie-cowork.env` en prod (**pas** de `.env` lu par
   l'application en production) ; en base ils sont chiffrés AES-256-GCM avec `APP_SECRET` — changer
   cette clé rend les secrets illisibles.
@@ -130,9 +142,10 @@ Chacun de ces points a coûté du temps ou de l'argent. Ce sont des **pièges de
 
 - `origin` = `Lokyron/Cowork-Software-Cazalia`. `old-lucie` = l'ancien dépôt `Lokyron/Lucie-Cowork`,
   gardé pour l'historique : **ne jamais y pousser**.
-- Branche par défaut `main`. **`beta` est le canal que l'updater installe en production** : un commit
-  poussé sur `beta` part chez les clients à la prochaine mise à jour. Travaille sur une branche de
-  sujet.
+- Branche par défaut `main`. Deux canaux, deux conteneurs : **`beta` → CT 121**
+  (pré-production, `beta.cazalia.fr`) et **`main`/`stable` → CT 120** (production, `cazalia.fr`).
+  Un commit poussé sur `beta` ne part donc **plus** chez les clients, il part en préprod ; ce qui
+  part chez les clients, c'est ce qui arrive sur `main`. Travaille sur une branche de sujet.
 - Messages de commit en français, à l'impératif, sujet sous 72 caractères.
 - **Ne commite et ne pousse que si le propriétaire le demande.**
 

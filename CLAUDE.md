@@ -16,7 +16,8 @@
    remboursement. Le contrôle et l'écriture vivent dans la même transaction better-sqlite3.
 3. **On ne casse pas la prod pour aller plus vite.** Sauvegarde de `cowork.db` avant toute mise à
    jour, `npm test` avant tout déploiement, et aucune intervention sur le CT 120 qui n'ait été
-   demandée explicitement.
+   demandée explicitement. Ce qui doit être essayé « pour voir » va sur le **CT 121**
+   (pré-production, canal `beta`, `beta.cazalia.fr`), jamais sur le CT 120.
 
 ## Langue
 
@@ -61,6 +62,7 @@ remonte que leurs rapports.
 - JavaScript **ESM**, pas de TypeScript. Express 4 + better-sqlite3 côté serveur, React 18 + React
   Router 6 + Vite 5 côté web.
 - Pas de dépendance nouvelle sans qu'elle soit demandée ou justifiée. Le projet en a peu, c'est voulu.
+- **Jamais d'icônes en émojis dans l'interface utilisateur** : utiliser exclusivement de vraies icônes vectorielles (composants SVG propres dans `web/src/components/Icons.jsx` ou bibliothèque d'icônes). Les émojis dans l'UI sont interdits.
 - Horaires **stockés en UTC ISO 8601**, affichés en `Europe/Paris`. Passer par `server/src/lib/time.js`.
 - Pas d'erreur avalée silencieusement : `server/src/lib/errors.js`.
 - Les secrets vivent dans `/etc/lucie-cowork/lucie-cowork.env` en prod (jamais versionné) ; en base ils
@@ -78,9 +80,12 @@ chaque fichier serveur modifié, `cd web && npm run build`, et les migrations en
 
 ## Git
 
-- Branche de travail par sujet. La branche par défaut du dépôt est `main` ; **`beta` est le canal que
-  l'updater de l'application installe en production** — un commit sur `beta` part chez les clients à la
-  prochaine mise à jour depuis Administration ▸ Mise à jour.
+- Branche de travail par sujet. La branche par défaut du dépôt est `main`. Depuis le 2026-11-25,
+  **chaque canal a son conteneur** : `beta` est installé sur le **CT 121** (pré-production,
+  `https://beta.cazalia.fr`) et `main`/`stable` sur le **CT 120** (production, `https://cazalia.fr`),
+  via Administration ▸ Mise à jour. Une nouveauté va donc sur `beta`, est vérifiée sur
+  `beta.cazalia.fr`, puis passe sur `main` pour aller chez les clients
+  (détail : `Infra local/README.md` §5).
 - `origin` = `Lokyron/Cowork-Software-Cazalia`. `old-lucie` = l'ancien dépôt `Lokyron/Lucie-Cowork`,
   conservé pour l'historique : **ne jamais y pousser**.
 - Messages de commit en français, à l'impératif, sujet sous 72 caractères.

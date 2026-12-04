@@ -28,6 +28,8 @@ import MemberPlanning from './pages/MemberPlanning.jsx';
 import AdminDashboard from './pages/AdminDashboard.jsx';
 import AdminSpaces from './pages/AdminSpaces.jsx';
 import AdminMembers from './pages/AdminMembers.jsx';
+import AdminMemberDetail from './pages/AdminMemberDetail.jsx';
+import AdminLayout from './components/AdminLayout.jsx';
 import AdminPlanning from './pages/AdminPlanning.jsx';
 import AdminHistory from './pages/AdminHistory.jsx';
 import AdminProspects from './pages/AdminProspects.jsx';
@@ -147,6 +149,7 @@ export default function App() {
   // La landing (/) et les pages publiques (/rejoindre, /cgu) ont leur propre
   // présentation ; on masque la nav applicative.
   const isLanding = location.pathname === '/';
+  const isAdminRoute = location.pathname.startsWith('/admin');
   const isPublic = isLanding || ['/rejoindre', '/cgu', '/tarifs', '/test-checkout-flow'].includes(location.pathname);
 
   // Compte créé par l'admin : changement de mot de passe forcé avant tout accès.
@@ -162,7 +165,7 @@ export default function App() {
   return (
     <>
       <Background />
-      {!isPublic && <Nav />}
+      {!isPublic && !isAdminRoute && <Nav />}
       {!isPublic && user && user.role !== 'admin' && user.email_verified === false && location.pathname !== '/verifier-email' && <EmailVerifyBanner />}
       {!isPublic && user && !user.totp_enabled && <TwoFactorBanner />}
       {/* Doit rester AVANT <Routes> : l'effet d'une page (ex. NotFound) passe après. */}
@@ -186,19 +189,22 @@ export default function App() {
         <Route path="/mon-planning" element={<Guard><Shell><MemberPlanning /></Shell></Guard>} />
         <Route path="/mes-paiements" element={<Guard><Shell><MemberPayments /></Shell></Guard>} />
         <Route path="/mon-compte" element={<Guard><Shell><AccountSettings /></Shell></Guard>} />
-        <Route path="/admin" element={<Guard admin><Shell><AdminDashboard /></Shell></Guard>} />
-        <Route path="/admin/planning" element={<Guard admin><Shell><AdminPlanning /></Shell></Guard>} />
-        <Route path="/admin/historique" element={<Guard admin><Shell><AdminHistory /></Shell></Guard>} />
-        <Route path="/admin/espaces" element={<Guard admin><Shell><AdminSpaces /></Shell></Guard>} />
-        <Route path="/admin/membres" element={<Guard admin><Shell><AdminMembers /></Shell></Guard>} />
-        <Route path="/admin/prospects" element={<Guard admin><Shell><AdminProspects /></Shell></Guard>} />
-        <Route path="/admin/codes-promo" element={<Guard admin><Shell><AdminPromos /></Shell></Guard>} />
-        <Route path="/admin/emails" element={<Guard admin><Shell><AdminEmails /></Shell></Guard>} />
-        <Route path="/admin/photos" element={<Guard admin><Shell><AdminPhotos /></Shell></Guard>} />
-        <Route path="/admin/maj" element={<Guard admin><Shell><AdminUpdate /></Shell></Guard>} />
+        <Route path="/admin" element={<Guard admin><AdminLayout /></Guard>}>
+          <Route index element={<AdminDashboard />} />
+          <Route path="planning" element={<AdminPlanning />} />
+          <Route path="historique" element={<AdminHistory />} />
+          <Route path="espaces" element={<AdminSpaces />} />
+          <Route path="membres" element={<AdminMembers />} />
+          <Route path="membres/:id" element={<AdminMemberDetail />} />
+          <Route path="prospects" element={<AdminProspects />} />
+          <Route path="codes-promo" element={<AdminPromos />} />
+          <Route path="emails" element={<AdminEmails />} />
+          <Route path="photos" element={<AdminPhotos />} />
+          <Route path="maj" element={<AdminUpdate />} />
+        </Route>
         <Route path="*" element={<Shell><NotFound /></Shell>} />
       </Routes>
-      {!isLanding && <SiteFooter />}
+      {!isLanding && !isAdminRoute && <SiteFooter />}
       <HelpBubble />
     </>
   );
