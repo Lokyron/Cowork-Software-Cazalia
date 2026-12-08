@@ -6,11 +6,14 @@ import DatePicker from './DatePicker.jsx';
 import { formuleOf } from '../datePickerCore.js';
 import VoucherBlock from './VoucherBlock.jsx';
 import AccessPinBlock from './AccessPinBlock.jsx';
+import ReservationTimeline from './ReservationTimeline.jsx';
 
 // Panneau (modale) de détail d'une réservation côté admin.
 // onChanged(reload) est appelé après chaque action réussie ; onClose ferme.
-export default function ReservationDetail({ reservation, onClose, onChanged }) {
+// Si `events` est fourni (depuis l'Historique), affiche un sélecteur « Détails & codes » / « Historique ».
+export default function ReservationDetail({ reservation, events = null, initialTab = 'detail', onClose, onChanged }) {
   const [currentRes, setCurrentRes] = useState(reservation);
+  const [tab, setTab] = useState(initialTab);
   const r = currentRes;
   const eur = (cents) => ((Number(cents) || 0) / 100).toLocaleString('fr-FR', { style: 'currency', currency: 'EUR' });
   const PAY_LABEL = { paid: 'Payé en ligne', free: 'Gratuit / hors ligne', refunded: 'Remboursé', partially_refunded: 'Partiellement remboursé' };
@@ -125,9 +128,38 @@ export default function ReservationDetail({ reservation, onClose, onChanged }) {
           <h2 style={{ margin: 0 }}>
             <span className="dot" style={{ background: r.space_color }} />
             {r.space_name}
+            {r.ref && (
+              <span className="badge grey" style={{ marginLeft: 8, fontSize: 11, fontFamily: 'ui-monospace, monospace' }}>
+                {r.ref}
+              </span>
+            )}
           </h2>
           <button className="ghost" style={{ color: 'var(--ink)', border: '1px solid var(--line)' }} onClick={onClose}>✕</button>
         </div>
+
+        {Array.isArray(events) && (
+          <div className="crm-pills" style={{ marginBottom: 14 }}>
+            <button
+              type="button"
+              className={`crm-pill ${tab === 'detail' ? 'active' : ''}`}
+              onClick={() => setTab('detail')}
+            >
+              Détails &amp; codes
+            </button>
+            <button
+              type="button"
+              className={`crm-pill ${tab === 'history' ? 'active' : ''}`}
+              onClick={() => setTab('history')}
+            >
+              Historique ({events.length})
+            </button>
+          </div>
+        )}
+
+        {Array.isArray(events) && tab === 'history' ? (
+          <ReservationTimeline events={events} />
+        ) : (
+          <>
 
         <table style={{ marginBottom: 14 }}>
           <tbody>
@@ -235,6 +267,8 @@ export default function ReservationDetail({ reservation, onClose, onChanged }) {
           <button className="outline" onClick={move} disabled={busy}>Déplacer</button>
           <button className="danger" onClick={remove} disabled={busy} style={{ marginLeft: 'auto' }}>Supprimer</button>
         </div>
+          </>
+        )}
       </div>
     </div>
   );
