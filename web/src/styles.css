@@ -2211,6 +2211,41 @@ html.dp-lock { overflow: hidden; }
   display: none;
 }
 
+.crm-meta-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.crm-meta-copyable {
+  cursor: pointer;
+  user-select: all;
+}
+.crm-meta-val {
+  white-space: pre-wrap;
+}
+.crm-copy-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+  border-radius: 7px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.72);
+  color: var(--navy);
+  font-family: var(--font);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: none;
+}
+.crm-copy-btn:hover {
+  background: #fff;
+  color: var(--accent);
+}
+.crm-copied-tag {
+  color: var(--green);
+}
+
 .history-mobile-list {
   display: none;
 }

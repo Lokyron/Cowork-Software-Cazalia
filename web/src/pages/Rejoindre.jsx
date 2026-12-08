@@ -22,7 +22,7 @@ export default function Rejoindre() {
   const { register } = useAuth();
   const navigate = useNavigate();
   const [form, setForm] = useState({
-    first_name: '', last_name: '', email: '', phone: '', activity: '',
+    first_name: '', last_name: '', email: '', phone: '', billing_address: '', activity: '',
     password: '', password2: '', optin: false, website: '',
   });
   const [error, setError] = useState(null);
@@ -48,6 +48,7 @@ export default function Rejoindre() {
         last_name: form.last_name,
         email: form.email,
         phone: form.phone,
+        billing_address: form.billing_address.trim(),
         password: form.password,
         activity: form.activity || null,
         // La création de compte vaut acceptation des CGU (mention affichée sous
@@ -146,6 +147,17 @@ export default function Rejoindre() {
           <div className="field">
             <label>Téléphone</label>
             <input type="tel" value={form.phone} onChange={set('phone')} autoComplete="tel" placeholder="06 12 34 56 78" required />
+          </div>
+          <div className="field">
+            <label>Adresse de facturation</label>
+            <textarea
+              rows={2}
+              value={form.billing_address}
+              onChange={set('billing_address')}
+              autoComplete="street-address"
+              placeholder="N°, rue, code postal, ville"
+              required
+            />
           </div>
           <div className="field">
             <label>Vous êtes… <span className="muted" style={{ fontWeight: 400 }}>(facultatif)</span></label>

@@ -15,6 +15,7 @@ import {
   IconCopy,
   IconCreditCard,
   IconExternalLink,
+  IconBuilding,
   IconKey,
   IconMail,
   IconPhone,
@@ -46,6 +47,43 @@ const getInitials = (m) => {
   return `${f}${l}`.toUpperCase() || 'M';
 };
 
+function CopyableMeta({ Icon, value, fallback = 'Non renseigné', title }) {
+  const [copied, setCopied] = useState(false);
+  const copy = async () => {
+    if (!value) return;
+    try {
+      await navigator.clipboard?.writeText(value);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    } catch { /* ignore */ }
+  };
+
+  if (!value) {
+    return (
+      <span className="crm-meta-item">
+        <Icon size={13} /> <span>{fallback}</span>
+      </span>
+    );
+  }
+
+  return (
+    <span className="crm-meta-item crm-meta-copyable" onDoubleClick={copy} title={`${title || value} (double-clic pour copier)`}>
+      <Icon size={13} />
+      <span className="crm-meta-val">{value}</span>
+      <button
+        type="button"
+        className="crm-copy-btn"
+        onClick={copy}
+        aria-label={`Copier ${title || value}`}
+        title="Copier"
+      >
+        <IconCopy size={12} />
+        {copied && <span className="crm-copied-tag">Copié</span>}
+      </button>
+    </span>
+  );
+}
+
 export default function AdminMemberDetail() {
   const { id } = useParams();
   const memberId = Number(id);
@@ -71,6 +109,7 @@ export default function AdminMemberDetail() {
       last_name: r.member.last_name || '',
       email: r.member.email || '',
       phone: r.member.phone || '',
+      billing_address: r.member.billing_address || '',
       role: r.member.role || 'member',
     });
     setCrmNote(r.member.subscription_admin_note || '');
@@ -271,9 +310,15 @@ export default function AdminMemberDetail() {
                 {m.totp_enabled && <span className="badge grey">2FA active</span>}
               </h1>
               <div className="crm-client-meta">
-                <span><IconMail size={13} /> {m.email}</span>
-                <span><IconPhone size={13} /> {m.phone || 'Non renseigné'}</span>
-                <span><IconCalendar size={13} /> Membre depuis le {frDateFmt.format(new Date(m.created_at))}</span>
+                <CopyableMeta Icon={IconMail} value={m.email} title="l’e-mail" />
+                <CopyableMeta Icon={IconPhone} value={m.phone} fallback="Tél. non renseigné" title="le téléphone" />
+                <CopyableMeta
+                  Icon={IconBuilding}
+                  value={m.billing_address}
+                  fallback="Adresse de facturation non renseignée"
+                  title="l’adresse de facturation"
+                />
+                <span className="crm-meta-item"><IconCalendar size={13} /> Membre depuis le {frDateFmt.format(new Date(m.created_at))}</span>
               </div>
             </div>
           </div>
@@ -450,6 +495,15 @@ export default function AdminMemberDetail() {
             <div className="row" style={{ marginTop: 12 }}>
               <div className="field"><label>Email</label><input type="email" value={info.email} onChange={setI('email')} required /></div>
               <div className="field"><label>Téléphone</label><input type="tel" value={info.phone} onChange={setI('phone')} required /></div>
+            </div>
+            <div className="field" style={{ marginTop: 12 }}>
+              <label>Adresse de facturation</label>
+              <textarea
+                rows={3}
+                value={info.billing_address}
+                onChange={setI('billing_address')}
+                placeholder="N°, rue, code postal, ville"
+              />
             </div>
             <div className="field" style={{ marginTop: 12, maxWidth: 220 }}>
               <label>Rôle sur la plateforme</label>
