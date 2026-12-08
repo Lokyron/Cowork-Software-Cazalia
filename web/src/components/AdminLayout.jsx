@@ -183,10 +183,6 @@ export default function AdminLayout() {
             <IconUsers size={19} />
             <span>Membres</span>
           </NavLink>
-          <button type="button" className="admin-tab-item" onClick={() => setMobileOpen(true)}>
-            <IconMenu size={19} />
-            <span>Menu</span>
-          </button>
         </nav>
       </div>
     </div>

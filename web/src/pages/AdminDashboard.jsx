@@ -146,45 +146,34 @@ export default function AdminDashboard() {
         </div>
       </div>
 
-      <div className="card pwa-push-card">
-        <div className="pwa-push-row">
-          <div>
-            <div className="pwa-push-title">
-              Alertes temps réel &amp; PWA
-              <span className={`badge ${pushState.subscribed ? 'green' : 'grey'}`} style={{ marginLeft: 8 }}>
-                {pushState.subscribed ? `Actif (${pushState.count})` : 'Non activé'}
-              </span>
+      {!pushState.loading && !pushState.subscribed && (
+        <div className="card pwa-push-card">
+          <div className="pwa-push-row">
+            <div>
+              <div className="pwa-push-title">
+                Alertes temps réel &amp; PWA
+                <span className="badge grey" style={{ marginLeft: 8 }}>Non activé</span>
+              </div>
+              <p className="muted" style={{ fontSize: 13, margin: '4px 0 0' }}>
+                Recevez les alertes de nouvelles réservations directement sur votre téléphone (en plus de contact@cazalia.fr).
+              </p>
+              {pushState.msg && (
+                <p style={{ fontSize: 12, margin: '6px 0 0', color: 'var(--navy-2)', fontWeight: 600 }}>{pushState.msg}</p>
+              )}
             </div>
-            <p className="muted" style={{ fontSize: 13, margin: '4px 0 0' }}>
-              Recevez les alertes de nouvelles réservations directement sur votre téléphone (en plus de contact@cazalia.fr).
-            </p>
-            {pushState.msg && (
-              <p style={{ fontSize: 12, margin: '6px 0 0', color: 'var(--navy-2)', fontWeight: 600 }}>{pushState.msg}</p>
-            )}
-          </div>
-          <div className="pwa-push-actions">
-            {!pushState.subscribed ? (
+            <div className="pwa-push-actions">
               <button
                 type="button"
                 className="qa primary"
-                disabled={pushState.busy || pushState.loading}
+                disabled={pushState.busy}
                 onClick={onEnablePush}
               >
                 {pushState.busy ? 'Activation…' : isPushSupported() ? 'Activer les alertes Push' : 'Installer / Activer'}
               </button>
-            ) : (
-              <>
-                <button type="button" className="qa" disabled={pushState.busy} onClick={onTestPush}>
-                  Tester
-                </button>
-                <button type="button" className="qa" disabled={pushState.busy} onClick={onDisablePush}>
-                  Désactiver
-                </button>
-              </>
-            )}
+            </div>
           </div>
         </div>
-      </div>
+      )}
 
       {/* Indicateurs clés */}
       <div className="crm-kpi-grid">

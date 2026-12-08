@@ -119,51 +119,89 @@ export default function AdminHistory() {
         {loading && !rows.length ? (
           <p className="muted">Chargement…</p>
         ) : (
-          <div className="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Référence</th>
-                  <th>Membre</th>
-                  <th>Espace &amp; Créneau</th>
-                  <th>Couverture / Montant</th>
-                  <th>Statut</th>
-                  <th>Dernière action</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((r) => (
-                  <tr key={r.id} className="row-clickable" onClick={() => openDetail(r.id)}>
-                    <td>
-                      <span className="badge grey" style={{ fontFamily: 'ui-monospace, monospace' }}>
-                        {r.ref || `#${r.id}`}
-                      </span>
-                    </td>
-                    <td>
-                      <strong>{r.member_name}</strong>
-                      <div className="muted" style={{ fontSize: 12 }}>{r.member_email}</div>
-                    </td>
-                    <td>
-                      <strong>{r.space_name}</strong>
-                      <div className="muted" style={{ fontSize: 12 }}>
-                        {fmtDateTime(r.start_at)} → {fmtDateTime(r.end_at)}
-                      </div>
-                    </td>
-                    <td style={{ fontSize: 13 }}>{coverageLabel(r)}</td>
-                    <td><StatusBadge r={r} /></td>
-                    <td className="muted" style={{ fontSize: 12.5 }}>
-                      {r.last_event
-                        ? `${EVENT_SHORT[r.last_event.event_type] || r.last_event.event_type} le ${fmtDateTime(r.last_event.created_at)}${r.last_event.actor_name ? ` par ${r.last_event.actor_name}` : ''}`
-                        : fmtDateTime(r.created_at)}
-                    </td>
+          <>
+            <div className="table-wrap history-desktop-table">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Référence</th>
+                    <th>Membre</th>
+                    <th>Espace &amp; Créneau</th>
+                    <th>Couverture / Montant</th>
+                    <th>Statut</th>
+                    <th>Dernière action</th>
                   </tr>
-                ))}
-                {rows.length === 0 && (
-                  <tr><td colSpan={6} className="muted">Aucune réservation trouvée.</td></tr>
-                )}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody>
+                  {rows.map((r) => (
+                    <tr key={r.id} className="row-clickable" onClick={() => openDetail(r.id)}>
+                      <td>
+                        <span className="badge grey" style={{ fontFamily: 'ui-monospace, monospace' }}>
+                          {r.ref || `#${r.id}`}
+                        </span>
+                      </td>
+                      <td>
+                        <strong>{r.member_name}</strong>
+                        <div className="muted" style={{ fontSize: 12 }}>{r.member_email}</div>
+                      </td>
+                      <td>
+                        <strong>{r.space_name}</strong>
+                        <div className="muted" style={{ fontSize: 12 }}>
+                          {fmtDateTime(r.start_at)} → {fmtDateTime(r.end_at)}
+                        </div>
+                      </td>
+                      <td style={{ fontSize: 13 }}>{coverageLabel(r)}</td>
+                      <td><StatusBadge r={r} /></td>
+                      <td className="muted" style={{ fontSize: 12.5 }}>
+                        {r.last_event
+                          ? `${EVENT_SHORT[r.last_event.event_type] || r.last_event.event_type} le ${fmtDateTime(r.last_event.created_at)}${r.last_event.actor_name ? ` par ${r.last_event.actor_name}` : ''}`
+                          : fmtDateTime(r.created_at)}
+                      </td>
+                    </tr>
+                  ))}
+                  {rows.length === 0 && (
+                    <tr><td colSpan={6} className="muted">Aucune réservation trouvée.</td></tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="history-mobile-list">
+              {rows.map((r) => (
+                <div
+                  key={r.id}
+                  className="history-mobile-card"
+                  onClick={() => openDetail(r.id)}
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') openDetail(r.id); }}
+                >
+                  <div className="history-mobile-top">
+                    <span className="badge grey" style={{ fontFamily: 'ui-monospace, monospace', fontSize: 11 }}>
+                      {r.ref || `#${r.id}`}
+                    </span>
+                    <StatusBadge r={r} />
+                  </div>
+                  <div className="history-mobile-space">{r.space_name}</div>
+                  <div className="history-mobile-slot">
+                    {fmtDateTime(r.start_at)} → {fmtDateTime(r.end_at)}
+                  </div>
+                  <div className="history-mobile-meta">
+                    <strong>{r.member_name}</strong>
+                    <span>{coverageLabel(r)}</span>
+                  </div>
+                  <div className="history-mobile-foot">
+                    {r.last_event
+                      ? `${EVENT_SHORT[r.last_event.event_type] || r.last_event.event_type} le ${fmtDateTime(r.last_event.created_at)}`
+                      : fmtDateTime(r.created_at)}
+                  </div>
+                </div>
+              ))}
+              {rows.length === 0 && (
+                <p className="muted" style={{ margin: 0 }}>Aucune réservation trouvée.</p>
+              )}
+            </div>
+          </>
         )}
       </div>
 
