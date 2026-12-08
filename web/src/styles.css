@@ -2179,3 +2179,77 @@ html.dp-lock { overflow: hidden; }
 @media (max-width: 760px) {
   .crm-spaces-grid { grid-template-columns: 1fr; }
 }
+
+/* ── PWA Mobile Admin (Bottom Tab Bar & Push Card) ────────────────────────── */
+.pwa-push-card {
+  padding: 16px 20px;
+}
+.pwa-push-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.pwa-push-title {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--navy-2);
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.pwa-push-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.admin-mobile-tabbar {
+  display: none;
+}
+
+@media (max-width: 768px) {
+  .admin-content {
+    padding-bottom: calc(84px + env(safe-area-inset-bottom));
+  }
+  .admin-mobile-tabbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-around;
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 45;
+    padding: 8px 8px calc(8px + env(safe-area-inset-bottom));
+    background: rgba(255, 255, 255, 0.88);
+    backdrop-filter: blur(18px) saturate(165%);
+    -webkit-backdrop-filter: blur(18px) saturate(165%);
+    border-top: 1px solid var(--line);
+    box-shadow: 0 -6px 24px rgba(64, 86, 106, 0.10);
+  }
+  .admin-tab-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    padding: 4px 8px;
+    border: 0;
+    background: transparent;
+    color: var(--muted);
+    font-family: var(--font);
+    font-size: 11px;
+    font-weight: 500;
+    text-decoration: none;
+    cursor: pointer;
+    min-width: 56px;
+  }
+  .admin-tab-item.active {
+    color: var(--accent);
+    font-weight: 700;
+  }
+}

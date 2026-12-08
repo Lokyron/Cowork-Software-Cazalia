@@ -26,6 +26,7 @@ import { adminRouter } from './routes/admin.js';
 import { emailsRouter } from './routes/emails.js';
 import { webhooksRouter } from './routes/webhooks.js';
 import { updateRouter } from './routes/update.js';
+import { pushRouter } from './routes/push.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -85,6 +86,7 @@ app.use('/api/admin/update', updateRouter);
 app.use('/api/admin', adminRouter);
 app.use('/api/admin/email', emailsRouter);
 app.use('/api/admin/media', adminMediaRouter);
+app.use('/api', pushRouter);
 
 // Toute route /api/ non reconnue répond en JSON : sans cela, la requête
 // retomberait sur le front statique et renverrait du HTML à un client d'API.

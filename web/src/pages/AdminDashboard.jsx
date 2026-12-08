@@ -3,6 +3,13 @@ import { Link } from 'react-router-dom';
 import { api, msg } from '../api.js';
 import { fmtTime, toDate } from '../time.js';
 import {
+  getAdminPushStatus,
+  isPushSupported,
+  subscribeAdminPush,
+  testAdminPush,
+  unsubscribeAdminPush,
+} from '../lib/pushClient.js';
+import {
   IconAlertTriangle,
   IconBarChart,
   IconBuilding,
@@ -38,12 +45,62 @@ export default function AdminDashboard() {
   const [pending, setPending] = useState([]);
   const [busyOrder, setBusyOrder] = useState(null);
   const [orderFeedback, setOrderFeedback] = useState(null);
+  const [pushState, setPushState] = useState({ loading: true, subscribed: false, count: 0, busy: false, msg: null });
 
   const loadPending = useCallback(
     () => api.get('/admin/orders/pending').then((r) => setPending(r.orders || [])).catch(() => {}),
     [],
   );
-  useEffect(() => { api.get('/admin/dashboard').then(setD).catch(() => {}); loadPending(); }, [loadPending]);
+  const loadPushStatus = useCallback(
+    () => getAdminPushStatus()
+      .then((s) => setPushState((prev) => ({ ...prev, loading: false, subscribed: Boolean(s.subscribed), count: s.count || 0 })))
+      .catch(() => setPushState((prev) => ({ ...prev, loading: false }))),
+    [],
+  );
+  useEffect(() => {
+    api.get('/admin/dashboard').then(setD).catch(() => {});
+    loadPending();
+    loadPushStatus();
+  }, [loadPending, loadPushStatus]);
+
+  const onEnablePush = async () => {
+    setPushState((p) => ({ ...p, busy: true, msg: null }));
+    try {
+      const s = await subscribeAdminPush();
+      setPushState({ loading: false, subscribed: Boolean(s.subscribed), count: s.count || 0, busy: false, msg: 'Notifications activées sur cet appareil.' });
+    } catch (err) {
+      const text = err.message === 'PERMISSION_REFUSEE'
+        ? 'Permission refusée dans les réglages du navigateur.'
+        : err.message === 'PUSH_NON_SUPPORTE'
+          ? 'Sur iPhone, ajoutez d’abord le site à l’écran d’accueil (Partager → Sur l’écran d’accueil) pour activer les notifications.'
+          : msg(err.code || err.message);
+      setPushState((p) => ({ ...p, busy: false, msg: text }));
+    }
+  };
+
+  const onDisablePush = async () => {
+    setPushState((p) => ({ ...p, busy: true, msg: null }));
+    try {
+      const s = await unsubscribeAdminPush();
+      setPushState({ loading: false, subscribed: Boolean(s.subscribed), count: s.count || 0, busy: false, msg: 'Notifications désactivées sur cet appareil.' });
+    } catch (err) {
+      setPushState((p) => ({ ...p, busy: false, msg: msg(err.code) }));
+    }
+  };
+
+  const onTestPush = async () => {
+    setPushState((p) => ({ ...p, busy: true, msg: null }));
+    try {
+      const r = await testAdminPush();
+      setPushState((p) => ({
+        ...p,
+        busy: false,
+        msg: r.sent > 0 ? 'Notification de test envoyée.' : 'Aucun appareil actif trouvé.',
+      }));
+    } catch (err) {
+      setPushState((p) => ({ ...p, busy: false, msg: msg(err.code) }));
+    }
+  };
 
   // `reconcile` interroge Stripe et crée les réservations si le paiement a bien
   // abouti ; `abandon` clôt la commande sans rien créer.
@@ -86,6 +143,46 @@ export default function AdminDashboard() {
           <Link className="qa" to="/admin/prospects">
             <IconUsers size={15} /> Prospects
           </Link>
+        </div>
+      </div>
+
+      <div className="card pwa-push-card">
+        <div className="pwa-push-row">
+          <div>
+            <div className="pwa-push-title">
+              Alertes temps réel &amp; PWA
+              <span className={`badge ${pushState.subscribed ? 'green' : 'grey'}`} style={{ marginLeft: 8 }}>
+                {pushState.subscribed ? `Actif (${pushState.count})` : 'Non activé'}
+              </span>
+            </div>
+            <p className="muted" style={{ fontSize: 13, margin: '4px 0 0' }}>
+              Recevez les alertes de nouvelles réservations directement sur votre téléphone (en plus de contact@cazalia.fr).
+            </p>
+            {pushState.msg && (
+              <p style={{ fontSize: 12, margin: '6px 0 0', color: 'var(--navy-2)', fontWeight: 600 }}>{pushState.msg}</p>
+            )}
+          </div>
+          <div className="pwa-push-actions">
+            {!pushState.subscribed ? (
+              <button
+                type="button"
+                className="qa primary"
+                disabled={pushState.busy || pushState.loading}
+                onClick={onEnablePush}
+              >
+                {pushState.busy ? 'Activation…' : isPushSupported() ? 'Activer les alertes Push' : 'Installer / Activer'}
+              </button>
+            ) : (
+              <>
+                <button type="button" className="qa" disabled={pushState.busy} onClick={onTestPush}>
+                  Tester
+                </button>
+                <button type="button" className="qa" disabled={pushState.busy} onClick={onDisablePush}>
+                  Désactiver
+                </button>
+              </>
+            )}
+          </div>
         </div>
       </div>
 

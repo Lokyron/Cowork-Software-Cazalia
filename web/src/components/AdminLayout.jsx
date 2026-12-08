@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth.jsx';
+import { registerServiceWorker } from '../lib/pushClient.js';
 import {
   IconArrowLeft,
   IconBuilding,
@@ -71,6 +72,10 @@ export default function AdminLayout() {
   const location = useLocation();
   const navigate = useNavigate();
   const [mobileOpen, setMobileOpen] = useState(false);
+
+  useEffect(() => {
+    registerServiceWorker().catch(() => {});
+  }, []);
 
   const current = ROUTE_TITLES.find((r) => r.match.test(location.pathname)) || { label: 'Administration' };
   const initials = (user?.display_name || 'AD')
@@ -160,6 +165,29 @@ export default function AdminLayout() {
         <main className="admin-content">
           <Outlet />
         </main>
+
+        <nav className="admin-mobile-tabbar" aria-label="Navigation mobile">
+          <NavLink to="/admin" end className={({ isActive }) => `admin-tab-item ${isActive ? 'active' : ''}`}>
+            <IconDashboard size={19} />
+            <span>Aujourd'hui</span>
+          </NavLink>
+          <NavLink to="/admin/planning" className={({ isActive }) => `admin-tab-item ${isActive ? 'active' : ''}`}>
+            <IconCalendar size={19} />
+            <span>Planning</span>
+          </NavLink>
+          <NavLink to="/admin/historique" className={({ isActive }) => `admin-tab-item ${isActive ? 'active' : ''}`}>
+            <IconClock size={19} />
+            <span>Historique</span>
+          </NavLink>
+          <NavLink to="/admin/membres" className={({ isActive }) => `admin-tab-item ${isActive ? 'active' : ''}`}>
+            <IconUsers size={19} />
+            <span>Membres</span>
+          </NavLink>
+          <button type="button" className="admin-tab-item" onClick={() => setMobileOpen(true)}>
+            <IconMenu size={19} />
+            <span>Menu</span>
+          </button>
+        </nav>
       </div>
     </div>
   );

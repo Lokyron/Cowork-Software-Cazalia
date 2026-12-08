@@ -112,6 +112,8 @@ export const config = {
   // Destinataire des alertes lorsqu'une réservation confirmée n'a pas pu obtenir
   // son code porte et/ou son voucher Wi-Fi (action manuelle requise dans le planning).
   codesAlertEmail: process.env.CODES_ALERT_EMAIL || 'contact@cazalia.fr',
+  // Destinataire des notifications administrateur à chaque nouvelle réservation.
+  bookingNotifyEmail: process.env.BOOKING_NOTIFY_EMAIL || process.env.CODES_ALERT_EMAIL || 'contact@cazalia.fr',
   // Brevo (ex-Sendinblue) - fournisseur transactionnel hébergé en UE.
   // Secrets d'amorçage ; en exploitation ils sont saisis dans /admin/emails et
   // stockés CHIFFRÉS en base (cf. lib/crypto.js).

@@ -464,7 +464,7 @@ const getResStmt = db.prepare(
 );
 // Résa enrichie (membre) pour les notifications admin.
 const getResFullStmt = db.prepare(
-  `SELECT r.*, s.name AS space_name, u.display_name AS member_name, u.email AS member_email
+  `SELECT r.*, s.name AS space_name, u.display_name AS member_name, u.email AS member_email, u.phone AS member_phone
      FROM reservations r JOIN spaces s ON s.id = r.space_id JOIN users u ON u.id = r.user_id
     WHERE r.id = ?`
 );
@@ -784,6 +784,53 @@ export async function sendMissingCodesAlert(reservationId, { missingWifi = false
     { footer: 'internal' },
   );
   return sendMail({ to, subject: s, html, templateCode: 'missing_codes_alert' });
+}
+
+/**
+ * Notifie le gestionnaire (`config.bookingNotifyEmail`, par défaut `contact@cazalia.fr`)
+ * à chaque nouvelle réservation confirmée.
+ *
+ * @param {number} reservationId
+ * @returns {Promise<object>}
+ */
+export async function sendNewBookingAdminNotification(reservationId) {
+  const r = getResFullStmt.get(reservationId);
+  if (!r) {
+    logSkipped({ toEmail: `reservation#${reservationId}`, templateCode: 'new_booking_admin', reason: 'RESA_INTROUVABLE' });
+    return { sent: false, reason: 'RESA_INTROUVABLE' };
+  }
+  const to = String(config.bookingNotifyEmail || '').trim();
+  if (!to) {
+    logSkipped({ toEmail: '', templateCode: 'new_booking_admin', reason: 'AUCUN_DESTINATAIRE' });
+    return { sent: false, reason: 'AUCUN_DESTINATAIRE' };
+  }
+  const hasNotes = Boolean(r.note && String(r.note).trim());
+  const hasPhone = Boolean(r.member_phone && String(r.member_phone).trim());
+  const tpl = INTERNAL_TEMPLATES.new_booking_admin;
+  const { subject: s, html } = renderRaw(
+    tpl.subject,
+    tpl.body({ hasNotes, hasPhone }),
+    {
+      ref: r.ref || `#${r.id}`,
+      member_name: r.member_name || '',
+      member_email: r.member_email || '',
+      member_phone: r.member_phone || '',
+      space_name: r.space_name || '',
+      booking_date: fmtDate(r.start_at),
+      slot: `${fmtDate(r.start_at)} ${fmtTime(r.start_at)} - ${fmtTime(r.end_at)}`,
+      seats: String(r.seats ?? 1),
+      price: reservationPriceLabel(r),
+      notes: r.note || '',
+    },
+    { footer: 'internal' },
+  );
+  return sendMail({
+    to,
+    subject: s,
+    html,
+    templateCode: 'new_booking_admin',
+    replyTo: r.member_email || undefined,
+  });
 }
 
 // ── Compat / réutilisés par les routes existantes ────────────────────────────
