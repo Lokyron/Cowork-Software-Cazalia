@@ -11,8 +11,8 @@ const emailExists = db.prepare(`SELECT id FROM users WHERE email = ?`);
 const insertStmt = db.prepare(
   // Compte créé par la gestionnaire : elle saisit l'adresse d'un membre qu'elle connaît,
   // elle est donc considérée comme vérifiée (email_verified = 1).
-  `INSERT INTO users (email, display_name, first_name, last_name, phone, password_hash, role, must_change_password, email_verified)
-   VALUES (@email, @display_name, @first_name, @last_name, @phone, @password_hash, @role, 1, 1)`
+  `INSERT INTO users (email, display_name, first_name, last_name, phone, billing_address, password_hash, role, must_change_password, email_verified)
+   VALUES (@email, @display_name, @first_name, @last_name, @phone, @billing_address, @password_hash, @role, 1, 1)`
 );
 const updateStmt = db.prepare(
   `UPDATE users SET
@@ -174,6 +174,9 @@ export function adminCreateUser(body) {
   const lastName = String(body?.last_name || '').trim();
   const email = String(body?.email || '').trim().toLowerCase();
   const phone = String(body?.phone || '').trim();
+  const billingAddress = typeof body?.billing_address === 'string' && body.billing_address.trim()
+    ? body.billing_address.trim().slice(0, 300)
+    : null;
   const role = body?.role === 'admin' ? 'admin' : 'member';
 
   if (!firstName || !lastName || !email || !phone) throw fail('CHAMPS_INVALIDES');
@@ -186,6 +189,7 @@ export function adminCreateUser(body) {
     first_name: firstName,
     last_name: lastName,
     phone,
+    billing_address: billingAddress,
     password_hash: hashPassword(config.defaultUserPassword),
     role,
   });
