@@ -15,6 +15,7 @@ import {
 import { toUtcIso } from '../lib/time.js';
 import { ensureVoucherForReservation, revokeVoucherForReservation } from '../lib/unifi.js';
 import { ensureAccessPinForReservation, revokeAccessForReservation } from '../lib/unifiAccess.js';
+import { listReservationsMissingCodes, regenerateReservationCodes } from '../lib/codeRecovery.js';
 import { addHold, listCart, removeHold, checkoutFree } from '../lib/cart.js';
 import { listStalePendingOrders, getPendingOrder, fulfillOrder, attachReceipt, abandonOrder } from '../lib/orders.js';
 import { retrieveCheckoutSession, getReceiptUrl } from '../lib/stripe.js';
@@ -536,9 +537,13 @@ adminRouter.patch('/reservations/:id', async (req, res) => {
       moveReservation(id, start_at, end_at, req.user);
       changed.push('horaire');
       // Le créneau a changé : on régénère le PIN de porte sur la nouvelle fenêtre
-      // (révocation de l'ancien visiteur puis recréation). Best-effort.
+      // (révocation de l'ancien visiteur puis recréation) et on rattrape le
+      // voucher Wi-Fi s'il manquait. Best-effort.
       await revokeAccessForReservation(id);
-      await ensureAccessPinForReservation(id);
+      await Promise.allSettled([
+        ensureAccessPinForReservation(id),
+        ensureVoucherForReservation(id),
+      ]);
     }
     if (note !== undefined) {
       setReservationNote(id, note, req.user);
@@ -584,6 +589,31 @@ adminRouter.post('/reservations/:id/cancel', async (req, res) => {
       });
     }
     res.json({ ok: true, ...result, notify: notifyResult });
+  } catch (err) {
+    sendBusinessError(res, err);
+  }
+});
+
+// Liste des réservations confirmées à venir sans code Wi-Fi ou PIN de porte.
+adminRouter.get('/reservations/missing-codes', (_req, res) => {
+  try {
+    res.json({ reservations: listReservationsMissingCodes() });
+  } catch (err) {
+    sendBusinessError(res, err, 500);
+  }
+});
+
+// Régénère les codes manquants (Wi-Fi + porte) et renvoie l'e-mail de confirmation.
+adminRouter.post('/reservations/:id/resend-codes', async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    const reservation = getReservationDetail(id);
+    if (!reservation) return res.status(404).json({ error: 'RESA_INTROUVABLE' });
+    if (reservation.status !== 'confirmed') return res.status(409).json({ error: 'RESA_NON_CONFIRMEE' });
+    const resendEmail = req.body?.resend_email !== false;
+    const result = await regenerateReservationCodes(id, { resendEmail });
+    securityEvent('admin_codes_regeneres', { reservation: id, par: req.user.id, ...result.recovered });
+    res.json(result);
   } catch (err) {
     sendBusinessError(res, err);
   }

@@ -10,6 +10,7 @@ import { attachUser } from './middleware.js';
 import { securityHeaders, sameOriginGuard } from './security.js';
 import { securityEvent } from './lib/audit.js';
 import { purgeExpiredSessions } from './auth.js';
+import { recoverMissingCodes } from './lib/codeRecovery.js';
 import { authRouter } from './routes/auth.js';
 import { spacesRouter } from './routes/spaces.js';
 import { reservationsRouter } from './routes/reservations.js';
@@ -111,6 +112,9 @@ app.use((err, req, res, _next) => {
 
 // Purge des sessions expirées toutes les heures.
 setInterval(purgeExpiredSessions, 60 * 60 * 1000).unref();
+// Rattrapage des codes d'accès / Wi-Fi manquants (démarrage + toutes les 2 min).
+setTimeout(() => recoverMissingCodes().catch(() => {}), 10_000).unref();
+setInterval(() => recoverMissingCodes().catch(() => {}), 2 * 60 * 1000).unref();
 
 app.listen(config.port, config.host, () => {
   console.log(`Cazalia - API → http://${config.host}:${config.port}`);
