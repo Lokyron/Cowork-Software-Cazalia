@@ -157,8 +157,8 @@ async function sendVerificationLink(req, userId, { keepPreviousOnFailure = false
 
 const findByEmail = db.prepare(`SELECT * FROM users WHERE email = ?`);
 const insertUser = db.prepare(
-  `INSERT INTO users (email, display_name, first_name, last_name, phone, password_hash, role, cgu_accepted_at, activity, notify_marketing)
-   VALUES (@email, @display_name, @first_name, @last_name, @phone, @password_hash, @role, @cgu_accepted_at, @activity, @notify_marketing)`
+  `INSERT INTO users (email, display_name, first_name, last_name, phone, billing_address, password_hash, role, cgu_accepted_at, activity, notify_marketing)
+   VALUES (@email, @display_name, @first_name, @last_name, @phone, @billing_address, @password_hash, @role, @cgu_accepted_at, @activity, @notify_marketing)`
 );
 const countUsers = db.prepare(`SELECT COUNT(*) AS n FROM users`);
 
@@ -181,6 +181,8 @@ authRouter.post('/register', registerLimiter, (req, res) => {
     const notifyMarketing = req.body?.notify_marketing === false ? 0 : 1;
     const activityRaw = req.body?.activity;
     const activity = typeof activityRaw === 'string' && activityRaw.trim() ? activityRaw.trim().slice(0, 40) : null;
+    const billingRaw = req.body?.billing_address;
+    const billingAddress = typeof billingRaw === 'string' && billingRaw.trim() ? billingRaw.trim().slice(0, 300) : null;
 
     // Tous les champs sont obligatoires ; longueurs bornées (insertion directe en base).
     if (!EMAIL_RE.test(email) || email.length > 160 || !firstName || !lastName || !phone ||
@@ -206,6 +208,7 @@ authRouter.post('/register', registerLimiter, (req, res) => {
       first_name: firstName,
       last_name: lastName,
       phone,
+      billing_address: billingAddress,
       password_hash: hashPassword(password),
       role,
       cgu_accepted_at: new Date().toISOString(),

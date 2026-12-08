@@ -16,12 +16,13 @@ const insertStmt = db.prepare(
 );
 const updateStmt = db.prepare(
   `UPDATE users SET
-      first_name = @first_name,
-      last_name  = @last_name,
-      email      = @email,
-      phone      = @phone,
-      role       = @role,
-      display_name = @display_name
+      first_name      = @first_name,
+      last_name       = @last_name,
+      email           = @email,
+      phone           = @phone,
+      billing_address = @billing_address,
+      role            = @role,
+      display_name    = @display_name
     WHERE id = @id`
 );
 
@@ -104,6 +105,7 @@ export function publicUser(u) {
     first_name: u.first_name,
     last_name: u.last_name,
     phone: u.phone,
+    billing_address: u.billing_address || null,
     role: u.role,
     must_change_password: !!u.must_change_password,
     email_verified: !!u.email_verified,
@@ -211,6 +213,9 @@ export function adminUpdateUser(id, body) {
   const lastName = String(body?.last_name ?? user.last_name ?? '').trim();
   const email = String(body?.email ?? user.email ?? '').trim().toLowerCase();
   const phone = String(body?.phone ?? user.phone ?? '').trim();
+  const billingAddress = body?.billing_address !== undefined
+    ? (String(body.billing_address || '').trim().slice(0, 300) || null)
+    : (user.billing_address ?? null);
   const role = body?.role === 'admin' ? 'admin' : body?.role === 'member' ? 'member' : user.role;
 
   if (!firstName || !lastName || !email || !phone) throw fail('CHAMPS_INVALIDES');
@@ -226,6 +231,7 @@ export function adminUpdateUser(id, body) {
     last_name: lastName,
     email,
     phone,
+    billing_address: billingAddress,
     role,
     display_name: displayName,
   });
