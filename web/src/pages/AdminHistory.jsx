@@ -1,11 +1,10 @@
 import { useEffect, useState, useCallback } from 'react';
 import { api } from '../api.js';
 import { fmtDateTime } from '../time.js';
-import ReservationTimeline from '../components/ReservationTimeline.jsx';
+import ReservationDetail from '../components/ReservationDetail.jsx';
 import {
   IconRefresh,
   IconSearch,
-  IconX,
 } from '../components/Icons.jsx';
 
 const eur = (cents) => ((Number(cents) || 0) / 100).toLocaleString('fr-FR', { style: 'currency', currency: 'EUR' });
@@ -206,30 +205,17 @@ export default function AdminHistory() {
       </div>
 
       {selected && (
-        <div className="modal-overlay" onClick={() => setSelected(null)}>
-          <div className="modal" onClick={(e) => e.stopPropagation()} style={{ width: 'min(680px, 100%)' }}>
-            <div className="flex-between" style={{ marginBottom: 8 }}>
-              <div>
-                <span className="badge grey" style={{ fontFamily: 'ui-monospace, monospace' }}>
-                  {selected.reservation.ref || `#${selected.reservation.id}`}
-                </span>
-                <h2 style={{ margin: '8px 0 2px' }}>
-                  {selected.reservation.space_name} — {selected.reservation.member_name}
-                </h2>
-                <div className="muted" style={{ fontSize: 13 }}>
-                  {fmtDateTime(selected.reservation.start_at)} → {fmtDateTime(selected.reservation.end_at)} · {coverageLabel(selected.reservation)}
-                </div>
-              </div>
-              <button type="button" className="outline small" onClick={() => setSelected(null)}>
-                <IconX size={14} /> Fermer
-              </button>
-            </div>
-
-            <div style={{ marginTop: 16 }}>
-              <ReservationTimeline events={selected.events} />
-            </div>
-          </div>
-        </div>
+        <ReservationDetail
+          reservation={selected.reservation}
+          events={selected.events}
+          onClose={() => setSelected(null)}
+          onChanged={(opts) => {
+            load();
+            if (opts?.keepOpen && selected?.reservation?.id) {
+              openDetail(selected.reservation.id);
+            }
+          }}
+        />
       )}
     </div>
   );
