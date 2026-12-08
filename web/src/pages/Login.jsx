@@ -17,7 +17,7 @@ export default function Login() {
     catch { return 'login'; }
   });
   const [form, setForm] = useState({
-    email: '', password: '', password2: '', first_name: '', last_name: '', phone: '',
+    email: '', password: '', password2: '', first_name: '', last_name: '', phone: '', billing_address: '',
   });
   const [cguAccepted, setCguAccepted] = useState(false);
   const [error, setError] = useState(null);
@@ -112,6 +112,17 @@ export default function Login() {
               <div className="field">
                 <label>Téléphone</label>
                 <input type="tel" value={form.phone} onChange={set('phone')} autoComplete="tel" placeholder="06 12 34 56 78" required />
+              </div>
+              <div className="field">
+                <label>Adresse de facturation</label>
+                <textarea
+                  rows={2}
+                  value={form.billing_address}
+                  onChange={set('billing_address')}
+                  autoComplete="street-address"
+                  placeholder="N°, rue, code postal, ville"
+                  required
+                />
               </div>
             </>
           )}

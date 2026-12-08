@@ -3,7 +3,7 @@ import { api, msg } from '../api.js';
 
 // Création d'un compte membre par l'admin (mot de passe par défaut + changement forcé).
 export default function CreateMemberModal({ onClose, onCreated }) {
-  const [form, setForm] = useState({ first_name: '', last_name: '', email: '', phone: '', role: 'member' });
+  const [form, setForm] = useState({ first_name: '', last_name: '', email: '', phone: '', billing_address: '', role: 'member' });
   const [created, setCreated] = useState(null); // { user, default_password }
   const [feedback, setFeedback] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -13,7 +13,7 @@ export default function CreateMemberModal({ onClose, onCreated }) {
   const submit = async (e) => {
     e.preventDefault();
     setFeedback(null);
-    if (!form.first_name.trim() || !form.last_name.trim() || !form.email.trim() || !form.phone.trim()) {
+    if (!form.first_name.trim() || !form.last_name.trim() || !form.email.trim() || !form.phone.trim() || !form.billing_address.trim()) {
       return setFeedback({ type: 'error', text: 'Tous les champs sont obligatoires.' });
     }
     setBusy(true);
@@ -59,6 +59,16 @@ export default function CreateMemberModal({ onClose, onCreated }) {
               <div className="row" style={{ marginTop: 12 }}>
                 <div className="field"><label>Email</label><input type="email" value={form.email} onChange={set('email')} required /></div>
                 <div className="field"><label>Téléphone</label><input type="tel" value={form.phone} onChange={set('phone')} required /></div>
+              </div>
+              <div className="field" style={{ marginTop: 12 }}>
+                <label>Adresse de facturation</label>
+                <textarea
+                  rows={2}
+                  value={form.billing_address}
+                  onChange={set('billing_address')}
+                  placeholder="N°, rue, code postal, ville"
+                  required
+                />
               </div>
               <div className="field" style={{ marginTop: 12, maxWidth: 200 }}>
                 <label>Rôle</label>
