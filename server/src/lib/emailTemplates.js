@@ -401,6 +401,20 @@ export const INTERNAL_TEMPLATES = {
       + field('Code Wi-Fi (UniFi)', '{{wifi_status}}')
       + `<p style="margin:16px 0 0;line-height:1.6;">Ouvrez le <strong>Planning</strong> dans l'espace administrateur, cliquez sur cette réservation, renseignez ou régénérez les codes manquants, prévisualisez puis envoyez l'e-mail de confirmation.</p>`,
   },
+  new_booking_admin: {
+    subject: 'Nouvelle réservation - {{space_name}} le {{booking_date}} ({{member_name}})',
+    body: ({ hasNotes = false, hasPhone = false } = {}) => H1('Nouvelle réservation confirmée')
+      + `<p style="margin:0 0 16px;line-height:1.6;">Une nouvelle réservation vient d'être enregistrée sur Cazalia.</p>`
+      + field('Référence', '{{ref}}')
+      + field('Client', '{{member_name}}')
+      + field('E-mail', mailLink('{{member_email}}'))
+      + (hasPhone ? field('Téléphone', telLink('{{member_phone}}')) : '')
+      + field('Espace', '{{space_name}}')
+      + field('Créneau', '{{slot}}')
+      + field('Places', '{{seats}}')
+      + field('Tarif / Paiement', '{{price}}')
+      + (hasNotes ? textBlock('Note', '{{notes}}') : ''),
+  },
 };
 
 export { voucherBox, accessBox, btn, btnGhost, fallbackLink, ctaStack };

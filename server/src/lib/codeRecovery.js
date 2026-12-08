@@ -14,7 +14,8 @@
 import { db } from '../db.js';
 import { ensureVoucherForReservation, isConfigured as isUnifiConfigured } from './unifi.js';
 import { ensureAccessPinForReservation, isConfigured as isAccessConfigured } from './unifiAccess.js';
-import { sendBookingConfirmation, sendMissingCodesAlert } from './mailer.js';
+import { sendBookingConfirmation, sendMissingCodesAlert, sendNewBookingAdminNotification } from './mailer.js';
+import { notifyAdminsNewBookingPush } from './push.js';
 import { securityEvent } from './audit.js';
 import { logReservationEvent } from './booking.js';
 
@@ -81,6 +82,9 @@ export async function finalizeReservationCodesAndNotify(reservationId) {
   if (!row || row.status !== 'confirmed') {
     return { complete: false, missingWifi: false, missingAccess: false, emailSent: false };
   }
+
+  await sendNewBookingAdminNotification(reservationId).catch(() => {});
+  await notifyAdminsNewBookingPush(reservationId).catch(() => {});
 
   const state = hasCompleteCodes(row);
   if (state.complete) {
