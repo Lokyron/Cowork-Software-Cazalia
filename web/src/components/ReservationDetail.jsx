@@ -5,17 +5,22 @@ import TimeSelect from './TimeSelect.jsx';
 import DatePicker from './DatePicker.jsx';
 import { formuleOf } from '../datePickerCore.js';
 import VoucherBlock from './VoucherBlock.jsx';
+import AccessPinBlock from './AccessPinBlock.jsx';
 
 // Panneau (modale) de détail d'une réservation côté admin.
 // onChanged(reload) est appelé après chaque action réussie ; onClose ferme.
 export default function ReservationDetail({ reservation, onClose, onChanged }) {
-  const r = reservation;
+  const [currentRes, setCurrentRes] = useState(reservation);
+  const r = currentRes;
   const eur = (cents) => ((Number(cents) || 0) / 100).toLocaleString('fr-FR', { style: 'currency', currency: 'EUR' });
   const PAY_LABEL = { paid: 'Payé en ligne', free: 'Gratuit / hors ligne', refunded: 'Remboursé', partially_refunded: 'Partiellement remboursé' };
   const [note, setNote] = useState(r.note || '');
   const [date, setDate] = useState(parisDateKey(r.start_at));
   const [start, setStart] = useState(parisTimeHM(r.start_at));
   const [end, setEnd] = useState(parisTimeHM(r.end_at));
+  const [accessPin, setAccessPin] = useState(r.access_pin || '');
+  const [voucherCode, setVoucherCode] = useState(r.voucher_code || '');
+  const [preview, setPreview] = useState(null);
   const [notify, setNotify] = useState(false);
   const [feedback, setFeedback] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -60,6 +65,59 @@ export default function ReservationDetail({ reservation, onClose, onChanged }) {
     finally { setBusy(false); }
   };
 
+  const regenerateCodes = async () => {
+    setBusy(true); setFeedback(null);
+    try {
+      const out = await api.post(`/admin/reservations/${r.id}/codes/regenerate`, {});
+      if (out.reservation) setCurrentRes(out.reservation);
+      if (out.access_pin != null) setAccessPin(out.access_pin);
+      if (out.voucher_code != null) setVoucherCode(out.voucher_code);
+      setPreview(null);
+      const ok = Boolean(out.access_pin && out.voucher_code);
+      setFeedback({
+        type: ok ? 'ok' : 'error',
+        text: ok
+          ? 'Codes régénérés. Prévisualisez l’e-mail avant d’envoyer.'
+          : 'Régénération partielle ou impossible : complétez manuellement ci-dessous.',
+      });
+      onChanged?.({ keepOpen: true });
+    } catch (err) { setFeedback({ type: 'error', text: msg(err.code, err.serverMessage) }); }
+    finally { setBusy(false); }
+  };
+
+  const previewEmail = async () => {
+    setBusy(true); setFeedback(null);
+    try {
+      const out = await api.post(`/admin/reservations/${r.id}/codes/preview`, {
+        access_pin: accessPin,
+        voucher_code: voucherCode,
+      });
+      setPreview(out);
+    } catch (err) { setFeedback({ type: 'error', text: msg(err.code, err.serverMessage) }); }
+    finally { setBusy(false); }
+  };
+
+  const saveAndSendCodes = async () => {
+    setBusy(true); setFeedback(null);
+    try {
+      const out = await api.post(`/admin/reservations/${r.id}/codes/send`, {
+        access_pin: accessPin,
+        voucher_code: voucherCode,
+      });
+      if (out.reservation) setCurrentRes(out.reservation);
+      setFeedback({
+        type: out.email?.sent ? 'ok' : 'error',
+        text: out.email?.sent
+          ? 'Codes enregistrés et e-mail de confirmation envoyé au membre.'
+          : 'Codes enregistrés, mais l’e-mail n’a pas pu être envoyé (vérifiez la configuration SMTP).',
+      });
+      onChanged?.({ keepOpen: true });
+    } catch (err) { setFeedback({ type: 'error', text: msg(err.code, err.serverMessage) }); }
+    finally { setBusy(false); }
+  };
+
+  const codesMissing = r.status === 'confirmed' && (!accessPin.trim() || !voucherCode.trim());
+
   return (
     <div className="modal-overlay" onClick={onClose}>
       <div className="modal" onClick={(e) => e.stopPropagation()}>
@@ -84,7 +142,66 @@ export default function ReservationDetail({ reservation, onClose, onChanged }) {
           </tbody>
         </table>
 
-        <VoucherBlock reservation={r} />
+        <AccessPinBlock reservation={r} showPending={false} />
+        <VoucherBlock reservation={r} showPending={false} />
+
+        {r.status === 'confirmed' && (
+          <div className="card" style={{ background: 'rgba(255,255,255,0.55)', padding: 14, marginBottom: 14 }}>
+            <div className="flex-between" style={{ marginBottom: 8 }}>
+              <strong>Codes d'accès &amp; confirmation</strong>
+              {codesMissing && (
+                <span className="voucher-tag">Validation manuelle requise</span>
+              )}
+            </div>
+            <div className="row" style={{ marginBottom: 10 }}>
+              <div className="field" style={{ flex: 1 }}>
+                <label>Code PIN porte</label>
+                <input
+                  value={accessPin}
+                  onChange={(e) => { setAccessPin(e.target.value); setPreview(null); }}
+                  placeholder="Ex. 482915"
+                />
+              </div>
+              <div className="field" style={{ flex: 1 }}>
+                <label>Code Wi-Fi</label>
+                <input
+                  value={voucherCode}
+                  onChange={(e) => { setVoucherCode(e.target.value); setPreview(null); }}
+                  placeholder="Ex. 12345-67890"
+                />
+              </div>
+            </div>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <button type="button" className="outline small" onClick={regenerateCodes} disabled={busy}>
+                Régénérer auto
+              </button>
+              <button type="button" className="outline small" onClick={previewEmail} disabled={busy}>
+                Prévisualiser l'e-mail
+              </button>
+              <button
+                type="button"
+                className="small"
+                onClick={saveAndSendCodes}
+                disabled={busy || !accessPin.trim() || !voucherCode.trim()}
+              >
+                Enregistrer &amp; envoyer l'e-mail
+              </button>
+            </div>
+            {preview && (
+              <div style={{ marginTop: 12 }}>
+                <div className="muted" style={{ fontSize: 12, marginBottom: 6 }}>
+                  Objet : <strong>{preview.subject}</strong>
+                </div>
+                <iframe
+                  title="Aperçu e-mail de confirmation"
+                  sandbox=""
+                  srcDoc={preview.html}
+                  style={{ width: '100%', height: 380, border: '1px solid var(--line)', borderRadius: 10, background: '#fff' }}
+                />
+              </div>
+            )}
+          </div>
+        )}
 
         {feedback && <div className={`alert ${feedback.type === 'ok' ? 'ok' : 'error'}`}>{feedback.text}</div>}
 

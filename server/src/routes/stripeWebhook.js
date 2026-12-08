@@ -11,25 +11,14 @@ import { fulfillOrder, attachReceipt, applyRefund } from '../lib/orders.js';
 import {
   activateFromCheckoutSession, applySubscriptionUpdate, applySubscriptionDeleted, applyInvoicePaid,
 } from '../lib/subscriptions.js';
-import { ensureVoucherForReservation } from '../lib/unifi.js';
-import { ensureAccessPinForReservation } from '../lib/unifiAccess.js';
-import { sendBookingConfirmation } from '../lib/mailer.js';
+import { finalizeReservationCodesAndNotify } from '../lib/codeRecovery.js';
 import { securityEvent } from '../lib/audit.js';
 
-// Post-traitement (hors réponse webhook) : voucher Wi-Fi + PIN de porte d'abord
-// (pour qu'ils figurent dans l'e-mail), puis e-mail de confirmation. Best-effort.
-//
-// Le voucher et le PIN sont générés EN PARALLÈLE (deux services distincts, l'un
-// via le cloud UniFi, l'autre en local) : l'e-mail n'attend donc que le plus lent
-// des deux, et non leur somme. Chaque réservation est traitée en parallèle aussi.
+// Post-traitement (hors réponse webhook) : voucher Wi-Fi + PIN de porte d'abord.
+// Si les deux codes requis sont présents, l'e-mail de confirmation part au client ;
+// sinon l'e-mail client est retenu et le gestionnaire reçoit une alerte.
 async function finalizeReservations(ids) {
-  await Promise.all(ids.map(async (id) => {
-    await Promise.allSettled([
-      ensureVoucherForReservation(id),
-      ensureAccessPinForReservation(id),
-    ]);
-    sendBookingConfirmation(id).catch(() => {});
-  }));
+  await Promise.all(ids.map((id) => finalizeReservationCodesAndNotify(id).catch(() => {})));
 }
 
 /**

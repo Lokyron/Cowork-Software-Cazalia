@@ -656,6 +656,16 @@ a.kpi:hover { transform: translateY(-2px); }
 .voucher-hint { font-size: 12px; color: var(--muted); margin-top: 8px; }
 .voucher-off { opacity: 0.5; filter: grayscale(1); }
 .voucher-off .voucher-code { text-decoration: line-through; }
+.voucher-pending {
+  background: #f3f4f6;
+  border-style: dashed;
+  border-color: #cbd5e1;
+  color: var(--muted);
+}
+.voucher-tag-pending {
+  color: #64748b;
+  background: rgba(100, 116, 139, 0.14);
+}
 
 /* ── Panier de réservation ────────────────────────────────────────────────────── */
 .cart-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }

@@ -99,7 +99,11 @@ process.env.UNIFI_ACCESS_RETRY_DELAY_MS = '10';
 const { db } = await import('../src/db.js');
 const { ensureVoucherForReservation } = await import('../src/lib/unifi.js');
 const { ensureAccessPinForReservation } = await import('../src/lib/unifiAccess.js');
-const { listReservationsMissingCodes, recoverMissingCodes } = await import('../src/lib/codeRecovery.js');
+const {
+  listReservationsMissingCodes,
+  recoverMissingCodes,
+  finalizeReservationCodesAndNotify,
+} = await import('../src/lib/codeRecovery.js');
 const { renderTemplate, reservationVars } = await import('../src/lib/mailer.js');
 const { adminRouter } = await import('../src/routes/admin.js');
 
@@ -509,4 +513,309 @@ test('codeRecovery + routes admin : détection, rattrapage, e-mail et permission
   assert.equal(okPostBody.ok, true);
   assert.equal(okPostBody.voucher_code, '24680-13579');
   assert.equal(okPostBody.access_pin, '619283');
+});
+
+// ═════════════════════════════════════════════════════════════════════════════
+// 4. Rétention de confirmation, alerte gestionnaire & workflow admin Planning
+// ═════════════════════════════════════════════════════════════════════════════
+
+test('finalizeReservationCodesAndNotify : 0/2 codes récupérés → confirmation retenue, alerte contact@cazalia.fr', async () => {
+  db.prepare(`DELETE FROM email_log`).run();
+  db.prepare(`DELETE FROM reservation_events`).run();
+
+  const resId = createReservation({ hoursFromNowStart: 30, hoursFromNowEnd: 32 });
+
+  unifiHandler = async () => ({ status: 500, body: { error: 'network_down' } });
+  accessHandler = async () => ({ status: 500, body: { code: 'INTERNAL_ERROR', msg: 'access_down' } });
+
+  const out = await finalizeReservationCodesAndNotify(resId);
+  assert.equal(out.complete, false);
+  assert.equal(out.missingWifi, true);
+  assert.equal(out.missingAccess, true);
+  assert.equal(out.emailSent, false);
+
+  const confirmLogs = db.prepare(
+    `SELECT * FROM email_log WHERE template_code = 'booking_confirmation'`
+  ).all();
+  assert.equal(confirmLogs.length, 0, 'aucun e-mail booking_confirmation ne doit être envoyé');
+
+  const heldEvt = db.prepare(
+    `SELECT event_type, details_json FROM reservation_events WHERE reservation_id = ? AND event_type = 'confirmation_held'`
+  ).get(resId);
+  assert.ok(heldEvt, 'un événement confirmation_held doit être journalisé');
+
+  const alertLog = db.prepare(
+    `SELECT template_code, to_email FROM email_log WHERE template_code = 'missing_codes_alert' AND to_email = 'contact@cazalia.fr'`
+  ).get();
+  assert.ok(alertLog, 'une alerte missing_codes_alert vers contact@cazalia.fr doit être tentée');
+});
+
+test('finalizeReservationCodesAndNotify : 1/2 code récupéré (UniFi Network 500) → confirmation retenue, alerte contact@cazalia.fr', async () => {
+  db.prepare(`DELETE FROM email_log`).run();
+  db.prepare(`DELETE FROM reservation_events`).run();
+
+  const resId = createReservation({ hoursFromNowStart: 34, hoursFromNowEnd: 36 });
+
+  unifiHandler = async () => ({ status: 500, body: { error: 'network_down' } });
+  accessHandler = async ({ method, path: p }) => {
+    if (method === 'POST' && p === '/api/v1/developer/visitors') {
+      return { status: 200, body: { code: 'SUCCESS', data: { id: 'vis-partial' } } };
+    }
+    if (method === 'POST' && p === '/api/v1/developer/credentials/pin_codes') {
+      return { status: 200, body: { code: 'SUCCESS', data: '314159' } };
+    }
+    if (method === 'PUT' && p === '/api/v1/developer/visitors/vis-partial/pin_codes') {
+      return { status: 200, body: { code: 'SUCCESS', data: {} } };
+    }
+    return { status: 404, body: {} };
+  };
+
+  const out = await finalizeReservationCodesAndNotify(resId);
+  assert.equal(out.complete, false);
+  assert.equal(out.missingWifi, true);
+  assert.equal(out.missingAccess, false);
+  assert.equal(out.emailSent, false);
+
+  const row = db.prepare(`SELECT access_pin, voucher_code FROM reservations WHERE id = ?`).get(resId);
+  assert.equal(row.access_pin, '314159');
+  assert.equal(row.voucher_code, null);
+
+  const confirmLogs = db.prepare(
+    `SELECT * FROM email_log WHERE template_code = 'booking_confirmation'`
+  ).all();
+  assert.equal(confirmLogs.length, 0, 'aucun e-mail booking_confirmation tant que le code Wi-Fi manque');
+
+  const heldEvt = db.prepare(
+    `SELECT event_type FROM reservation_events WHERE reservation_id = ? AND event_type = 'confirmation_held'`
+  ).get(resId);
+  assert.ok(heldEvt, 'un événement confirmation_held doit être journalisé');
+
+  const alertLog = db.prepare(
+    `SELECT template_code, to_email FROM email_log WHERE template_code = 'missing_codes_alert' AND to_email = 'contact@cazalia.fr'`
+  ).get();
+  assert.ok(alertLog, 'une alerte missing_codes_alert vers contact@cazalia.fr doit être tentée');
+});
+
+test('finalizeReservationCodesAndNotify : 2/2 codes récupérés → booking_confirmation déclenché, aucune alerte', async () => {
+  db.prepare(`DELETE FROM email_log`).run();
+  db.prepare(`DELETE FROM reservation_events`).run();
+
+  const resId = createReservation({ hoursFromNowStart: 38, hoursFromNowEnd: 40 });
+
+  unifiHandler = async ({ method, path: p }) => {
+    if (method === 'POST' && p === '/proxy/network/integration/v1/sites/site-1/hotspot/vouchers') {
+      return { status: 201, body: { data: [{ id: 'v-ok2', code: '1122334455' }] } };
+    }
+    return { status: 404, body: {} };
+  };
+  accessHandler = async ({ method, path: p }) => {
+    if (method === 'POST' && p === '/api/v1/developer/visitors') {
+      return { status: 200, body: { code: 'SUCCESS', data: { id: 'vis-ok2' } } };
+    }
+    if (method === 'POST' && p === '/api/v1/developer/credentials/pin_codes') {
+      return { status: 200, body: { code: 'SUCCESS', data: '654321' } };
+    }
+    if (method === 'PUT' && p === '/api/v1/developer/visitors/vis-ok2/pin_codes') {
+      return { status: 200, body: { code: 'SUCCESS', data: {} } };
+    }
+    return { status: 404, body: {} };
+  };
+
+  const out = await finalizeReservationCodesAndNotify(resId);
+  assert.equal(out.complete, true);
+  assert.equal(out.missingWifi, false);
+  assert.equal(out.missingAccess, false);
+
+  const confirmLog = db.prepare(
+    `SELECT template_code, to_user_id FROM email_log WHERE template_code = 'booking_confirmation'`
+  ).get();
+  assert.ok(confirmLog, 'booking_confirmation doit être déclenché');
+  assert.equal(confirmLog.to_user_id, memberId);
+
+  const alertLogs = db.prepare(
+    `SELECT * FROM email_log WHERE template_code = 'missing_codes_alert'`
+  ).all();
+  assert.equal(alertLogs.length, 0, 'aucune alerte missing_codes_alert ne doit être envoyée');
+
+  const heldEvt = db.prepare(
+    `SELECT * FROM reservation_events WHERE reservation_id = ? AND event_type = 'confirmation_held'`
+  ).get(resId);
+  assert.equal(heldEvt, undefined);
+});
+
+test('recoverMissingCodes : pas de booking_confirmation tant qu’un code manque, envoi dès que 2/2 sont récupérés', async () => {
+  db.prepare(`DELETE FROM email_log`).run();
+  db.prepare(`DELETE FROM reservations`).run();
+
+  const resId = createReservation({
+    hoursFromNowStart: 42,
+    hoursFromNowEnd: 44,
+    voucherCode: null,
+    accessPin: null,
+  });
+
+  // Passe 1 : Access réussit, UniFi Network échoue en 500.
+  unifiHandler = async () => ({ status: 500, body: { error: 'network_down' } });
+  accessHandler = async ({ method, path: p }) => {
+    if (method === 'POST' && p === '/api/v1/developer/visitors') {
+      return { status: 200, body: { code: 'SUCCESS', data: { id: 'vis-rec-step1' } } };
+    }
+    if (method === 'POST' && p === '/api/v1/developer/credentials/pin_codes') {
+      return { status: 200, body: { code: 'SUCCESS', data: '808080' } };
+    }
+    if (method === 'PUT' && p === '/api/v1/developer/visitors/vis-rec-step1/pin_codes') {
+      return { status: 200, body: { code: 'SUCCESS', data: {} } };
+    }
+    return { status: 404, body: {} };
+  };
+
+  const pass1 = await recoverMissingCodes();
+  assert.equal(pass1.checked, 1);
+  assert.equal(pass1.recovered, 0);
+
+  const afterPass1 = db.prepare(`SELECT access_pin, voucher_code FROM reservations WHERE id = ?`).get(resId);
+  assert.equal(afterPass1.access_pin, '808080');
+  assert.equal(afterPass1.voucher_code, null);
+  assert.equal(
+    db.prepare(`SELECT COUNT(*) AS c FROM email_log WHERE template_code = 'booking_confirmation'`).get().c,
+    0,
+    'booking_confirmation ne doit pas être envoyé après la passe 1'
+  );
+
+  // Passe 2 : UniFi Network redevient disponible.
+  unifiHandler = async ({ method, path: p }) => {
+    if (method === 'POST' && p === '/proxy/network/integration/v1/sites/site-1/hotspot/vouchers') {
+      return { status: 201, body: { data: [{ id: 'v-rec-step2', code: '4444455555' }] } };
+    }
+    return { status: 404, body: {} };
+  };
+
+  const pass2 = await recoverMissingCodes();
+  assert.equal(pass2.checked, 1);
+  assert.equal(pass2.recovered, 1);
+
+  const afterPass2 = db.prepare(`SELECT access_pin, voucher_code FROM reservations WHERE id = ?`).get(resId);
+  assert.equal(afterPass2.access_pin, '808080');
+  assert.equal(afterPass2.voucher_code, '44444-55555');
+
+  const confirmLog = db.prepare(
+    `SELECT template_code, to_user_id FROM email_log WHERE template_code = 'booking_confirmation'`
+  ).get();
+  assert.ok(confirmLog, 'booking_confirmation doit être envoyé dès que les 2 codes sont récupérés');
+  assert.equal(confirmLog.to_user_id, memberId);
+});
+
+test('Admin Planning : /codes/regenerate, /codes/preview et /codes/send', async () => {
+  db.prepare(`DELETE FROM email_log`).run();
+  db.prepare(`DELETE FROM reservations`).run();
+
+  // Cas 1 : /codes/regenerate régénère les codes sans envoyer d'e-mail.
+  const regenResId = createReservation({
+    hoursFromNowStart: 48,
+    hoursFromNowEnd: 50,
+    voucherCode: null,
+    accessPin: null,
+  });
+
+  unifiHandler = async ({ method, path: p }) => {
+    if (method === 'POST' && p === '/proxy/network/integration/v1/sites/site-1/hotspot/vouchers') {
+      return { status: 201, body: { data: [{ id: 'v-regen', code: '9999900000' }] } };
+    }
+    return { status: 404, body: {} };
+  };
+  accessHandler = async ({ method, path: p }) => {
+    if (method === 'POST' && p === '/api/v1/developer/visitors') {
+      return { status: 200, body: { code: 'SUCCESS', data: { id: 'vis-regen' } } };
+    }
+    if (method === 'POST' && p === '/api/v1/developer/credentials/pin_codes') {
+      return { status: 200, body: { code: 'SUCCESS', data: '135790' } };
+    }
+    if (method === 'PUT' && p === '/api/v1/developer/visitors/vis-regen/pin_codes') {
+      return { status: 200, body: { code: 'SUCCESS', data: {} } };
+    }
+    return { status: 404, body: {} };
+  };
+
+  const regenRes = await fetch(`${apiBase}/api/admin/reservations/${regenResId}/codes/regenerate`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-test-uid': String(adminId) },
+    body: JSON.stringify({}),
+  });
+  assert.equal(regenRes.status, 200);
+  const regenBody = await regenRes.json();
+  assert.equal(regenBody.complete, true);
+  assert.equal(regenBody.reservation.voucher_code, '99999-00000');
+  assert.equal(regenBody.reservation.access_pin, '135790');
+  assert.equal(
+    db.prepare(`SELECT COUNT(*) AS c FROM email_log`).get().c,
+    0,
+    '/codes/regenerate ne doit envoyer aucun e-mail'
+  );
+
+  // Cas 2 : /codes/preview et /codes/send sur une réservation sans codes.
+  const manualResId = createReservation({
+    hoursFromNowStart: 52,
+    hoursFromNowEnd: 54,
+    voucherCode: null,
+    accessPin: null,
+  });
+
+  // Preview avec codes saisis : renvoie { subject, html } sans rien enregistrer ni envoyer.
+  const previewRes = await fetch(`${apiBase}/api/admin/reservations/${manualResId}/codes/preview`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-test-uid': String(adminId) },
+    body: JSON.stringify({ access_pin: '778899', voucher_code: '55555-66666' }),
+  });
+  assert.equal(previewRes.status, 200);
+  const previewBody = await previewRes.json();
+  assert.ok(typeof previewBody.subject === 'string' && previewBody.subject.length > 0);
+  assert.ok(typeof previewBody.html === 'string' && previewBody.html.includes('778899'));
+  assert.ok(previewBody.html.includes('55555-66666'));
+
+  const afterPreviewRow = db.prepare(`SELECT access_pin, voucher_code FROM reservations WHERE id = ?`).get(manualResId);
+  assert.equal(afterPreviewRow.access_pin, null, '/codes/preview ne doit rien persister en base');
+  assert.equal(afterPreviewRow.voucher_code, null, '/codes/preview ne doit rien persister en base');
+  assert.equal(
+    db.prepare(`SELECT COUNT(*) AS c FROM email_log`).get().c,
+    0,
+    '/codes/preview ne doit envoyer aucun e-mail'
+  );
+
+  // /codes/send avec un seul code → 409 CODES_INCOMPLETS.
+  const incompleteRes = await fetch(`${apiBase}/api/admin/reservations/${manualResId}/codes/send`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-test-uid': String(adminId) },
+    body: JSON.stringify({ access_pin: '778899' }),
+  });
+  assert.equal(incompleteRes.status, 409);
+  const incompleteBody = await incompleteRes.json();
+  assert.equal(incompleteBody.error, 'CODES_INCOMPLETS');
+  assert.equal(incompleteBody.missingWifi, true);
+  assert.equal(incompleteBody.missingAccess, false);
+  assert.equal(
+    db.prepare(`SELECT COUNT(*) AS c FROM email_log WHERE template_code = 'booking_confirmation'`).get().c,
+    0
+  );
+
+  // /codes/send avec les deux codes → 200, persiste en base et envoie booking_confirmation.
+  const completeRes = await fetch(`${apiBase}/api/admin/reservations/${manualResId}/codes/send`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-test-uid': String(adminId) },
+    body: JSON.stringify({ access_pin: '778899', voucher_code: '55555-66666' }),
+  });
+  assert.equal(completeRes.status, 200);
+  const completeBody = await completeRes.json();
+  assert.equal(completeBody.ok, true);
+  assert.equal(completeBody.reservation.access_pin, '778899');
+  assert.equal(completeBody.reservation.voucher_code, '55555-66666');
+
+  const persisted = db.prepare(`SELECT access_pin, voucher_code FROM reservations WHERE id = ?`).get(manualResId);
+  assert.equal(persisted.access_pin, '778899');
+  assert.equal(persisted.voucher_code, '55555-66666');
+
+  const sentLog = db.prepare(
+    `SELECT template_code, to_user_id FROM email_log WHERE template_code = 'booking_confirmation' ORDER BY id DESC LIMIT 1`
+  ).get();
+  assert.ok(sentLog, 'booking_confirmation doit être envoyé après /codes/send complet');
+  assert.equal(sentLog.to_user_id, memberId);
 });

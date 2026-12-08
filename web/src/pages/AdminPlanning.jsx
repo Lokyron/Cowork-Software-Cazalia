@@ -85,7 +85,7 @@ export default function AdminPlanning() {
         <ReservationDetail
           reservation={selected}
           onClose={() => setSelected(null)}
-          onChanged={() => { load(); setSelected(null); }}
+          onChanged={(opts) => { load(); if (!opts?.keepOpen) setSelected(null); }}
         />
       )}
 

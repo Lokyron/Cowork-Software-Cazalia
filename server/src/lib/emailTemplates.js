@@ -387,6 +387,20 @@ export const INTERNAL_TEMPLATES = {
       + (hasPaymentIntent ? `<li><strong>Paiement Stripe&nbsp;:</strong> {{payment_intent}}</li>` : '')
       + `</ul>`,
   },
+  missing_codes_alert: {
+    subject: 'Action requise : codes manquants - {{space_name}} ({{ref}})',
+    body: () => H1('Validation manuelle requise (codes manquants)')
+      + `<p style="margin:0 0 16px;line-height:1.6;">Une réservation vient d'être confirmée, mais la génération automatique des codes d'accès est incomplète. `
+      + `<strong>L'e-mail de confirmation client n'a pas été envoyé</strong>.</p>`
+      + field('Réservation', '{{ref}}')
+      + field('Client', '{{member_name}} ({{member_email}})')
+      + field('Espace', '{{space_name}}')
+      + field('Créneau', '{{slot}}')
+      + field('Code(s) manquant(s)', '{{missing_label}}')
+      + field('Code porte (Access)', '{{access_status}}')
+      + field('Code Wi-Fi (UniFi)', '{{wifi_status}}')
+      + `<p style="margin:16px 0 0;line-height:1.6;">Ouvrez le <strong>Planning</strong> dans l'espace administrateur, cliquez sur cette réservation, renseignez ou régénérez les codes manquants, prévisualisez puis envoyez l'e-mail de confirmation.</p>`,
+  },
 };
 
 export { voucherBox, accessBox, btn, btnGhost, fallbackLink, ctaStack };

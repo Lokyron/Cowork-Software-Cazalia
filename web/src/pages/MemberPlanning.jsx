@@ -6,6 +6,7 @@ import GoogleCalendarLink from '../components/GoogleCalendarLink.jsx';
 import WeekGrid from '../components/WeekGrid.jsx';
 import BookingModal from '../components/BookingModal.jsx';
 import VoucherBlock from '../components/VoucherBlock.jsx';
+import AccessPinBlock from '../components/AccessPinBlock.jsx';
 import CancelConfirm from '../components/CancelConfirm.jsx';
 
 export default function MemberPlanning() {
@@ -107,6 +108,7 @@ export default function MemberPlanning() {
                 <tr><td className="muted">Montant</td><td style={{ textAlign: 'right' }}>{eur(selected.price_cents)}</td></tr>
               </tbody>
             </table>
+            <AccessPinBlock reservation={selected} />
             <VoucherBlock reservation={selected} />
             <div className="flex-between">
               <GoogleCalendarLink reservation={selected} />

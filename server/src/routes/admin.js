@@ -15,7 +15,13 @@ import {
 import { toUtcIso } from '../lib/time.js';
 import { ensureVoucherForReservation, revokeVoucherForReservation } from '../lib/unifi.js';
 import { ensureAccessPinForReservation, revokeAccessForReservation } from '../lib/unifiAccess.js';
-import { listReservationsMissingCodes, regenerateReservationCodes } from '../lib/codeRecovery.js';
+import {
+  listReservationsMissingCodes,
+  regenerateReservationCodes,
+  finalizeReservationCodesAndNotify,
+  saveManualCodes,
+  hasCompleteCodes,
+} from '../lib/codeRecovery.js';
 import { addHold, listCart, removeHold, checkoutFree } from '../lib/cart.js';
 import { listStalePendingOrders, getPendingOrder, fulfillOrder, attachReceipt, abandonOrder } from '../lib/orders.js';
 import { retrieveCheckoutSession, getReceiptUrl } from '../lib/stripe.js';
@@ -23,7 +29,7 @@ import { requireAdmin, sendBusinessError } from '../middleware.js';
 import { config } from '../config.js';
 import { adminSetPassword, createResetToken } from '../lib/passwords.js';
 import { adminUpdateUser, adminCreateUser, deleteUserAccount } from '../lib/users.js';
-import { sendPasswordResetEmail, sendReservationNotification, sendBookingConfirmation } from '../lib/mailer.js';
+import { sendPasswordResetEmail, sendReservationNotification, sendBookingConfirmation, previewBookingConfirmation, sendMissingCodesAlert } from '../lib/mailer.js';
 import { defaultSpaceContent } from '../lib/spaceContent.js';
 import { safeName, purgeSpaceFrame } from '../lib/media.js';
 import { getDashboardStats } from '../lib/dashboard.js';
@@ -241,8 +247,7 @@ adminRouter.post('/members/:id/reservations', async (req, res) => {
     // de confirmation se font hors réponse (best-effort), sans bloquer l'admin.
     res.status(201).json(result);
     (async () => {
-      await Promise.allSettled((result.reservations || []).flatMap((r) => [ensureVoucherForReservation(r.reservationId), ensureAccessPinForReservation(r.reservationId)]));
-      (result.reservations || []).forEach((r) => sendBookingConfirmation(r.reservationId).catch(() => {}));
+      await Promise.all((result.reservations || []).map((r) => finalizeReservationCodesAndNotify(r.reservationId).catch(() => {})));
     })();
   } catch (err) {
     sendBusinessError(res, err, 400, err.slotIndex != null ? { slot_index: err.slotIndex } : undefined);
@@ -273,13 +278,7 @@ adminRouter.post('/reservations', async (req, res) => {
     // Réponse immédiate : le post-traitement réseau (voucher Wi-Fi + PIN de porte,
     // en parallèle) et l'e-mail de confirmation ne bloquent plus l'action admin.
     res.status(201).json(result);
-    (async () => {
-      await Promise.allSettled([
-        ensureVoucherForReservation(result.reservationId),
-        ensureAccessPinForReservation(result.reservationId),
-      ]);
-      sendBookingConfirmation(result.reservationId).catch(() => {});
-    })();
+    finalizeReservationCodesAndNotify(result.reservationId).catch(() => {});
   } catch (err) {
     sendBusinessError(res, err);
   }
@@ -555,13 +554,25 @@ adminRouter.patch('/reservations/:id', async (req, res) => {
 
     let notifyResult = null;
     if (notify && changed.length) {
-      notifyResult = await sendReservationNotification({
-        to: reservation.member_email,
-        displayName: reservation.member_name,
-        action: changed.includes('horaire') ? 'modification' : 'note',
-        reservation,
-        previous: previousSlot,
-      });
+      if (changed.includes('horaire')) {
+        const state = hasCompleteCodes(reservation);
+        if (!state.complete) {
+          await sendMissingCodesAlert(id, {
+            missingWifi: state.missingWifi,
+            missingAccess: state.missingAccess,
+          }).catch(() => {});
+          notifyResult = { sent: false, reason: 'CODES_INCOMPLETS' };
+        }
+      }
+      if (!notifyResult) {
+        notifyResult = await sendReservationNotification({
+          to: reservation.member_email,
+          displayName: reservation.member_name,
+          action: changed.includes('horaire') ? 'modification' : 'note',
+          reservation,
+          previous: previousSlot,
+        });
+      }
     }
     res.json({ ok: true, changed, reservation, notify: notifyResult });
   } catch (err) {
@@ -619,6 +630,70 @@ adminRouter.post('/reservations/:id/resend-codes', async (req, res) => {
   }
 });
 
+// Tente une régénération automatique des codes manquants SANS envoyer l'e-mail,
+// afin que l'admin puisse vérifier visuellement et prévisualiser avant l'envoi.
+adminRouter.post('/reservations/:id/codes/regenerate', async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    const reservation = getReservationDetail(id);
+    if (!reservation) return res.status(404).json({ error: 'RESA_INTROUVABLE' });
+    if (reservation.status !== 'confirmed') return res.status(409).json({ error: 'RESA_NON_CONFIRMEE' });
+    const result = await regenerateReservationCodes(id, { resendEmail: false });
+    securityEvent('admin_codes_regeneres', { reservation: id, par: req.user.id, ...result.recovered });
+    res.json({ ...result, reservation: getReservationDetail(id) });
+  } catch (err) {
+    sendBusinessError(res, err);
+  }
+});
+
+// Prévisualise l'e-mail de confirmation avec les codes actuels ou saisis.
+adminRouter.post('/reservations/:id/codes/preview', (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    const b = req.body || {};
+    const preview = previewBookingConfirmation(id, {
+      voucherCode: b.voucher_code,
+      accessPin: b.access_pin,
+    });
+    if (!preview) return res.status(404).json({ error: 'RESA_INTROUVABLE' });
+    res.json(preview);
+  } catch (err) {
+    sendBusinessError(res, err);
+  }
+});
+
+// Enregistre les codes saisis manuellement (si fournis) et envoie l'e-mail de
+// confirmation complet au membre (refuse si un code requis reste manquant).
+adminRouter.post('/reservations/:id/codes/send', async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    const reservation = getReservationDetail(id);
+    if (!reservation) return res.status(404).json({ error: 'RESA_INTROUVABLE' });
+    if (reservation.status !== 'confirmed') return res.status(409).json({ error: 'RESA_NON_CONFIRMEE' });
+
+    const b = req.body || {};
+    const saved = saveManualCodes(id, {
+      voucherCode: b.voucher_code,
+      accessPin: b.access_pin,
+      actorUserId: req.user.id,
+    });
+    if (!saved?.complete) {
+      return res.status(409).json({
+        error: 'CODES_INCOMPLETS',
+        message: 'Renseignez le code porte et le code Wi-Fi avant d’envoyer la confirmation.',
+        missingWifi: Boolean(saved?.missingWifi),
+        missingAccess: Boolean(saved?.missingAccess),
+      });
+    }
+
+    const email = await sendBookingConfirmation(id);
+    securityEvent('admin_codes_envoyes', { reservation: id, par: req.user.id, sent: Boolean(email?.sent) });
+    res.json({ ok: true, reservation: getReservationDetail(id), email });
+  } catch (err) {
+    sendBusinessError(res, err);
+  }
+});
+
 // ── Réconciliation des paiements « en attente » ──────────────────────────────
 // Une commande reste 'pending' si le webhook Stripe n'a jamais abouti (endpoint
 // mal configuré, panne). Le membre a potentiellement payé sans obtenir sa
@@ -657,9 +732,7 @@ adminRouter.post('/orders/:id/reconcile', async (req, res) => {
     const r = fulfillOrder(order.session_id, paymentIntent, amountPaidCents);
     securityEvent('stripe_reconciliation', { session: order.session_id, created: r.created?.length || 0, par: req.user.id });
     for (const id of r.created || []) {
-      await ensureVoucherForReservation(id).catch(() => {});
-      await ensureAccessPinForReservation(id).catch(() => {});
-      sendBookingConfirmation(id).catch(() => {});
+      await finalizeReservationCodesAndNotify(id).catch(() => {});
     }
     if (r.created?.length) getReceiptUrl(paymentIntent).then((url) => attachReceipt(order.session_id, url)).catch(() => {});
     res.json({ reconciled: true, created: r.created?.length || 0, status: session.payment_status });

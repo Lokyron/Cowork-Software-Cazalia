@@ -615,6 +615,40 @@ export async function sendBookingConfirmation(reservationId) {
 }
 
 /**
+ * Prévisualise l'e-mail de confirmation d'une réservation sans l'envoyer.
+ * Permet à l'administrateur de vérifier visuellement le rendu (avec les codes
+ * saisis manuellement ou régénérés) avant de déclencher l'envoi.
+ *
+ * @param {number} reservationId
+ * @param {{voucherCode?: string, accessPin?: string}} [overrides]
+ * @returns {{subject: string, html: string, wifi_voucher: string, access_pin: string} | null}
+ */
+export function previewBookingConfirmation(reservationId, { voucherCode, accessPin } = {}) {
+  const r = getResFullStmt.get(reservationId);
+  if (!r) return null;
+  const effective = {
+    ...r,
+    ...(voucherCode !== undefined ? { voucher_code: String(voucherCode ?? '').trim() } : {}),
+    ...(accessPin !== undefined ? { access_pin: String(accessPin ?? '').trim() } : {}),
+  };
+  const firstName = (r.member_name || '').split(' ')[0] || r.member_name || '';
+  const vars = {
+    client_name: r.member_name || '',
+    first_name: firstName,
+    dashboard_url: `${baseUrl()}/mon-espace`,
+    ...reservationVars(effective),
+  };
+  const rendered = renderTemplate('booking_confirmation', vars);
+  if (!rendered) return null;
+  return {
+    subject: rendered.subject,
+    html: rendered.html,
+    wifi_voucher: vars.wifi_voucher,
+    access_pin: vars.access_pin,
+  };
+}
+
+/**
  * E-mail de déplacement d'une réservation. Met en évidence l'ancien créneau face
  * au nouveau : l'appelant transmet les anciens horaires (perdus après le move).
  *
@@ -709,6 +743,47 @@ export async function sendRefundRequestToAdmin(reservationId, { amount } = {}) {
     results.push(await sendMail({ to, subject: s, html, templateCode: 'refund_request' }));
   }
   return { sent: results.some((x) => x?.sent), results };
+}
+
+/**
+ * Alerte le gestionnaire (`config.codesAlertEmail`, par défaut `contact@cazalia.fr`)
+ * lorsqu'une réservation confirmée n'a pas pu obtenir son code porte et/ou son
+ * voucher Wi-Fi et nécessite une validation manuelle dans le planning.
+ *
+ * @param {number} reservationId
+ * @param {{missingWifi?: boolean, missingAccess?: boolean}} [opts]
+ */
+export async function sendMissingCodesAlert(reservationId, { missingWifi = false, missingAccess = false } = {}) {
+  const r = getResFullStmt.get(reservationId);
+  if (!r) {
+    logSkipped({ toEmail: `reservation#${reservationId}`, templateCode: 'missing_codes_alert', reason: 'RESA_INTROUVABLE' });
+    return { sent: false, reason: 'RESA_INTROUVABLE' };
+  }
+  const to = String(config.codesAlertEmail || '').trim();
+  if (!to) {
+    logSkipped({ toEmail: '', templateCode: 'missing_codes_alert', reason: 'AUCUN_DESTINATAIRE' });
+    return { sent: false, reason: 'AUCUN_DESTINATAIRE' };
+  }
+  const missing = [];
+  if (missingAccess) missing.push('Code porte (Access)');
+  if (missingWifi) missing.push('Code Wi-Fi (UniFi)');
+  const tpl = INTERNAL_TEMPLATES.missing_codes_alert;
+  const { subject: s, html } = renderRaw(
+    tpl.subject,
+    tpl.body(),
+    {
+      ref: r.ref || `#${r.id}`,
+      member_name: r.member_name || '',
+      member_email: r.member_email || '',
+      space_name: r.space_name || '',
+      slot: `${fmtDate(r.start_at)} ${fmtTime(r.start_at)} - ${fmtTime(r.end_at)}`,
+      missing_label: missing.join(' + ') || 'Code(s) manquant(s)',
+      access_status: r.access_pin && String(r.access_pin).trim() ? `OK (${r.access_pin})` : 'MANQUANT',
+      wifi_status: r.voucher_code && String(r.voucher_code).trim() ? `OK (${r.voucher_code})` : 'MANQUANT',
+    },
+    { footer: 'internal' },
+  );
+  return sendMail({ to, subject: s, html, templateCode: 'missing_codes_alert' });
 }
 
 // ── Compat / réutilisés par les routes existantes ────────────────────────────

@@ -15,9 +15,7 @@ import { createBookingCheckoutSession, expireCheckoutSession } from './stripe.js
 import { createPendingOrder, abandonPendingOrders } from './orders.js';
 import { validatePromoForItems, computeDiscountForItems, recordPromoUsage } from './promos.js';
 import { getStripe } from './settings.js';
-import { ensureVoucherForReservation } from './unifi.js';
-import { ensureAccessPinForReservation } from './unifiAccess.js';
-import { sendBookingConfirmation } from './mailer.js';
+import { finalizeReservationCodesAndNotify } from './codeRecovery.js';
 import {
   getActiveSpace, resolveSeats, priceCents, validateSlot, withinOpeningHours, availableSeats, insertReservation,
 } from './booking.js';
@@ -257,13 +255,7 @@ const checkoutCoveredTx = db.transaction((userId, holds, promo = null, perItemDi
 
 async function checkoutCovered(userId, holds, promo = null, perItemDiscounts = []) {
   const result = checkoutCoveredTx(userId, holds, promo, perItemDiscounts);
-  await Promise.allSettled(
-    result.reservations.flatMap((r) => [
-      ensureVoucherForReservation(r.reservationId),
-      ensureAccessPinForReservation(r.reservationId),
-    ]),
-  );
-  result.reservations.forEach((r) => sendBookingConfirmation(r.reservationId).catch(() => {}));
+  await Promise.all(result.reservations.map((r) => finalizeReservationCodesAndNotify(r.reservationId).catch(() => {})));
   return { free: true, ...result };
 }
 
@@ -282,13 +274,7 @@ async function checkoutCovered(userId, holds, promo = null, perItemDiscounts = [
  */
 export async function checkoutFree(userId) {
   const result = checkout(userId); // crée les réservations gratuites (transaction)
-  await Promise.allSettled(
-    result.reservations.flatMap((r) => [
-      ensureVoucherForReservation(r.reservationId),
-      ensureAccessPinForReservation(r.reservationId),
-    ]),
-  );
-  result.reservations.forEach((r) => sendBookingConfirmation(r.reservationId).catch(() => {}));
+  await Promise.all(result.reservations.map((r) => finalizeReservationCodesAndNotify(r.reservationId).catch(() => {})));
   return { free: true, ...result };
 }
 
