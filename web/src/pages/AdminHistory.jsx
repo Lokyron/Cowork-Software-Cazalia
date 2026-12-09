@@ -145,6 +145,7 @@ export default function AdminHistory() {
                       </td>
                       <td>
                         <strong>{r.space_name}</strong>
+                        {r.seats > 1 && <span className="muted" style={{ fontSize: 12, marginLeft: 6 }}>· {r.seats} places</span>}
                         <div className="muted" style={{ fontSize: 12 }}>
                           {fmtDateTime(r.start_at)} → {fmtDateTime(r.end_at)}
                         </div>
@@ -181,7 +182,9 @@ export default function AdminHistory() {
                     </span>
                     <StatusBadge r={r} />
                   </div>
-                  <div className="history-mobile-space">{r.space_name}</div>
+                  <div className="history-mobile-space">
+                    {r.space_name}{r.seats > 1 ? ` · ${r.seats} places` : ''}
+                  </div>
                   <div className="history-mobile-slot">
                     {fmtDateTime(r.start_at)} → {fmtDateTime(r.end_at)}
                   </div>

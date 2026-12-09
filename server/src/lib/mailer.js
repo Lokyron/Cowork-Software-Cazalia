@@ -566,6 +566,9 @@ export function reservationPricingRows(r) {
   }
 
   const rows = [];
+  if (Number(r.seats) > 1) {
+    rows.push(priceRow('Places', `${r.seats} places`, { bold: false }));
+  }
   const hasPromo = Boolean(
     r.promo_code && (Number(r.promo_discount_cents) > 0 || (r.paid_cents === 0 && Number(r.price_cents) > 0))
   );
@@ -593,6 +596,8 @@ export function reservationVars(r) {
   return {
     ref: r.ref || '',
     space_name: r.space_name,
+    seats: String(r.seats ?? 1),
+    seats_label: Number(r.seats) > 1 ? `${r.seats} places` : '1 place',
     booking_date: fmtDate(r.start_at),
     booking_time: `${fmtTime(r.start_at)} - ${fmtTime(r.end_at)}`,
     price,
