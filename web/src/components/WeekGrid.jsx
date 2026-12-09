@@ -40,7 +40,7 @@ const hm = (min) => `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(m
 // Grille hebdomadaire réutilisable. `events` : réservations (avec start_at/end_at).
 // `renderEvent(ev)` → { color, tooltip, main, sub }. `onSelectSlot({date,startHM,endHM})`
 // est appelé au relâchement d'un drag (ou d'un clic simple = 1 h) si fourni.
-export default function WeekGrid({ days, today, events, renderEvent, onEventClick, onSelectSlot }) {
+export default function WeekGrid({ days, today, events, closedDays, renderEvent, onEventClick, onSelectSlot }) {
   const [sel, setSel] = useState(null);   // { day, from, to } en minutes
   const drag = useRef(null);
 
@@ -96,12 +96,20 @@ export default function WeekGrid({ days, today, events, renderEvent, onEventClic
       <div className="cal-scroll">
         <div className="cal-head">
           <div className="cal-gutter-h" />
-          {days.map((d) => (
-            <div key={d} className={`cal-dayhead ${d === today ? 'today' : ''}`}>
-              <span className="cal-dow">{weekdayLabel(d)}</span>
-              <span className="cal-dnum">{dayNumLabel(d)}</span>
-            </div>
-          ))}
+          {days.map((d) => {
+            const closedReason = closedDays?.[d];
+            return (
+              <div
+                key={d}
+                className={`cal-dayhead ${d === today ? 'today' : ''} ${closedReason ? 'closed' : ''}`}
+                title={closedReason || undefined}
+              >
+                <span className="cal-dow">{weekdayLabel(d)}</span>
+                <span className="cal-dnum">{dayNumLabel(d)}</span>
+                {closedReason && <span className="cal-closed-tag">Fermé</span>}
+              </div>
+            );
+          })}
         </div>
 
         <div className="cal-body" style={{ height: hours.length * HOUR_PX }}>
@@ -114,8 +122,13 @@ export default function WeekGrid({ days, today, events, renderEvent, onEventClic
           {days.map((d) => {
             const evs = byDay[d] || [];
             const layout = layoutDay(evs);
+            const isClosed = Boolean(closedDays?.[d]);
             return (
-              <div key={d} className={`cal-col ${onSelectSlot ? 'cal-col-book' : ''}`} onMouseDown={(e) => onDown(d, e)}>
+              <div
+                key={d}
+                className={`cal-col ${onSelectSlot ? 'cal-col-book' : ''} ${isClosed ? 'cal-col-closed' : ''}`}
+                onMouseDown={(e) => onDown(d, e)}
+              >
                 {hours.map((h) => <div key={h} className="cal-slot" style={{ height: HOUR_PX }} />)}
 
                 {sel && sel.day === d && sel.to > sel.from && (

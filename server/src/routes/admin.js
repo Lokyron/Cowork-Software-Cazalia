@@ -12,7 +12,8 @@ import {
   listMemberReservationHistory,
   getReservationHistoryDetail,
 } from '../lib/booking.js';
-import { toUtcIso } from '../lib/time.js';
+import { toUtcIso, parisDateKey } from '../lib/time.js';
+import { listClosures, listClosuresOverlapping, createClosure, deleteClosure } from '../lib/closures.js';
 import { ensureVoucherForReservation, revokeVoucherForReservation } from '../lib/unifi.js';
 import { ensureAccessPinForReservation, revokeAccessForReservation } from '../lib/unifiAccess.js';
 import {
@@ -198,10 +199,51 @@ adminRouter.get('/planning', (req, res) => {
     const to = req.query.to
       ? toUtcIso(req.query.to)
       : new Date(Date.now() + 7 * 86_400_000).toISOString();
-    res.json({ from, to, reservations: listPlanning({ from, to }) });
+    const fromKey = parisDateKey(from);
+    const toKey = parisDateKey(new Date(Math.max(Date.parse(from), Date.parse(to) - 1)));
+    res.json({
+      from,
+      to,
+      reservations: listPlanning({ from, to }),
+      closures: listClosuresOverlapping(fromKey, toKey),
+    });
   } catch (err) {
     sendBusinessError(res, err);
   }
+});
+
+// ── Fermetures exceptionnelles (jours ponctuels ou périodes) ─────────────────
+adminRouter.get('/closures', (_req, res) => {
+  res.json({ closures: listClosures() });
+});
+
+adminRouter.post('/closures', (req, res) => {
+  try {
+    const { closure, conflicting_reservations } = createClosure({
+      startDate: req.body?.start_date,
+      endDate: req.body?.end_date ?? null,
+      reason: req.body?.reason ?? null,
+      createdBy: req.user.id,
+    });
+    securityEvent('admin_fermeture_creee', {
+      adminId: req.user.id,
+      closureId: closure.id,
+      start_date: closure.start_date,
+      end_date: closure.end_date,
+      ip: req.ip,
+    });
+    res.status(201).json({ closure, conflicting_reservations });
+  } catch (err) {
+    sendBusinessError(res, err);
+  }
+});
+
+adminRouter.delete('/closures/:id', (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id < 1) return res.status(400).json({ error: 'CHAMPS_INVALIDES' });
+  if (!deleteClosure(id)) return res.status(404).json({ error: 'FERMETURE_INTROUVABLE' });
+  securityEvent('admin_fermeture_supprimee', { adminId: req.user.id, closureId: id, ip: req.ip });
+  res.json({ ok: true });
 });
 
 // ── Membres ──────────────────────────────────────────────────────────────────

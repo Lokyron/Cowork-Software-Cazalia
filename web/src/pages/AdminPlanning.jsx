@@ -5,8 +5,10 @@ import ReservationDetail from '../components/ReservationDetail.jsx';
 import WeekGrid from '../components/WeekGrid.jsx';
 import BookingModal from '../components/BookingModal.jsx';
 import AdminCartModal from '../components/AdminCartModal.jsx';
+import ClosuresModal from '../components/ClosuresModal.jsx';
 import {
   IconCalendar,
+  IconCalendarOff,
   IconCreditCard,
   IconFileText,
   IconPlus,
@@ -15,20 +17,31 @@ import {
 export default function AdminPlanning() {
   const [weekStart, setWeekStart] = useState(() => startOfWeekStr(todayStr()));
   const [reservations, setReservations] = useState([]);
+  const [closures, setClosures] = useState([]);
   const [selected, setSelected] = useState(null);   // réservation ouverte (détail)
   const [booking, setBooking] = useState(null);      // { date, startHM, endHM } | {} pour la modale
   const [cart, setCart] = useState(false);           // modale panier multi-espaces
+  const [showClosures, setShowClosures] = useState(false);
 
   const load = useCallback(async () => {
     const from = parisLocalToUtcIso(weekStart, '00:00');
     const to = parisLocalToUtcIso(addDaysStr(weekStart, 7), '00:00');
     const r = await api.get(`/admin/planning?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`);
     setReservations(r.reservations);
+    setClosures(r.closures || []);
   }, [weekStart]);
   useEffect(() => { load(); }, [load]);
 
   const days = useMemo(() => Array.from({ length: 7 }, (_, i) => addDaysStr(weekStart, i)), [weekStart]);
   const today = todayStr();
+  const closedDays = useMemo(() => {
+    const map = {};
+    for (const d of days) {
+      const c = closures.find((x) => x.start_date <= d && d <= x.end_date);
+      if (c) map[d] = c.reason || 'Fermeture exceptionnelle';
+    }
+    return map;
+  }, [days, closures]);
 
   const goToday = () => setWeekStart(startOfWeekStr(todayStr()));
   const prev = () => setWeekStart((w) => addDaysStr(w, -7));
@@ -60,6 +73,9 @@ export default function AdminPlanning() {
           <button type="button" className="outline small" onClick={() => setCart(true)}>
             <IconCreditCard size={15} /> Panier
           </button>
+          <button type="button" className="outline small" onClick={() => setShowClosures(true)}>
+            <IconCalendarOff size={15} /> Fermetures
+          </button>
           <button type="button" className="outline small" onClick={prev} aria-label="Semaine précédente">‹</button>
           <button type="button" className="outline small" onClick={goToday}>
             <IconCalendar size={14} /> Aujourd'hui
@@ -72,6 +88,7 @@ export default function AdminPlanning() {
         days={days}
         today={today}
         events={reservations}
+        closedDays={closedDays}
         renderEvent={renderEvent}
         onEventClick={setSelected}
         onSelectSlot={(slot) => setBooking(slot)}
@@ -100,6 +117,10 @@ export default function AdminPlanning() {
 
       {cart && (
         <AdminCartModal onClose={() => setCart(false)} onCreated={() => load()} />
+      )}
+
+      {showClosures && (
+        <ClosuresModal onClose={() => setShowClosures(false)} onChanged={() => load()} />
       )}
     </div>
   );

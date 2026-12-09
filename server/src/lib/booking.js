@@ -4,6 +4,7 @@ import { fail } from './errors.js';
 import {
   billedHours, toUtcIso, isBeforeRefundWindow, parisWeekday, parisMinutes, parisDateKey, parisLocalToUtcIso,
 } from './time.js';
+import { isDateClosed, listClosuresOverlapping } from './closures.js';
 
 /**
  * Indique si un créneau tient entièrement dans les horaires d'ouverture.
@@ -16,6 +17,7 @@ import {
  * @returns {boolean} `true` si le créneau est intégralement dans une plage d'ouverture.
  */
 export function withinOpeningHours(startIso, endIso) {
+  if (isDateClosed(parisDateKey(startIso))) return false;
   const ranges = config.openingHours?.[parisWeekday(startIso)] || [];
   const s = parisMinutes(startIso);
   let e = parisMinutes(endIso);
@@ -251,10 +253,16 @@ export function monthAvailability(spaceId, monthRaw, opts = {}) {
   const todayKey = parisDateKey(now);
   const mm = String(month).padStart(2, '0');
   const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  const monthClosures = listClosuresOverlapping(
+    `${year}-${mm}-01`,
+    `${year}-${mm}-${String(daysInMonth).padStart(2, '0')}`
+  );
+  const isDayClosed = (dateKey) => monthClosures.some((c) => c.start_date <= dateKey && dateKey <= c.end_date);
   const days = [];
   for (let d = 1; d <= daysInMonth; d += 1) {
     const date = `${year}-${mm}-${String(d).padStart(2, '0')}`;
     if (date < todayKey) { days.push({ date, status: 'past', seats_left: null }); continue; }
+    if (isDayClosed(date)) { days.push({ date, status: 'closed', seats_left: null }); continue; }
     const weekday = new Date(Date.UTC(year, month - 1, d)).getUTCDay();
     const results = windowsFor(weekday, tarifType, slot).map(([a, b]) =>
       evaluate(Date.parse(parisLocalToUtcIso(year, month, d, a)), Date.parse(parisLocalToUtcIso(year, month, d, b))));

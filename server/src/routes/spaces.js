@@ -2,7 +2,8 @@ import { Router } from 'express';
 import { db } from '../db.js';
 import { spaceAvailability, getActiveSpace, monthAvailability } from '../lib/booking.js';
 import { effectivePricing, isOnlineBookable } from '../lib/pricing.js';
-import { toUtcIso } from '../lib/time.js';
+import { toUtcIso, parisDateKey } from '../lib/time.js';
+import { listClosuresOverlapping, parseDateKey } from '../lib/closures.js';
 import { config } from '../config.js';
 import { getArrival } from '../lib/settings.js';
 import { getFrames } from '../lib/media.js';
@@ -21,6 +22,22 @@ export const spacesRouter = Router();
 spacesRouter.get('/config', (_req, res) => {
   const arrival = getArrival();
   res.json({ openingHours: config.openingHours, wifi_ssid: arrival.wifi_ssid, arrival_instructions: arrival.instructions });
+});
+
+/**
+ * GET /api/closures?from=YYYY-MM-DD&to=YYYY-MM-DD - fermetures exceptionnelles
+ * publiques sur une plage de dates (pour l'affichage du planning membre).
+ * @returns 200 `{closures}` · 400 `DATE_INVALIDE`
+ */
+spacesRouter.get('/closures', (req, res) => {
+  try {
+    const from = req.query.from ? parseDateKey(req.query.from) : parisDateKey(new Date());
+    const to = req.query.to ? parseDateKey(req.query.to) : parisDateKey(new Date(Date.now() + 60 * 86_400_000));
+    if (to < from) return res.status(400).json({ error: 'PERIODE_INVALIDE' });
+    res.json({ closures: listClosuresOverlapping(from, to) });
+  } catch (err) {
+    sendBusinessError(res, err);
+  }
 });
 
 /**

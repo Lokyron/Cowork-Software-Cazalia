@@ -12,6 +12,7 @@ import CancelConfirm from '../components/CancelConfirm.jsx';
 export default function MemberPlanning() {
   const [weekStart, setWeekStart] = useState(() => startOfWeekStr(todayStr()));
   const [reservations, setReservations] = useState([]);
+  const [closures, setClosures] = useState([]);
   const [selected, setSelected] = useState(null);
   const [booking, setBooking] = useState(null);
   const [feedback, setFeedback] = useState(null);
@@ -26,6 +27,22 @@ export default function MemberPlanning() {
 
   const days = useMemo(() => Array.from({ length: 7 }, (_, i) => addDaysStr(weekStart, i)), [weekStart]);
   const today = todayStr();
+
+  useEffect(() => {
+    const to = addDaysStr(weekStart, 6);
+    api.get(`/closures?from=${encodeURIComponent(weekStart)}&to=${encodeURIComponent(to)}`)
+      .then((r) => setClosures(r.closures || []))
+      .catch(() => setClosures([]));
+  }, [weekStart]);
+
+  const closedDays = useMemo(() => {
+    const map = {};
+    for (const d of days) {
+      const c = closures.find((x) => x.start_date <= d && d <= x.end_date);
+      if (c) map[d] = c.reason || 'Fermeture exceptionnelle';
+    }
+    return map;
+  }, [days, closures]);
 
   const goToday = () => setWeekStart(startOfWeekStr(todayStr()));
   const prev = () => setWeekStart((w) => addDaysStr(w, -7));
@@ -81,6 +98,7 @@ export default function MemberPlanning() {
         days={days}
         today={today}
         events={reservations}
+        closedDays={closedDays}
         renderEvent={renderEvent}
         onEventClick={setSelected}
         onSelectSlot={(slot) => setBooking(slot)}
