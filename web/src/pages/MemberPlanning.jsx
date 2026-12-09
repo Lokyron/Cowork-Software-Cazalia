@@ -50,12 +50,15 @@ export default function MemberPlanning() {
   const rangeLabel = `${dayNumLabel(weekStart)} - ${dayNumLabel(addDaysStr(weekStart, 6))}`;
 
   const eur = (cents) => ((Number(cents) || 0) / 100).toLocaleString('fr-FR', { style: 'currency', currency: 'EUR' });
-  const renderEvent = (ev) => ({
-    color: ev.space_color,
-    tooltip: `${ev.space_name}, ${parisTimeHM(ev.start_at)}`,
-    main: ev.space_name,
-    sub: eur(ev.price_cents),
-  });
+  const renderEvent = (ev) => {
+    const seatsTag = ev.seats > 1 ? ` · ${ev.seats} places` : '';
+    return {
+      color: ev.space_color,
+      tooltip: `${ev.space_name}${seatsTag}, ${parisTimeHM(ev.start_at)}`,
+      main: `${ev.space_name}${seatsTag}`,
+      sub: eur(ev.price_cents),
+    };
+  };
 
   const cancel = async (id) => {
     if (cancelBusy) return;

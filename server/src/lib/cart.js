@@ -100,6 +100,19 @@ export function purgeExpired() { delExpired.run(new Date().toISOString()); }
  *         `ESPACE_INTROUVABLE`, `HORS_HORAIRES`, `COMPLET`, `PANIER_PLEIN`,
  *         `CRENEAU_INVALIDE`, `CRENEAU_PASSE`, `TARIF_INDISPONIBLE`, `CRENEAU_FORFAIT_INVALIDE`.
  */
+const findSameHold = db.prepare(
+  `SELECT * FROM reservation_holds
+    WHERE user_id = ? AND space_id = ? AND start_at = ? AND end_at = ? AND tarif_type = ?
+      AND expires_at > ? AND allow_overbooking = 0
+    ORDER BY id ASC LIMIT 1`
+);
+const updateMergedHold = db.prepare(
+  `UPDATE reservation_holds
+      SET seats = @seats, cost = @cost, payment_method = @payment_method,
+          quota_days = @quota_days, expires_at = @expires_at
+    WHERE id = @id`
+);
+
 export function addHold(userId, spaceId, startRaw, endRaw, seatsRaw = 1, opts = {}) {
   // Adresse e-mail non confirmée : pas de réservation. Contrôle placé AVANT toute
   // écriture (et hors de la transaction de pose), état relu en base. Le mode admin
@@ -108,13 +121,24 @@ export function addHold(userId, spaceId, startRaw, endRaw, seatsRaw = 1, opts = 
   purgeExpired();
   const space = getActiveSpace(spaceId);
   if (!space) throw fail('ESPACE_INTROUVABLE');
-  if (countActiveHolds.get(userId, new Date().toISOString()).n >= MAX_HOLDS_PER_CART) throw fail('PANIER_PLEIN');
   const { startIso, endIso } = validateSlot(startRaw, endRaw);
   const o = opts || {};
   const tarifType = o.tarifType || 'heure';
   if (!o.ignoreHours && !withinOpeningHours(startIso, endIso)) throw fail('HORS_HORAIRES');
-  const seats = resolveSeats(space, seatsRaw);
-  if (!o.allowOverbooking && availableSeats(spaceId, startIso, endIso) < seats) throw fail('COMPLET');
+  const nowStr = new Date().toISOString();
+  const existing = (!o.allowOverbooking && o.customCostCents == null)
+    ? findSameHold.get(userId, spaceId, startIso, endIso, tarifType, nowStr)
+    : null;
+  if (!existing && countActiveHolds.get(userId, nowStr).n >= MAX_HOLDS_PER_CART) throw fail('PANIER_PLEIN');
+  const requestedSeats = resolveSeats(space, seatsRaw);
+  const totalSeats = existing
+    ? (space.exclusive ? 1 : existing.seats + requestedSeats)
+    : requestedSeats;
+  if (!space.exclusive && totalSeats > space.capacity) throw fail('COMPLET');
+  const seats = resolveSeats(space, totalSeats);
+  if (!o.allowOverbooking && availableSeats(spaceId, startIso, endIso, { excludeHoldId: existing?.id || 0 }) < seats) {
+    throw fail('COMPLET');
+  }
 
   // Deux régimes de tarification :
   //   • ADMIN (opts.adminMode) : prix libre/custom, réservation gratuite hors
@@ -138,6 +162,12 @@ export function addHold(userId, spaceId, startRaw, endRaw, seatsRaw = 1, opts = 
   }
 
   const expiresAt = new Date(Date.now() + HOLD_MINUTES * 60000).toISOString();
+  if (existing) {
+    updateMergedHold.run({
+      id: existing.id, seats, cost, payment_method: paymentMethod, quota_days: quotaDays, expires_at: expiresAt,
+    });
+    return getHoldView.get(existing.id);
+  }
   const info = insertHold.run({
     user_id: userId, space_id: spaceId, start_at: startIso, end_at: endIso, seats, cost, tarif_type: tarifType,
     payment_method: paymentMethod, quota_days: quotaDays,

@@ -48,16 +48,19 @@ export default function AdminPlanning() {
   const next = () => setWeekStart((w) => addDaysStr(w, 7));
   const rangeLabel = `${dayNumLabel(weekStart)} - ${dayNumLabel(addDaysStr(weekStart, 6))}`;
 
-  const renderEvent = (ev) => ({
-    color: ev.space_color,
-    tooltip: `${ev.space_name}, ${ev.member_name}`,
-    main: ev.space_name,
-    sub: ev.note ? (
-      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-        {ev.member_name} <IconFileText size={11} />
-      </span>
-    ) : ev.member_name,
-  });
+  const renderEvent = (ev) => {
+    const seatsTag = ev.seats > 1 ? ` · ${ev.seats} places` : '';
+    return {
+      color: ev.space_color,
+      tooltip: `${ev.space_name}${seatsTag}, ${ev.member_name}`,
+      main: `${ev.space_name}${seatsTag}`,
+      sub: ev.note ? (
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+          {ev.member_name} <IconFileText size={11} />
+        </span>
+      ) : ev.member_name,
+    };
+  };
 
   return (
     <div className="crm-page">

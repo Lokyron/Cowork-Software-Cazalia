@@ -338,7 +338,7 @@ export default function MemberDashboard() {
                 {r.ref && <span className="badge grey" style={{ marginLeft: 8, fontFamily: 'ui-monospace, monospace' }}>{r.ref}</span>}
               </h2>
               <div className="hero-when">{longDate(r.start_at)} · {range(r.start_at, r.end_at)}</div>
-              <div className="muted seats" style={{ marginTop: 4 }}>{eur(r.price_cents)}</div>
+              <div className="muted seats" style={{ marginTop: 4 }}>{r.seats > 1 ? `${r.seats} places · ` : ''}{eur(r.price_cents)}</div>
             </div>
             <div className="hero-actions"><GoogleCalendarLink reservation={r} /></div>
           </div>
@@ -358,7 +358,7 @@ export default function MemberDashboard() {
                 {next.ref && <span className="badge grey" style={{ marginLeft: 8, fontFamily: 'ui-monospace, monospace' }}>{next.ref}</span>}
               </h2>
               <div className="hero-when">{longDate(next.start_at)} · {range(next.start_at, next.end_at)}</div>
-              <div className="muted seats" style={{ marginTop: 4 }}>{eur(next.price_cents)}</div>
+              <div className="muted seats" style={{ marginTop: 4 }}>{next.seats > 1 ? `${next.seats} places · ` : ''}{eur(next.price_cents)}</div>
             </div>
             <div className="hero-actions">
               <GoogleCalendarLink reservation={next} />
@@ -401,7 +401,7 @@ export default function MemberDashboard() {
                       <span className="dot" style={{ background: r.space_color }} /><strong>{r.space_name}</strong>
                       {r.ref && <span className="badge grey" style={{ marginLeft: 8, fontFamily: 'ui-monospace, monospace' }}>{r.ref}</span>}
                     </div>
-                    <div className="muted seats">{fmtDateTime(r.start_at)} → {fmtDateTime(r.end_at)} · {eur(r.price_cents)}</div>
+                    <div className="muted seats">{fmtDateTime(r.start_at)} → {fmtDateTime(r.end_at)} · {r.seats > 1 ? `${r.seats} places · ` : ''}{eur(r.price_cents)}</div>
                   </div>
                   <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexShrink: 0 }}>
                     <GoogleCalendarLink reservation={r} />

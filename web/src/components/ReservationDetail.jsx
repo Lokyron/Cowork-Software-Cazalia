@@ -166,6 +166,7 @@ export default function ReservationDetail({ reservation, events = null, initialT
             <tr><td className="muted">Membre</td><td><strong>{r.member_name}</strong> · {r.member_email}</td></tr>
             <tr><td className="muted">Début</td><td>{fmtDateTime(r.start_at)}</td></tr>
             <tr><td className="muted">Fin</td><td>{fmtDateTime(r.end_at)}</td></tr>
+            {r.seats > 1 && <tr><td className="muted">Places</td><td>{r.seats} places</td></tr>}
             <tr><td className="muted">Montant</td><td>{eur(r.price_cents)}{r.refunded_cents > 0 ? ` · remboursé ${eur(r.refunded_cents)}` : ''}</td></tr>
             <tr><td className="muted">Paiement</td><td>{PAY_LABEL[r.payment_status] || r.payment_status || '-'}</td></tr>
             {r.receipt_url && (
