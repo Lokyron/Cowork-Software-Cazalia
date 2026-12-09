@@ -89,6 +89,7 @@ export default function AdminPlanning() {
         today={today}
         events={reservations}
         closedDays={closedDays}
+        allowClosedSelect
         renderEvent={renderEvent}
         onEventClick={setSelected}
         onSelectSlot={(slot) => setBooking(slot)}

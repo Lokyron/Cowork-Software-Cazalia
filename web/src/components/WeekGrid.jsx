@@ -40,7 +40,7 @@ const hm = (min) => `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(m
 // Grille hebdomadaire réutilisable. `events` : réservations (avec start_at/end_at).
 // `renderEvent(ev)` → { color, tooltip, main, sub }. `onSelectSlot({date,startHM,endHM})`
 // est appelé au relâchement d'un drag (ou d'un clic simple = 1 h) si fourni.
-export default function WeekGrid({ days, today, events, closedDays, renderEvent, onEventClick, onSelectSlot }) {
+export default function WeekGrid({ days, today, events, closedDays, allowClosedSelect = false, renderEvent, onEventClick, onSelectSlot }) {
   const [sel, setSel] = useState(null);   // { day, from, to } en minutes
   const drag = useRef(null);
 
@@ -83,6 +83,7 @@ export default function WeekGrid({ days, today, events, closedDays, renderEvent,
   };
   const onDown = (day, e) => {
     if (e.button !== 0 || !onSelectSlot) return;
+    if (!allowClosedSelect && closedDays?.[day]) return;
     const colEl = e.currentTarget;
     const m = yToMin(e.clientY, colEl);
     drag.current = { day, colEl, anchor: m };
@@ -123,10 +124,11 @@ export default function WeekGrid({ days, today, events, closedDays, renderEvent,
             const evs = byDay[d] || [];
             const layout = layoutDay(evs);
             const isClosed = Boolean(closedDays?.[d]);
+            const canSelect = Boolean(onSelectSlot) && (allowClosedSelect || !isClosed);
             return (
               <div
                 key={d}
-                className={`cal-col ${onSelectSlot ? 'cal-col-book' : ''} ${isClosed ? 'cal-col-closed' : ''}`}
+                className={`cal-col ${canSelect ? 'cal-col-book' : ''} ${isClosed ? 'cal-col-closed' : ''}`}
                 onMouseDown={(e) => onDown(d, e)}
               >
                 {hours.map((h) => <div key={h} className="cal-slot" style={{ height: HOUR_PX }} />)}

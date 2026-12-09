@@ -72,6 +72,7 @@ export default function BookingModal({ mode, presetSpaceId, initial, onClose, on
   const customCents = customCost !== '' ? Math.round(Number(customCost) * 100) : null;
   const effectiveCents = isAdmin && customCents != null ? customCents : costCents;
   const full = avail && avail.seats_left < seats;
+  const closedSlot = !isAdmin && Boolean(avail?.closed);
   const badge = seatsBadge(avail, space, seats);
   // Open Space et bureau privé : réservation par forfait (demi-journée / journée)
   // depuis la page Réserver - ce modal horaire ne le gère pas côté client.
@@ -80,7 +81,7 @@ export default function BookingModal({ mode, presetSpaceId, initial, onClose, on
   const canSubmit = () => {
     if (!space || !iso || !iso.valid || busy) return false;
     if (isAdmin && !client) return false;
-    if (!isAdmin && full) return false; // règles strictes côté client
+    if (!isAdmin && (full || closedSlot)) return false; // règles strictes côté client
     if (openSpaceBlocked) return false;
     if (!isAdmin && effectiveCents == null) return false; // tarif indisponible
     return true;
@@ -120,6 +121,7 @@ export default function BookingModal({ mode, presetSpaceId, initial, onClose, on
           </div>
 
           {feedback && <div className="alert error">{feedback.text}</div>}
+          {closedSlot && <div className="alert error">La plateforme est fermée sur ce créneau.</div>}
 
           <div className="field">
             <label>Espace</label>

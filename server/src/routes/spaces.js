@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { db } from '../db.js';
-import { spaceAvailability, getActiveSpace, monthAvailability } from '../lib/booking.js';
+import { spaceAvailability, getActiveSpace, monthAvailability, withinOpeningHours } from '../lib/booking.js';
 import { effectivePricing, isOnlineBookable } from '../lib/pricing.js';
 import { toUtcIso, parisDateKey } from '../lib/time.js';
 import { listClosuresOverlapping, parseDateKey } from '../lib/closures.js';
@@ -180,7 +180,8 @@ spacesRouter.get('/availability', (req, res) => {
     res.json({
       space_id: spaceId, from, to, tarif_type: tarifType,
       exclusive: a.exclusive, privatizable: a.privatizable, capacity: a.capacity,
-      seats_left: a.seats_left, cost, base_cents: baseCents, discount_label: discountLabel, payment_method: method,
+      seats_left: a.seats_left, closed: !withinOpeningHours(from, to),
+      cost, base_cents: baseCents, discount_label: discountLabel, payment_method: method,
     });
   } catch (err) {
     sendBusinessError(res, err);
