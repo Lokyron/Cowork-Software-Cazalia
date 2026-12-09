@@ -152,6 +152,8 @@ const MESSAGES = {
   TROP_DE_CRENEAUX: 'Trop de créneaux sélectionnés en une seule fois.',
   PANIER_PLEIN: 'Votre panier contient déjà trop de lignes.',
   PERIODE_INVALIDE: 'Période invalide (dates incorrectes ou intervalle trop large).',
+  DATE_INVALIDE: 'Date invalide.',
+  FERMETURE_INTROUVABLE: 'Fermeture introuvable.',
   ORIGINE_INTERDITE: 'Requête bloquée pour raison de sécurité. Rechargez la page.',
   ROUTE_INTROUVABLE: 'Ressource introuvable.',
   AUCUN_DESTINATAIRE: 'Aucun destinataire sélectionné.',

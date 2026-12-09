@@ -340,3 +340,16 @@ CREATE TABLE IF NOT EXISTS push_subscriptions (
   last_used_at TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_push_user ON push_subscriptions(user_id);
+
+-- Fermetures exceptionnelles de la plateforme (jours ponctuels ou périodes).
+-- Dates civiles en heure de Paris (YYYY-MM-DD), bornes inclusives.
+CREATE TABLE IF NOT EXISTS closures (
+  id         INTEGER PRIMARY KEY,
+  start_date TEXT    NOT NULL,
+  end_date   TEXT    NOT NULL,
+  reason     TEXT,
+  created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  created_at TEXT    NOT NULL DEFAULT (datetime('now')),
+  CHECK (start_date <= end_date)
+);
+CREATE INDEX IF NOT EXISTS idx_closures_dates ON closures(start_date, end_date);

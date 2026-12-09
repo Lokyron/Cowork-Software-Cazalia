@@ -269,7 +269,7 @@ test('le nombre de requêtes SQL ne dépend ni du nombre de jours ni du nombre d
     const febDense = measure('2027-02', { tarifType: 'demi_journee' });
     assert.equal(feb, dec);
     assert.equal(febDense, feb);
-    assert.ok(feb <= 3, `requêtes pour un mois : ${feb}`);
+    assert.ok(feb <= 4, `requêtes pour un mois : ${feb}`);
   } finally {
     for (const k of Object.keys(saved)) Statement[k] = saved[k];
   }

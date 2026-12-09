@@ -529,6 +529,17 @@ a.kpi:hover { transform: translateY(-2px); }
 .cal-dow { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: 0.4px; color: var(--muted); }
 .cal-dnum { font-weight: 700; font-size: 14px; }
 .cal-dayhead.today .cal-dnum { color: var(--accent); }
+.cal-dayhead.closed { background: rgba(184, 95, 62, 0.08); }
+.cal-closed-tag {
+  display: inline-block;
+  margin-top: 2px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 600;
+  background: rgba(184, 95, 62, 0.16);
+  color: var(--accent);
+}
 
 .cal-body {
   display: grid;
@@ -546,6 +557,15 @@ a.kpi:hover { transform: translateY(-2px); }
 .cal-col { position: relative; border-left: 1px solid var(--line); }
 .cal-slot { border-top: 1px solid var(--line); box-sizing: border-box; }
 .cal-col .cal-slot:nth-child(odd) { background: rgba(64, 86, 106, 0.015); }
+.cal-col-closed {
+  background: repeating-linear-gradient(
+    -45deg,
+    rgba(184, 95, 62, 0.03),
+    rgba(184, 95, 62, 0.03) 6px,
+    rgba(184, 95, 62, 0.08) 6px,
+    rgba(184, 95, 62, 0.08) 12px
+  );
+}
 
 .cal-event {
   position: absolute;
