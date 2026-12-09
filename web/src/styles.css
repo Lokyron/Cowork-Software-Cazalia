@@ -589,6 +589,7 @@ a.kpi:hover { transform: translateY(-2px); }
 .cal-ev-sub { opacity: 0.88; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* Réservation depuis le planning : colonne cliquable + bloc de sélection (drag). */
+.cal-col-closed:not(.cal-col-book) { cursor: not-allowed; }
 .cal-col-book { cursor: cell; }
 .cal-sel {
   position: absolute;

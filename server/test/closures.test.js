@@ -174,6 +174,21 @@ test('routes API fermetures : contrôle d’accès admin, planning et route publ
   assert.equal(pub.json.closures.length, 1);
   assert.equal(pub.json.closures[0].created_by, undefined);
 
+  // Route publique /api/availability expose closed: true sur un jour fermé, false sinon
+  const avClosed = await req(
+    'GET',
+    `/api/availability?space_id=${SPACE_ID}&from=${encodeURIComponent(parisLocalToUtcIso(2027, 2, 10, 9 * 60))}&to=${encodeURIComponent(parisLocalToUtcIso(2027, 2, 10, 11 * 60))}&seats=1`
+  );
+  assert.equal(avClosed.status, 200);
+  assert.equal(avClosed.json.closed, true);
+
+  const avOpen = await req(
+    'GET',
+    `/api/availability?space_id=${SPACE_ID}&from=${encodeURIComponent(parisLocalToUtcIso(2027, 2, 15, 9 * 60))}&to=${encodeURIComponent(parisLocalToUtcIso(2027, 2, 15, 11 * 60))}&seats=1`
+  );
+  assert.equal(avOpen.status, 200);
+  assert.equal(avOpen.json.closed, false);
+
   // Suppression par l'admin
   const del = await req('DELETE', `/api/admin/closures/${closureId}`, { uid: ADMIN_ID });
   assert.equal(del.status, 200);
