@@ -34,6 +34,18 @@ const updateProfileStmt = db.prepare(
     WHERE id = @id`
 );
 
+const completeProfileStmt = db.prepare(
+  `UPDATE users SET
+      first_name        = @first_name,
+      last_name         = @last_name,
+      display_name      = @display_name,
+      phone             = @phone,
+      billing_address   = @billing_address,
+      cgu_accepted_at   = COALESCE(cgu_accepted_at, @cgu_accepted_at),
+      profile_completed = 1
+    WHERE id = @id`
+);
+
 /**
  * Profil complet d'un utilisateur pour la page « Mon compte ».
  * L'empreinte de mot de passe et le secret TOTP ne sont jamais inclus.
@@ -89,6 +101,37 @@ export function updateOwnProfile(userId, body) {
     notify_marketing: body?.notify_marketing != null ? (body.notify_marketing ? 1 : 0) : u.notify_marketing,
   });
   if (emailChanged) markUnverified(userId);
+  return getProfile(userId);
+}
+
+/**
+ * Complétion du profil après une première inscription via Google OAuth :
+ * exige l'adresse de facturation, le téléphone (s'il n'a pas été récupéré)
+ * et l'acceptation des CGU, puis marque `profile_completed = 1`.
+ *
+ * @param {number} userId Utilisateur authentifié.
+ * @param {Record<string, unknown>} body Champs soumis depuis la modale.
+ * @returns {object} Profil complet après mise à jour.
+ */
+export function completeOAuthProfile(userId, body) {
+  const u = getById.get(userId);
+  if (!u) throw fail('UTILISATEUR_INTROUVABLE');
+  const firstName = String(body?.first_name ?? u.first_name ?? '').trim();
+  const lastName = String(body?.last_name ?? u.last_name ?? '').trim();
+  const phone = String(body?.phone ?? u.phone ?? '').trim();
+  const billingAddress = String(body?.billing_address ?? u.billing_address ?? '').trim();
+  const cguAccepted = Boolean(u.cgu_accepted_at) || body?.cgu_accepted === true;
+  if (!cguAccepted) throw fail('CGU_NON_ACCEPTEES');
+  if (!firstName || !lastName || !phone || !billingAddress) throw fail('CHAMPS_INVALIDES');
+  completeProfileStmt.run({
+    id: userId,
+    first_name: firstName,
+    last_name: lastName,
+    display_name: `${firstName} ${lastName}`,
+    phone,
+    billing_address: billingAddress,
+    cgu_accepted_at: u.cgu_accepted_at || new Date().toISOString(),
+  });
   return getProfile(userId);
 }
 

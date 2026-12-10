@@ -7,6 +7,7 @@ import {
   needsRehash,
   fakeVerify,
   createSession,
+  resolveSession,
   destroySession,
   loginThrottle,
   recordFailedLogin,
@@ -23,7 +24,19 @@ import {
   consumeResetToken,
   createResetToken,
 } from '../lib/passwords.js';
-import { deleteUserAccount, getProfile, updateOwnProfile } from '../lib/users.js';
+import { completeOAuthProfile, deleteUserAccount, getProfile, updateOwnProfile } from '../lib/users.js';
+import {
+  buildGoogleAuthUrl,
+  createOAuthStateToken,
+  exchangeGoogleCode,
+  fetchGooglePhone,
+  fetchGoogleUserInfo,
+  generateOAuthSecrets,
+  isGoogleOAuthEnabled,
+  resolveGoogleRedirectUri,
+  upsertGoogleUser,
+  verifyOAuthStateToken,
+} from '../lib/googleOAuth.js';
 import { syncUser } from '../lib/newsletter.js';
 import { sendPasswordResetEmail, sendEmailVerificationEmail } from '../lib/mailer.js';
 import { createVerificationToken, settleVerificationToken, getVerificationInfo, consumeVerificationToken } from '../lib/emailVerification.js';
@@ -46,6 +59,7 @@ const passwordChangeLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 10 });
 const verifyLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 20 });
 // ... et renvoi du lien, qui déclenche un e-mail : plafond strict, calqué sur forgotLimiter.
 const resendVerifyLimiter = rateLimit({ windowMs: 60 * 60 * 1000, max: 8 });
+const oauthLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 30 });
 
 // Format d'adresse e-mail accepté à l'inscription (contrôle de forme, pas de preuve).
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -102,6 +116,12 @@ function publicUser(u) {
     id: u.id,
     email: u.email,
     display_name: u.display_name,
+    first_name: u.first_name || null,
+    last_name: u.last_name || null,
+    phone: u.phone || null,
+    billing_address: u.billing_address || null,
+    cgu_accepted: !!u.cgu_accepted_at,
+    profile_completed: u.profile_completed !== 0,
     role: u.role,
     must_change_password: !!u.must_change_password,
     totp_enabled: !!u.totp_enabled,
@@ -302,6 +322,89 @@ authRouter.post('/logout', (req, res) => {
  */
 authRouter.get('/me', (req, res) => {
   return res.json({ user: req.user });
+});
+
+// ── Google OAuth 2.0 (Authorization Code + PKCE) ─────────────────────────────
+const OAUTH_STATE_COOKIE = 'cowork_oauth_state';
+const oauthCookieOptions = (req) => ({
+  httpOnly: true,
+  sameSite: 'lax',
+  secure: req.secure,
+  maxAge: 10 * 60 * 1000,
+  path: '/api/auth/google',
+});
+
+authRouter.get('/providers', (_req, res) => {
+  return res.json({ google: isGoogleOAuthEnabled() });
+});
+
+authRouter.get('/google', oauthLimiter, (req, res) => {
+  if (!isGoogleOAuthEnabled()) {
+    return res.redirect('/login?oauth_error=GOOGLE_NON_CONFIGURE');
+  }
+  const rawNext = typeof req.query?.next === 'string' ? req.query.next : '/mon-espace';
+  const redirectTo = rawNext.startsWith('/') && !rawNext.startsWith('//') ? rawNext : '/mon-espace';
+  const { state, codeVerifier, codeChallenge } = generateOAuthSecrets();
+  const stateToken = createOAuthStateToken({ state, codeVerifier, redirectTo });
+  res.cookie(OAUTH_STATE_COOKIE, stateToken, oauthCookieOptions(req));
+  const redirectUri = resolveGoogleRedirectUri(req);
+  return res.redirect(buildGoogleAuthUrl({ redirectUri, state, codeChallenge }));
+});
+
+authRouter.get('/google/callback', oauthLimiter, async (req, res) => {
+  const { maxAge: _omit, ...clearOpts } = oauthCookieOptions(req);
+  const stateToken = req.cookies?.[OAUTH_STATE_COOKIE];
+  res.clearCookie(OAUTH_STATE_COOKIE, clearOpts);
+
+  if (!isGoogleOAuthEnabled()) {
+    return res.redirect('/login?oauth_error=GOOGLE_NON_CONFIGURE');
+  }
+  if (req.query?.error) {
+    return res.redirect('/login?oauth_error=GOOGLE_ANNULE');
+  }
+  const parsed = verifyOAuthStateToken(stateToken);
+  if (!parsed || !req.query?.state || parsed.state !== req.query.state || !req.query?.code) {
+    return res.redirect('/login?oauth_error=GOOGLE_OAUTH_INVALIDE');
+  }
+
+  try {
+    const redirectUri = resolveGoogleRedirectUri(req);
+    const tokens = await exchangeGoogleCode({
+      code: String(req.query.code),
+      codeVerifier: parsed.codeVerifier,
+      redirectUri,
+    });
+    const info = await fetchGoogleUserInfo(tokens.access_token);
+    const phone = await fetchGooglePhone(tokens.access_token);
+    const { user, isNew } = upsertGoogleUser({
+      sub: info.sub,
+      email: info.email,
+      emailVerified: info.email_verified === true,
+      firstName: info.given_name,
+      lastName: info.family_name,
+      displayName: info.name,
+      phone,
+    });
+    const session = createSession(user.id);
+    res.cookie(config.cookieName, session.id, cookieOptions(req));
+    securityEvent('oauth_google_login', { userId: user.id, isNew, ip: req.ip });
+    if (isNew) syncUser(user.id).catch(() => {});
+    return res.redirect(parsed.redirectTo);
+  } catch (err) {
+    const code = err?.code || 'GOOGLE_OAUTH_INVALIDE';
+    return res.redirect(`/login?oauth_error=${encodeURIComponent(code)}`);
+  }
+});
+
+authRouter.post('/complete-profile', requireAuth, (req, res) => {
+  try {
+    completeOAuthProfile(req.user.id, req.body || {});
+    syncUser(req.user.id).catch(() => {});
+    const user = resolveSession(req.cookies?.[config.cookieName]);
+    return res.json({ user });
+  } catch (err) {
+    return sendBusinessError(res, err);
+  }
 });
 
 // Profil complet (page « Mon compte ») + mise à jour self-service.

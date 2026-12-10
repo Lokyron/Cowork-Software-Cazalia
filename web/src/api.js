@@ -182,6 +182,9 @@ const MESSAGES = {
   STATUT_INVALIDE: 'Statut invalide.',
   PROSPECT_INTROUVABLE: 'Contact introuvable.',
   TROP_DE_TENTATIVES: 'Trop de tentatives. Réessayez dans quelques minutes.',
+  GOOGLE_NON_CONFIGURE: "La connexion avec Google n'est pas encore activée.",
+  GOOGLE_ANNULE: 'Connexion avec Google annulée.',
+  GOOGLE_OAUTH_INVALIDE: 'La connexion avec Google a échoué. Merci de réessayer.',
 };
 // Un code inconnu est affiché tel quel entre parenthèses : sans lui, une panne
 // imprévue devient indiscernable de toutes les autres pour qui la signale. Le

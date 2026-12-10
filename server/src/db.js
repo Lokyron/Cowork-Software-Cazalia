@@ -79,6 +79,16 @@ if (addingEmailVerified) {
   db.exec(`ALTER TABLE users ADD COLUMN email_verified INTEGER NOT NULL DEFAULT 0`);
   db.exec(`UPDATE users SET email_verified = 1`);
 }
+// Connexion Google OAuth : identifiant unique `sub` renvoyé par Google (NULL si
+// compte classique) et indicateur de complétion du profil (0 après une 1re
+// inscription Google tant que téléphone / adresse de facturation / CGU manquent).
+if (!userCols.includes('google_sub')) {
+  db.exec(`ALTER TABLE users ADD COLUMN google_sub TEXT`);
+}
+db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_users_google_sub ON users(google_sub) WHERE google_sub IS NOT NULL`);
+if (!userCols.includes('profile_completed')) {
+  db.exec(`ALTER TABLE users ADD COLUMN profile_completed INTEGER NOT NULL DEFAULT 1`);
+}
 
 // Migration ponctuelle : chiffrement des secrets TOTP restés en clair.
 // Le secret TOTP est un facteur d'authentification à part entière ; stocké en

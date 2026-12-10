@@ -147,7 +147,9 @@ const insertSession = db.prepare(
   `INSERT INTO sessions (id, user_id, expires_at) VALUES (?, ?, ?)`
 );
 const getSession = db.prepare(
-  `SELECT s.id, s.user_id, s.expires_at, u.email, u.display_name, u.role, u.must_change_password, u.totp_enabled, u.email_verified,
+  `SELECT s.id, s.user_id, s.expires_at, u.email, u.display_name, u.first_name, u.last_name,
+          u.phone, u.billing_address, u.cgu_accepted_at, u.profile_completed,
+          u.role, u.must_change_password, u.totp_enabled, u.email_verified,
           u.subscription_tier, u.subscription_status, u.subscription_source, u.open_space_quota_used,
           u.current_period_start, u.current_period_end
      FROM sessions s JOIN users u ON u.id = s.user_id
@@ -197,6 +199,12 @@ export function resolveSession(sessionId) {
     id: row.user_id,
     email: row.email,
     display_name: row.display_name,
+    first_name: row.first_name || null,
+    last_name: row.last_name || null,
+    phone: row.phone || null,
+    billing_address: row.billing_address || null,
+    cgu_accepted: !!row.cgu_accepted_at,
+    profile_completed: row.profile_completed !== 0,
     role: row.role,
     must_change_password: !!row.must_change_password,
     totp_enabled: !!row.totp_enabled,

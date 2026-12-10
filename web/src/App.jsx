@@ -5,6 +5,7 @@ import { useCart } from './cart.jsx';
 import Background from './components/Background.jsx';
 import TwoFactorBanner from './components/TwoFactorBanner.jsx';
 import EmailVerifyBanner from './components/EmailVerifyBanner.jsx';
+import CompleteProfileModal from './components/CompleteProfileModal.jsx';
 import HelpBubble from './components/HelpBubble.jsx';
 import Landing from './pages/Landing.jsx';
 import Login from './pages/Login.jsx';
@@ -205,6 +206,7 @@ export default function App() {
         <Route path="*" element={<Shell><NotFound /></Shell>} />
       </Routes>
       {!isLanding && !isAdminRoute && <SiteFooter />}
+      {!['/cgu', '/cgv'].includes(location.pathname) && <CompleteProfileModal />}
       <HelpBubble />
     </>
   );
