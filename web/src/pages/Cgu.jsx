@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
 import BackLink from '../components/BackLink.jsx';
+import { openCookieBanner } from '../lib/analytics.js';
 
 // Conditions Générales d'Utilisation + mentions légales + politique de confidentialité (RGPD).
 // Mentions légales renseignées (CAZALIA, SIREN 109 422 121), contact contact@cazalia.fr.
@@ -311,8 +312,9 @@ export default function Cgu() {
       <p><strong>Finalités et bases légales :</strong> gestion des comptes, des réservations, des
         abonnements et des accès physiques/Wi-Fi (exécution du contrat) ; facturation, comptabilité et
         obligations liées à la fourniture d'accès Internet (obligation légale) ; recontact suite à une
-        demande de contact/devis et envoi de la newsletter (consentement) ; traitement des réclamations,
-        sécurité, prévention de la fraude et amélioration du Service (intérêt légitime).</p>
+        demande de contact/devis, envoi de la newsletter et mesure d'audience via Google Analytics
+        (consentement) ; traitement des réclamations, sécurité, prévention de la fraude et amélioration du
+        Service (intérêt légitime).</p>
       <p><strong>Destinataires et sous-traitants :</strong> les données sont destinées à l'usage interne
         de CAZALIA et ne sont ni vendues ni cédées à des tiers à des fins commerciales. L'Éditeur recourt
         aux sous-traitants et prestataires suivants, agissant dans le cadre du RGPD (art. 28)&nbsp;:</p>
@@ -324,9 +326,9 @@ export default function Cgu() {
         <li><strong>Paiement en ligne</strong> : <strong>Stripe</strong> (Stripe Payments Europe, Ltd),
           qui traite les données de paiement et d'abonnement sans que l'Éditeur n'ait accès aux coordonnées
           bancaires complètes ;</li>
-        <li><strong>Authentification tierce (facultative)</strong> : <strong>Google</strong> (Google
-          Ireland Limited / Google LLC), uniquement lorsque l'utilisateur choisit de se connecter avec son
-          compte Google.</li>
+        <li><strong>Authentification tierce et mesure d'audience (facultatives)</strong> : <strong>Google</strong>
+          (Google Ireland Limited / Google LLC), lorsque l'utilisateur choisit de se connecter avec son compte
+          Google ou accepte la mesure d'audience (Google Tag Manager / Google Analytics).</li>
       </ul>
       <p><strong>Transferts hors UE :</strong> l'hébergement applicatif et l'envoi d'e-mails sont réalisés
         au sein de l'Union européenne. Stripe et, le cas échéant, Google peuvent traiter certaines données
@@ -356,10 +358,20 @@ export default function Cgu() {
         l'échange (protection anti-CSRF et PKCE), qui ne requièrent pas de consentement préalable. Lors d'un
         paiement en ligne, le prestataire <strong>Stripe</strong> dépose des cookies strictement
         nécessaires à la réalisation de la transaction et à la prévention de la fraude, également exemptés
-        de consentement. Aucun cookie publicitaire ni de mesure d'audience n'est déposé&nbsp;; aucune
-        bannière de consentement n'est donc requise. Si de tels outils étaient ajoutés ultérieurement, un
-        bandeau de consentement conforme aux recommandations de la CNIL (choix libre, bouton «&nbsp;Tout
-        refuser&nbsp;» aussi accessible que «&nbsp;Tout accepter&nbsp;») serait mis en place.
+        de consentement.
+      </p>
+      <p>
+        Sous réserve de votre consentement préalable, le Service utilise également{' '}
+        <strong>Google Analytics</strong> (chargé via <strong>Google Tag Manager</strong>) afin de mesurer
+        la fréquentation du site et d'améliorer nos services. Conformément aux recommandations de la CNIL,
+        aucun traceur de mesure d'audience n'est activé tant que vous n'avez pas cliqué sur «&nbsp;Tout
+        accepter&nbsp;», et vous pouvez refuser tout aussi simplement en cliquant sur «&nbsp;Tout
+        refuser&nbsp;». Vous pouvez modifier votre choix à tout moment&nbsp;:
+      </p>
+      <p>
+        <button type="button" className="outline small" onClick={openCookieBanner}>
+          Gérer mes préférences cookies
+        </button>
       </p>
 
       <h2 id="pi">20. Propriété intellectuelle</h2>

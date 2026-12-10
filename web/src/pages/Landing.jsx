@@ -198,6 +198,7 @@ export default function Landing() {
           <Link to="/cgu#confidentialite">Confidentialité</Link>
           <Link to="/reclamation">Réclamation</Link>
           <Link to="/newsletter">Newsletter</Link>
+          <a href="#cookies" onClick={(e) => { e.preventDefault(); window.dispatchEvent(new CustomEvent('cazalia:open-cookie-banner')); }}>Cookies</a>
         </nav>
         <span className="muted">© {new Date().getFullYear()} - Espace de co-working</span>
       </footer>
