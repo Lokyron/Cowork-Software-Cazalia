@@ -923,6 +923,82 @@ function formatGiftDuration(endIso) {
 }
 
 /**
+ * Construit le sujet et le HTML complet de l'e-mail d'abonnement offert.
+ *
+ * @param {{ user: object, baseUrl: string }} params
+ * @returns {{ subject: string, html: string, contactEmail: string }}
+ */
+export function buildAdminGrantedSubscriptionEmail({ user, baseUrl }) {
+  const tierInfo = tierDisplayInfo(user.subscription_tier);
+  const firstName = user.first_name || (user.display_name || '').split(' ')[0] || 'Bonjour';
+  const durationLabel = formatGiftDuration(user.current_period_end);
+  const contactEmail = String(config.bookingNotifyEmail || 'contact@cazalia.fr').trim();
+  const spaceUrl = `${String(baseUrl || '').replace(/\/+$/, '')}/mon-espace`;
+
+  const perksHtml = tierInfo.perks
+    .map((p) => `<li>${escapeHtml(p)}</li>`)
+    .join('\n    ');
+
+  const bodyHtml = `
+<h1 style="margin:0 0 12px;font-size:22px;">Votre abonnement offert est actif 🎉</h1>
+<p style="margin:0 0 16px;line-height:1.6;">Bonjour {{first_name}},</p>
+<p style="margin:0 0 16px;line-height:1.6;">
+  Nous avons le plaisir de vous offrir un abonnement <strong>Cazalia {{tier_name}}</strong>. Votre accès est actif dès maintenant&nbsp;!
+</p>
+
+<table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;margin:0 0 16px;">
+  <tr>
+    <td style="padding:6px 0;color:#5b6577;">Formule</td>
+    <td style="padding:6px 0;text-align:right;font-weight:600;">Cazalia {{tier_name}}</td>
+  </tr>
+  <tr>
+    <td style="padding:6px 0;color:#5b6577;">Validité</td>
+    <td style="padding:6px 0;text-align:right;font-weight:600;">{{duration_label}}</td>
+  </tr>
+  <tr>
+    <td style="padding:6px 0;color:#5b6577;">Tarif</td>
+    <td style="padding:6px 0;text-align:right;font-weight:600;color:#2f7a33;">Offert</td>
+  </tr>
+</table>
+
+<div style="border:1px solid #cfe6cf;border-radius:10px;padding:14px 16px;background:#eef7ee;margin:0 0 16px;">
+  <div style="font-size:12px;font-weight:700;color:#2f7a33;text-transform:uppercase;letter-spacing:.03em;margin-bottom:8px;">
+    Ce que comprend votre formule
+  </div>
+  <ul style="margin:0;padding-left:18px;line-height:1.65;color:#1d2430;">
+    ${perksHtml}
+  </ul>
+</div>
+
+<p style="margin:0 0 18px;line-height:1.6;">
+  Vous pouvez dès à présent réserver vos créneaux depuis votre espace membre.
+</p>
+
+<div style="margin:0 0 20px;">
+  <a href="{{space_url}}" style="display:inline-block;padding:12px 22px;background:#1c3155;color:#ffffff;text-decoration:none;border-radius:10px;font-weight:600;">
+    Accéder à mon espace
+  </a>
+</div>
+
+<p style="margin:0;color:#5b6577;font-size:13px;line-height:1.6;">
+  Pour toute question, n'hésitez pas à nous contacter à
+  <a href="mailto:{{contact_email}}" style="color:#1c3155;font-weight:600;text-decoration:none;">{{contact_email}}</a>.<br>
+  À très bientôt chez Cazalia&nbsp;!
+</p>`;
+
+  const subject = `Cazalia vous offre l'abonnement {{tier_name}} !`;
+  const rendered = renderRaw(subject, bodyHtml, {
+    first_name: firstName,
+    tier_name: tierInfo.name,
+    duration_label: durationLabel,
+    contact_email: contactEmail,
+    space_url: spaceUrl,
+  });
+
+  return { ...rendered, contactEmail };
+}
+
+/**
  * Envoie un e-mail chaleureux au membre pour le prévenir qu'un abonnement
  * Cazalia lui a été offert manuellement par l'équipe.
  *
@@ -931,43 +1007,12 @@ function formatGiftDuration(endIso) {
  */
 export async function sendAdminGrantedSubscriptionEmail({ user, baseUrl }) {
   if (!user?.email) return { sent: false, reason: 'AUCUN_DESTINATAIRE' };
-  const tierInfo = tierDisplayInfo(user.subscription_tier);
-  const firstName = user.first_name || (user.display_name || '').split(' ')[0] || 'Bonjour';
-  const durationLabel = formatGiftDuration(user.current_period_end);
-  const contactEmail = String(config.bookingNotifyEmail || 'contact@cazalia.fr').trim();
-  const spaceUrl = `${String(baseUrl || '').replace(/\/+$/, '')}/mon-espace`;
-
-  const perksList = tierInfo.perks.map((p) => `• ${p}`).join('\n');
-  const body = [
-    `Bonjour {{first_name}},`,
-    ``,
-    `Nous avons le plaisir de vous offrir un abonnement **Cazalia {{tier_name}}** {{duration_label}} !`,
-    ``,
-    `Voici ce que votre formule comprend :`,
-    perksList,
-    ``,
-    `Votre abonnement est actif dès maintenant : vous pouvez réserver vos créneaux directement depuis votre espace membre.`,
-    ``,
-    `{{cta_space}}`,
-    ``,
-    `Pour toute question, n'hésitez pas à nous contacter à l'adresse {{contact_email}}.`,
-    ``,
-    `À très bientôt chez Cazalia !`,
-  ].join('\n');
-
-  const subject = `Cazalia vous offre l'abonnement {{tier_name}} !`;
-  const { subject: renderedSubject, html } = renderRaw(subject, body, {
-    first_name: firstName,
-    tier_name: tierInfo.name,
-    duration_label: durationLabel,
-    contact_email: contactEmail,
-    cta_space: `[Accéder à mon espace](${spaceUrl})`,
-  });
+  const { subject, html, contactEmail } = buildAdminGrantedSubscriptionEmail({ user, baseUrl });
 
   return sendMail({
     to: user.email,
     toUserId: user.id,
-    subject: renderedSubject,
+    subject,
     html,
     templateCode: 'admin_subscription_gifted',
     replyTo: contactEmail,

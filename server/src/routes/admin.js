@@ -32,7 +32,7 @@ import { requireAdmin, sendBusinessError } from '../middleware.js';
 import { config } from '../config.js';
 import { adminSetPassword, createResetToken } from '../lib/passwords.js';
 import { adminUpdateUser, adminCreateUser, deleteUserAccount } from '../lib/users.js';
-import { sendPasswordResetEmail, sendReservationNotification, sendBookingConfirmation, previewBookingConfirmation, sendMissingCodesAlert, sendAdminGrantedSubscriptionEmail } from '../lib/mailer.js';
+import { sendPasswordResetEmail, sendReservationNotification, sendBookingConfirmation, previewBookingConfirmation, sendMissingCodesAlert, buildAdminGrantedSubscriptionEmail, sendAdminGrantedSubscriptionEmail } from '../lib/mailer.js';
 import { defaultSpaceContent } from '../lib/spaceContent.js';
 import { safeName, purgeSpaceFrame } from '../lib/media.js';
 import { getDashboardStats } from '../lib/dashboard.js';
@@ -587,6 +587,23 @@ adminRouter.delete('/users/:id/subscription', (req, res) => {
     const r = adminRevokeSubscription(id);
     securityEvent('admin_abonnement_retire', { adminId: req.user.id, cibleId: id, ip: req.ip });
     res.json(r);
+  } catch (err) {
+    sendBusinessError(res, err);
+  }
+});
+
+adminRouter.get('/users/:id/subscription/preview', (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id < 1) return res.status(400).json({ error: 'CHAMPS_INVALIDES' });
+    const u = db.prepare(`SELECT * FROM users WHERE id = ?`).get(id);
+    if (!u) return res.status(404).json({ error: 'UTILISATEUR_INTROUVABLE' });
+    if (u.subscription_source !== 'admin' || u.subscription_status !== 'active' || u.subscription_tier === 'NONE') {
+      return res.status(409).json({ error: 'AUCUN_ABONNEMENT' });
+    }
+    const baseUrl = config.publicBaseUrl || `${req.protocol}://${req.get('host')}`;
+    const { subject, html } = buildAdminGrantedSubscriptionEmail({ user: u, baseUrl });
+    res.json({ subject, html, to: u.email });
   } catch (err) {
     sendBusinessError(res, err);
   }
