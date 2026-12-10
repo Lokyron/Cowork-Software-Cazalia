@@ -164,7 +164,7 @@ export default function Landing() {
             <h3>Adresse</h3>
             <p>
               <a
-                href="https://www.google.com/maps/search/?api=1&query=99%20rue%20du%20Faubourg%20Boutonnet%2C%2034090%20Montpellier"
+                href="https://maps.app.goo.gl/K5AfSsUPAr1SvJox5"
                 target="_blank"
                 rel="noopener noreferrer"
               >
