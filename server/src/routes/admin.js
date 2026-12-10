@@ -39,6 +39,13 @@ import { getDashboardStats } from '../lib/dashboard.js';
 import { securityEvent } from '../lib/audit.js';
 import { adminMarkVerified } from '../lib/emailVerification.js';
 import {
+  moveToTrash,
+  listTrash,
+  restoreTrashItem,
+  permanentlyDeleteTrashItem,
+  emptyTrash,
+} from '../lib/trash.js';
+import {
   adminGrantSubscription,
   adminRevokeSubscription,
   expireAdminSubscriptionIfDue,
@@ -243,7 +250,19 @@ adminRouter.post('/closures', (req, res) => {
 adminRouter.delete('/closures/:id', (req, res) => {
   const id = Number(req.params.id);
   if (!Number.isInteger(id) || id < 1) return res.status(400).json({ error: 'CHAMPS_INVALIDES' });
+  const existing = db.prepare(`SELECT * FROM closures WHERE id = ?`).get(id);
+  if (!existing) return res.status(404).json({ error: 'FERMETURE_INTROUVABLE' });
   if (!deleteClosure(id)) return res.status(404).json({ error: 'FERMETURE_INTROUVABLE' });
+  moveToTrash({
+    entityType: 'closure',
+    entityId: id,
+    label: existing.start_date === existing.end_date
+      ? `Fermeture du ${existing.start_date}`
+      : `Fermeture du ${existing.start_date} au ${existing.end_date}`,
+    subtitle: existing.reason || null,
+    payload: { closure: existing },
+    deletedBy: req.user.id,
+  });
   securityEvent('admin_fermeture_supprimee', { adminId: req.user.id, closureId: id, ip: req.ip });
   res.json({ ok: true });
 });
@@ -449,14 +468,38 @@ adminRouter.put('/users/:id', (req, res) => {
   }
 });
 
-// Suppression d'un membre par l'admin (confirmation "SUPPRIMER", crédits perdus).
-adminRouter.delete('/users/:id', (req, res) => {
+// Suppression d'un membre par l'admin (confirmation "SUPPRIMER", envoyé en corbeille 30 j).
+adminRouter.delete('/users/:id', async (req, res) => {
   try {
     if (String(req.body?.confirm) !== 'SUPPRIMER') {
       return res.status(400).json({ error: 'CONFIRMATION_INVALIDE' });
     }
     const cibleId = Number(req.params.id);
+    const userSnapshot = db.prepare(`SELECT * FROM users WHERE id = ?`).get(cibleId);
+    const userReservations = userSnapshot
+      ? db.prepare(`SELECT * FROM reservations WHERE user_id = ?`).all(cibleId)
+      : [];
+    if (userSnapshot) {
+      for (const r of userReservations) {
+        if (r.status === 'confirmed') {
+          await revokeVoucherForReservation(r.id);
+          await revokeAccessForReservation(r.id);
+        }
+      }
+    }
     deleteUserAccount(cibleId);
+    if (userSnapshot) {
+      moveToTrash({
+        entityType: 'user',
+        entityId: cibleId,
+        label: `${userSnapshot.display_name} (${userSnapshot.email})`,
+        subtitle: userReservations.length
+          ? `${userReservations.length} réservation(s) associée(s)`
+          : (userSnapshot.phone || null),
+        payload: { user: userSnapshot, reservations: userReservations },
+        deletedBy: req.user.id,
+      });
+    }
     securityEvent('admin_compte_supprime', { adminId: req.user.id, cibleId, ip: req.ip });
     res.json({ ok: true });
   } catch (err) {
@@ -649,18 +692,29 @@ adminRouter.post('/reservations/:id/cancel', async (req, res) => {
   }
 });
 
-// Suppression définitive d'une réservation (usage exceptionnel : erreur de saisie).
+// Suppression d'une réservation (envoyée en corbeille 30 j + révocation des codes).
 adminRouter.delete('/reservations/:id', async (req, res) => {
   try {
     const id = Number(req.params.id);
     if (!Number.isInteger(id) || id < 1) return res.status(400).json({ error: 'CHAMPS_INVALIDES' });
     const existing = getReservationDetail(id);
     if (!existing) return res.status(404).json({ error: 'RESA_INTROUVABLE' });
+    const rawRow = db.prepare(`SELECT * FROM reservations WHERE id = ?`).get(id);
     if (existing.status === 'confirmed') {
       await revokeVoucherForReservation(id);
       await revokeAccessForReservation(id);
     }
     adminDeleteReservation(id);
+    if (rawRow) {
+      moveToTrash({
+        entityType: 'reservation',
+        entityId: id,
+        label: `${existing.space_name || 'Espace'} · ${existing.user_name || existing.user_email || `Membre #${rawRow.user_id}`}`,
+        subtitle: `${rawRow.start_at.slice(0, 16).replace('T', ' ')} → ${rawRow.end_at.slice(0, 16).replace('T', ' ')}`,
+        payload: { reservation: rawRow },
+        deletedBy: req.user.id,
+      });
+    }
     securityEvent('admin_reservation_supprimee', {
       adminId: req.user.id,
       reservationId: id,
@@ -918,7 +972,19 @@ adminRouter.patch('/promos/:id', (req, res) => {
 
 adminRouter.delete('/promos/:id', (req, res) => {
   try {
-    deletePromo(Number(req.params.id));
+    const id = Number(req.params.id);
+    const existing = Number.isInteger(id) && id > 0 ? db.prepare(`SELECT * FROM promo_codes WHERE id = ?`).get(id) : null;
+    deletePromo(id);
+    if (existing) {
+      moveToTrash({
+        entityType: 'promo',
+        entityId: id,
+        label: `Code promo ${existing.code}`,
+        subtitle: existing.description || null,
+        payload: { promo: existing },
+        deletedBy: req.user.id,
+      });
+    }
     res.json({ ok: true });
   } catch (err) {
     sendBusinessError(res, err);
@@ -972,9 +1038,65 @@ adminRouter.patch('/prospects/:id', (req, res) => {
 
 adminRouter.delete('/prospects/:id', (req, res) => {
   try {
-    deleteProspect(Number(req.params.id));
+    const id = Number(req.params.id);
+    const existing = Number.isInteger(id) && id > 0 ? db.prepare(`SELECT * FROM prospects WHERE id = ?`).get(id) : null;
+    deleteProspect(id);
+    if (existing) {
+      moveToTrash({
+        entityType: 'prospect',
+        entityId: id,
+        label: `${existing.first_name || ''} ${existing.last_name || ''}`.trim() || existing.email,
+        subtitle: existing.email || null,
+        payload: { prospect: existing },
+        deletedBy: req.user.id,
+      });
+    }
     res.json({ ok: true });
   } catch (err) {
     sendBusinessError(res, err);
+  }
+});
+
+// ── Corbeille (rétention 30 jours) ───────────────────────────────────────────
+adminRouter.get('/trash', (req, res) => {
+  try {
+    const items = listTrash({ type: req.query?.type, q: req.query?.q });
+    res.json({ items });
+  } catch (err) {
+    sendBusinessError(res, err, 500);
+  }
+});
+
+adminRouter.post('/trash/:id/restore', async (req, res) => {
+  try {
+    const result = await restoreTrashItem(Number(req.params.id), req.user.id);
+    securityEvent('admin_corbeille_restauree', {
+      adminId: req.user.id,
+      trashId: Number(req.params.id),
+      entityType: result.entity_type,
+      restoredId: result.restored_id,
+      ip: req.ip,
+    });
+    res.json(result);
+  } catch (err) {
+    sendBusinessError(res, err);
+  }
+});
+
+adminRouter.delete('/trash/:id', (req, res) => {
+  try {
+    permanentlyDeleteTrashItem(Number(req.params.id));
+    res.json({ ok: true });
+  } catch (err) {
+    sendBusinessError(res, err);
+  }
+});
+
+adminRouter.delete('/trash', (_req, res) => {
+  try {
+    const deleted = emptyTrash();
+    res.json({ ok: true, deleted });
+  } catch (err) {
+    sendBusinessError(res, err, 500);
   }
 });

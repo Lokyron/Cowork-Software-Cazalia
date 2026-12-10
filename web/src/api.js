@@ -185,6 +185,11 @@ const MESSAGES = {
   GOOGLE_NON_CONFIGURE: "La connexion avec Google n'est pas encore activée.",
   GOOGLE_ANNULE: 'Connexion avec Google annulée.',
   GOOGLE_OAUTH_INVALIDE: 'La connexion avec Google a échoué. Merci de réessayer.',
+  CRENEAU_DEJA_REPRIS: 'Restauration impossible : ce créneau a déjà été repris par une autre réservation.',
+  ELEMENT_INTROUVABLE: 'Élément introuvable dans la corbeille.',
+  ELEMENT_EXPIRE: 'Cet élément a dépassé le délai de 30 jours et a expiré.',
+  UTILISATEUR_DANS_CORBEILLE: "Le membre associé est dans la corbeille : restaurez-le d'abord.",
+  FERMETURE_EXISTANTE: 'Une fermeture existe déjà sur cette période.',
 };
 // Un code inconnu est affiché tel quel entre parenthèses : sans lui, une panne
 // imprévue devient indiscernable de toutes les autres pour qui la signale. Le

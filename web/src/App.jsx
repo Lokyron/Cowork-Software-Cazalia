@@ -36,6 +36,7 @@ import AdminHistory from './pages/AdminHistory.jsx';
 import AdminProspects from './pages/AdminProspects.jsx';
 import AdminEmails from './pages/AdminEmails.jsx';
 import AdminPhotos from './pages/AdminPhotos.jsx';
+import AdminTrash from './pages/AdminTrash.jsx';
 import AdminUpdate from './pages/AdminUpdate.jsx';
 import NotFound from './pages/NotFound.jsx';
 import { RouteSeo } from './components/Seo.jsx';
@@ -201,6 +202,7 @@ export default function App() {
           <Route path="codes-promo" element={<AdminPromos />} />
           <Route path="emails" element={<AdminEmails />} />
           <Route path="photos" element={<AdminPhotos />} />
+          <Route path="corbeille" element={<AdminTrash />} />
           <Route path="maj" element={<AdminUpdate />} />
         </Route>
         <Route path="*" element={<Shell><NotFound /></Shell>} />

@@ -10,6 +10,7 @@ import { attachUser } from './middleware.js';
 import { securityHeaders, sameOriginGuard } from './security.js';
 import { securityEvent } from './lib/audit.js';
 import { purgeExpiredSessions } from './auth.js';
+import { purgeExpiredTrash } from './lib/trash.js';
 import { recoverMissingCodes } from './lib/codeRecovery.js';
 import { authRouter } from './routes/auth.js';
 import { spacesRouter } from './routes/spaces.js';
@@ -112,8 +113,10 @@ app.use((err, req, res, _next) => {
   res.status(500).json({ error: 'ERREUR_SERVEUR' });
 });
 
-// Purge des sessions expirées toutes les heures.
+// Purge des sessions expirées et de la corbeille (> 30 jours) toutes les heures.
 setInterval(purgeExpiredSessions, 60 * 60 * 1000).unref();
+purgeExpiredTrash();
+setInterval(purgeExpiredTrash, 60 * 60 * 1000).unref();
 // Rattrapage des codes d'accès / Wi-Fi manquants (démarrage + toutes les 2 min).
 setTimeout(() => recoverMissingCodes().catch(() => {}), 10_000).unref();
 setInterval(() => recoverMissingCodes().catch(() => {}), 2 * 60 * 1000).unref();

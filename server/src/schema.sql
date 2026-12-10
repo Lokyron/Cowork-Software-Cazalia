@@ -355,3 +355,18 @@ CREATE TABLE IF NOT EXISTS closures (
   CHECK (start_date <= end_date)
 );
 CREATE INDEX IF NOT EXISTS idx_closures_dates ON closures(start_date, end_date);
+
+-- Corbeille unifiée (rétention 30 jours) pour les suppressions administrateur.
+CREATE TABLE IF NOT EXISTS trash_items (
+  id          INTEGER PRIMARY KEY,
+  entity_type TEXT    NOT NULL CHECK (entity_type IN ('user', 'reservation', 'closure', 'promo', 'prospect')),
+  entity_id   INTEGER NOT NULL,
+  label       TEXT    NOT NULL,
+  subtitle    TEXT,
+  payload     TEXT    NOT NULL,
+  deleted_by  INTEGER,
+  deleted_at  TEXT    NOT NULL DEFAULT (datetime('now')),
+  expires_at  TEXT    NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_trash_expires ON trash_items(expires_at);
+CREATE INDEX IF NOT EXISTS idx_trash_type ON trash_items(entity_type, deleted_at DESC);
