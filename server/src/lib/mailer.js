@@ -940,51 +940,29 @@ export function buildAdminGrantedSubscriptionEmail({ user, baseUrl }) {
     .join('\n    ');
 
   const bodyHtml = `
-<h1 style="margin:0 0 12px;font-size:22px;">Votre abonnement offert est actif 🎉</h1>
+<h1 style="margin:0 0 12px;font-size:22px;">Abonnement offert activé ✅</h1>
 <p style="margin:0 0 16px;line-height:1.6;">Bonjour {{first_name}},</p>
-<p style="margin:0 0 16px;line-height:1.6;">
-  Nous avons le plaisir de vous offrir un abonnement <strong>Cazalia {{tier_name}}</strong>. Votre accès est actif dès maintenant&nbsp;!
-</p>
-
+<p style="margin:0 0 16px;line-height:1.6;">Nous avons le plaisir de vous offrir un abonnement <strong>Cazalia {{tier_name}}</strong> :</p>
 <table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;margin:0 0 16px;">
-  <tr>
-    <td style="padding:6px 0;color:#5b6577;">Formule</td>
-    <td style="padding:6px 0;text-align:right;font-weight:600;">Cazalia {{tier_name}}</td>
-  </tr>
-  <tr>
-    <td style="padding:6px 0;color:#5b6577;">Validité</td>
-    <td style="padding:6px 0;text-align:right;font-weight:600;">{{duration_label}}</td>
-  </tr>
-  <tr>
-    <td style="padding:6px 0;color:#5b6577;">Tarif</td>
-    <td style="padding:6px 0;text-align:right;font-weight:600;color:#2f7a33;">Offert</td>
-  </tr>
+  <tr><td style="padding:6px 0;color:#5b6577;">Formule</td><td style="padding:6px 0;text-align:right;font-weight:600;">Cazalia {{tier_name}}</td></tr>
+  <tr><td style="padding:6px 0;color:#5b6577;">Validité</td><td style="padding:6px 0;text-align:right;font-weight:600;">{{duration_label}}</td></tr>
+  <tr><td style="padding:6px 0;color:#5b6577;">Tarif</td><td style="padding:6px 0;text-align:right;font-weight:600;">Offert (sans frais)</td></tr>
 </table>
-
-<div style="border:1px solid #cfe6cf;border-radius:10px;padding:14px 16px;background:#eef7ee;margin:0 0 16px;">
-  <div style="font-size:12px;font-weight:700;color:#2f7a33;text-transform:uppercase;letter-spacing:.03em;margin-bottom:8px;">
-    Ce que comprend votre formule
-  </div>
-  <ul style="margin:0;padding-left:18px;line-height:1.65;color:#1d2430;">
+<div style="border:1px solid rgba(28,49,85,.15);border-radius:10px;padding:14px 16px;background:#f5f8ff;margin:16px 0;">
+  <div style="font-size:12px;font-weight:700;color:#5b6577;text-transform:uppercase;letter-spacing:.03em;margin-bottom:8px;">Ce que comprend votre formule</div>
+  <ul style="margin:0;padding-left:18px;line-height:1.65;">
     ${perksHtml}
   </ul>
 </div>
-
-<p style="margin:0 0 18px;line-height:1.6;">
-  Vous pouvez dès à présent réserver vos créneaux depuis votre espace membre.
-</p>
-
-<div style="margin:0 0 20px;">
-  <a href="{{space_url}}" style="display:inline-block;padding:12px 22px;background:#1c3155;color:#ffffff;text-decoration:none;border-radius:10px;font-weight:600;">
-    Accéder à mon espace
-  </a>
-</div>
-
-<p style="margin:0;color:#5b6577;font-size:13px;line-height:1.6;">
-  Pour toute question, n'hésitez pas à nous contacter à
-  <a href="mailto:{{contact_email}}" style="color:#1c3155;font-weight:600;text-decoration:none;">{{contact_email}}</a>.<br>
-  À très bientôt chez Cazalia&nbsp;!
-</p>`;
+<p style="margin:0 0 16px;line-height:1.6;">Votre accès est actif dès maintenant : vous pouvez réserver vos créneaux directement depuis votre espace membre.</p>
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:20px 0 16px;border-collapse:separate;">
+  <tr>
+    <td align="center" bgcolor="#1c3155" height="44" class="em-btn" style="background:#1c3155;border-radius:9px;mso-padding-alt:14px 22px;">
+      <a href="{{space_url}}" style="display:block;padding:14px 22px;color:#ffffff;text-decoration:none;font-size:15px;font-weight:600;line-height:16px;border-radius:9px;">Accéder à mon espace</a>
+    </td>
+  </tr>
+</table>
+<p style="margin:0;color:#5b6577;font-size:13px;line-height:1.6;">Pour toute question, n'hésitez pas à nous contacter à <a href="mailto:{{contact_email}}" style="color:#1c3155;font-weight:600;text-decoration:none;">{{contact_email}}</a>.</p>`;
 
   const subject = `Cazalia vous offre l'abonnement {{tier_name}} !`;
   const rendered = renderRaw(subject, bodyHtml, {
