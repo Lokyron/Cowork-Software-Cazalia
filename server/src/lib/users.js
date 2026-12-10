@@ -116,10 +116,10 @@ export function updateOwnProfile(userId, body) {
 export function completeOAuthProfile(userId, body) {
   const u = getById.get(userId);
   if (!u) throw fail('UTILISATEUR_INTROUVABLE');
-  const firstName = String(body?.first_name ?? u.first_name ?? '').trim();
-  const lastName = String(body?.last_name ?? u.last_name ?? '').trim();
-  const phone = String(body?.phone ?? u.phone ?? '').trim();
-  const billingAddress = String(body?.billing_address ?? u.billing_address ?? '').trim();
+  const firstName = String(body?.first_name || u.first_name || '').trim();
+  const lastName = String(body?.last_name || u.last_name || '').trim();
+  const phone = String(body?.phone || u.phone || '').trim();
+  const billingAddress = String(body?.billing_address || u.billing_address || '').trim();
   const cguAccepted = Boolean(u.cgu_accepted_at) || body?.cgu_accepted === true;
   if (!cguAccepted) throw fail('CGU_NON_ACCEPTEES');
   if (!firstName || !lastName || !phone || !billingAddress) throw fail('CHAMPS_INVALIDES');
