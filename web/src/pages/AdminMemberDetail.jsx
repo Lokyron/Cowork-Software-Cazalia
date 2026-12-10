@@ -2,6 +2,7 @@ import { useEffect, useState, useCallback, useMemo } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api, msg } from '../api.js';
 import DangerDelete from '../components/DangerDelete.jsx';
+import SubGiftEmailModal from '../components/SubGiftEmailModal.jsx';
 import PasswordInput from '../components/PasswordInput.jsx';
 import ReservationTimeline from '../components/ReservationTimeline.jsx';
 import AdminMemberBooking from '../components/AdminMemberBooking.jsx';
@@ -95,6 +96,7 @@ export default function AdminMemberDetail() {
   const [crmNote, setCrmNote] = useState('');
   const [subForm, setSubForm] = useState({ tier: 'ESSENTIEL', limited: false, expires_at: '', note: '' });
   const [subBusy, setSubBusy] = useState(false);
+  const [subEmailPreview, setSubEmailPreview] = useState(null);
   const [pwd, setPwd] = useState('');
   const [resetLink, setResetLink] = useState(null);
   const [resaFilter, setResaFilter] = useState('all');
@@ -202,11 +204,22 @@ export default function AdminMemberDetail() {
     setSubBusy(false);
   };
 
+  const openSubEmailPreview = async () => {
+    setFeedback(null);
+    setSubBusy(true);
+    try {
+      const preview = await api.get(`/admin/users/${memberId}/subscription/preview`);
+      setSubEmailPreview(preview);
+    } catch (err) { flash('error', msg(err.code)); }
+    setSubBusy(false);
+  };
+
   const notifySub = async () => {
     setFeedback(null);
     setSubBusy(true);
     try {
       await api.post(`/admin/users/${memberId}/subscription/notify`);
+      setSubEmailPreview(null);
       flash('ok', 'E-mail de confirmation envoyé au membre.');
     } catch (err) { flash('error', msg(err.code)); }
     setSubBusy(false);
@@ -659,8 +672,8 @@ export default function AdminMemberDetail() {
                 </button>
                 {isAdminSub && (
                   <>
-                    <button type="button" className="outline" onClick={notifySub} disabled={subBusy}>
-                      ✉︎ Prévenir le membre par e-mail
+                    <button type="button" className="outline" onClick={openSubEmailPreview} disabled={subBusy}>
+                      ✉︎ Prévisualiser &amp; envoyer l’e-mail
                     </button>
                     <button type="button" className="danger outline" onClick={revokeSub} disabled={subBusy}>
                       Retirer l’abonnement offert
@@ -762,6 +775,12 @@ export default function AdminMemberDetail() {
           onDone={(text) => { setBookingOpen(false); flash('ok', text); load(); }}
         />
       )}
+      <SubGiftEmailModal
+        preview={subEmailPreview}
+        busy={subBusy}
+        onConfirm={notifySub}
+        onClose={() => setSubEmailPreview(null)}
+      />
     </div>
   );
 }
