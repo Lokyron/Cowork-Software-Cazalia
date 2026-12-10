@@ -351,7 +351,11 @@ export default function CartBuilder({ adapter, admin = false, blocked = false, o
               <div style={{ marginTop: 12 }}>
                 <label className="consent">
                   <input type="checkbox" checked={cgvAccepted} onChange={(e) => setCgvAccepted(e.target.checked)} />
-                  <span>J'accepte les <Link to="/cgv" target="_blank">conditions générales de vente</Link>.</span>
+                  <span>
+                    J'accepte les <Link to="/cgv" target="_blank">conditions générales de vente</Link> et
+                    demande l'exécution immédiate de ma réservation (sans droit de rétractation pour les
+                    créneaux datés).
+                  </span>
                 </label>
               </div>
             )}
