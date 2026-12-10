@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../auth.jsx';
 import { msg } from '../api.js';
@@ -19,6 +19,15 @@ export default function CompleteProfileModal() {
   const [cguAccepted, setCguAccepted] = useState(Boolean(user?.cgu_accepted));
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!user) return;
+    setFirstName((prev) => prev || user.first_name || '');
+    setLastName((prev) => prev || user.last_name || '');
+    setPhone((prev) => prev || user.phone || '');
+    setBillingAddress((prev) => prev || user.billing_address || '');
+    setCguAccepted((prev) => prev || Boolean(user.cgu_accepted));
+  }, [user]);
 
   if (!user || user.profile_completed !== false) return null;
 

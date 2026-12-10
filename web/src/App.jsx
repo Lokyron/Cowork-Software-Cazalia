@@ -206,7 +206,7 @@ export default function App() {
         <Route path="*" element={<Shell><NotFound /></Shell>} />
       </Routes>
       {!isLanding && !isAdminRoute && <SiteFooter />}
-      {!['/cgu', '/cgv'].includes(location.pathname) && <CompleteProfileModal />}
+      {user && user.profile_completed === false && !['/cgu', '/cgv'].includes(location.pathname) && <CompleteProfileModal />}
       <HelpBubble />
     </>
   );
