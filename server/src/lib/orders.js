@@ -193,6 +193,12 @@ const refundResPartial = db.prepare(
  *        `amountCents` : montant initial de la charge.
  * @returns {{matched:number, fully:boolean}}
  */
+const resIdsByPi = db.prepare(`SELECT id FROM reservations WHERE payment_intent = ?`);
+const insertRefundEvent = db.prepare(
+  `INSERT INTO reservation_events (reservation_id, event_type, actor_role, details_json)
+   VALUES (?, 'refunded', 'stripe', ?)`
+);
+
 export const applyRefund = db.transaction(({ paymentIntent, amountRefundedCents = 0, amountCents = 0 }) => {
   if (!paymentIntent) return { matched: 0, fully: false };
   const at = new Date().toISOString();
@@ -200,6 +206,12 @@ export const applyRefund = db.transaction(({ paymentIntent, amountRefundedCents 
   const info = fully
     ? refundResFull.run({ pi: paymentIntent, at })
     : refundResPartial.run({ pi: paymentIntent, at });
+  if (info.changes > 0 && fully) {
+    const details = JSON.stringify({ amount_refunded_cents: amountRefundedCents, source: 'stripe' });
+    for (const row of resIdsByPi.all(paymentIntent)) {
+      insertRefundEvent.run(row.id, details);
+    }
+  }
   const order = getOrderByPi.get(paymentIntent);
   if (order) setOrderRefund.run({ id: order.id, cents: amountRefundedCents });
   return { matched: info.changes, fully };

@@ -52,7 +52,11 @@ export default function MemberPlanning() {
   const eur = (cents) => ((Number(cents) || 0) / 100).toLocaleString('fr-FR', { style: 'currency', currency: 'EUR' });
   const renderEvent = (ev) => {
     const seatsTag = ev.seats > 1 ? ` · ${ev.seats} places` : '';
-    const statusTag = ev.status === 'cancelled' ? ' (Annulée)' : ev.was_moved ? ' (Déplacée)' : '';
+    const statusTag = ev.status === 'cancelled'
+      ? (ev.payment_status === 'refunded' ? ' (Annulée · Remboursée)' : ' (Annulée)')
+      : ev.payment_status === 'refunded'
+        ? ' (Remboursée)'
+        : ev.was_moved ? ' (Déplacée)' : '';
     return {
       color: ev.space_color,
       tooltip: `${ev.space_name}${seatsTag}, ${parisTimeHM(ev.start_at)}${statusTag}`,

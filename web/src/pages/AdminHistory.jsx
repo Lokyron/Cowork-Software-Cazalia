@@ -18,6 +18,13 @@ function coverageLabel(r) {
 }
 
 function StatusBadge({ r }) {
+  if (r.payment_status === 'refunded') {
+    if (r.status === 'cancelled') return <span className="badge red">Annulée · Remboursée</span>;
+    if (r.refund_resolution === 'goodwill') {
+      return <span className="badge" style={{ background: 'rgba(180,83,9,0.14)', color: 'var(--amber)' }}>Remboursée (geste commercial)</span>;
+    }
+    return <span className="badge" style={{ background: 'rgba(180,83,9,0.14)', color: 'var(--amber)' }}>Remboursée (à qualifier)</span>;
+  }
   if (r.status !== 'confirmed') return <span className="badge red">Annulée</span>;
   if (r.moved_count > 0) return <span className="badge" style={{ background: 'rgba(180,83,9,0.14)', color: 'var(--amber)' }}>Déplacée</span>;
   return <span className="badge green">Confirmée</span>;

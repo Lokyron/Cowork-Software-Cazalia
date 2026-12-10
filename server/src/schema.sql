@@ -106,6 +106,7 @@ CREATE TABLE IF NOT EXISTS reservations (
   receipt_url       TEXT,                                 -- lien reçu Stripe (hosted) capté au webhook
   refunded_cents    INTEGER NOT NULL DEFAULT 0,           -- montant remboursé confirmé par Stripe
   refunded_at       TEXT,                                 -- horodatage du remboursement (ISO/UTC)
+  refund_resolution TEXT,                                 -- NULL (à qualifier) | 'cancelled' | 'goodwill'
   note         TEXT,                                  -- note libre (admin)
   ref          TEXT,                                  -- référence lisible unique (ex. CAZ-2026-00142)
   created_at   TEXT    NOT NULL DEFAULT (datetime('now')),

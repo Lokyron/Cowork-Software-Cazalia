@@ -727,6 +727,46 @@ export function adminDeleteReservation(id) {
   return { deleted: true, reservation: r };
 }
 
+/**
+ * Qualifie une réservation remboursée par Stripe :
+ *   - `cancelled` : passe la réservation à `cancelled` (libère le créneau).
+ *   - `goodwill`  : maintient la réservation `confirmed` (geste commercial).
+ * @param {number} id
+ * @param {'cancelled'|'goodwill'} resolution
+ * @param {number|null} actorId
+ */
+export const resolveRefundedReservation = db.transaction((id, resolution, actorId = null) => {
+  if (!['cancelled', 'goodwill'].includes(resolution)) throw fail('CHAMPS_INVALIDES');
+  const r = detailStmt.get(id);
+  if (!r) throw fail('RESA_INTROUVABLE');
+  if (r.payment_status !== 'refunded') throw fail('CHAMPS_INVALIDES');
+  if (resolution === 'cancelled') {
+    db.prepare(
+      `UPDATE reservations
+          SET status = 'cancelled',
+              refund_resolution = 'cancelled'
+        WHERE id = ?`
+    ).run(id);
+    logReservationEvent({
+      reservationId: id,
+      eventType: 'cancelled',
+      actorUserId: actorId,
+      actorRole: 'admin',
+      details: { refund_resolution: 'cancelled' },
+    });
+  } else {
+    db.prepare(`UPDATE reservations SET refund_resolution = 'goodwill' WHERE id = ?`).run(id);
+    logReservationEvent({
+      reservationId: id,
+      eventType: 'refunded',
+      actorUserId: actorId,
+      actorRole: 'admin',
+      details: { refund_resolution: 'goodwill' },
+    });
+  }
+  return detailStmt.get(id);
+});
+
 // ── Actions admin sur une réservation (note, déplacement, suppression) ────────
 const setNoteStmt = db.prepare(`UPDATE reservations SET note = ? WHERE id = ?`);
 export function setReservationNote(id, note, actor = null) {
