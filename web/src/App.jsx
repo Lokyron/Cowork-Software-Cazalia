@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Routes, Route, Navigate, NavLink, useNavigate, useLocation, Link } from 'react-router-dom';
 import { useAuth } from './auth.jsx';
 import { useCart } from './cart.jsx';
@@ -6,7 +6,9 @@ import Background from './components/Background.jsx';
 import TwoFactorBanner from './components/TwoFactorBanner.jsx';
 import EmailVerifyBanner from './components/EmailVerifyBanner.jsx';
 import CompleteProfileModal from './components/CompleteProfileModal.jsx';
+import CookieBanner from './components/CookieBanner.jsx';
 import HelpBubble from './components/HelpBubble.jsx';
+import { openCookieBanner, trackPageView } from './lib/analytics.js';
 import Landing from './pages/Landing.jsx';
 import Login from './pages/Login.jsx';
 import Rejoindre from './pages/Rejoindre.jsx';
@@ -138,6 +140,7 @@ function SiteFooter() {
         <Link to="/cgu#confidentialite">Confidentialité</Link>
         <Link to="/reclamation">Réclamation</Link>
         <Link to="/newsletter">Newsletter</Link>
+        <a href="#cookies" onClick={(e) => { e.preventDefault(); openCookieBanner(); }}>Cookies</a>
       </nav>
       <span className="muted">© {new Date().getFullYear()} CAZALIA - Coworking Boutonnet</span>
     </footer>
@@ -147,6 +150,10 @@ function SiteFooter() {
 export default function App() {
   const { user } = useAuth();
   const location = useLocation();
+
+  useEffect(() => {
+    trackPageView(location.pathname + location.search);
+  }, [location.pathname, location.search]);
 
   // La landing (/) et les pages publiques (/rejoindre, /cgu) ont leur propre
   // présentation ; on masque la nav applicative.
@@ -209,6 +216,7 @@ export default function App() {
       </Routes>
       {!isLanding && !isAdminRoute && <SiteFooter />}
       {user && user.profile_completed === false && !['/cgu', '/cgv'].includes(location.pathname) && <CompleteProfileModal />}
+      <CookieBanner />
       <HelpBubble />
     </>
   );
