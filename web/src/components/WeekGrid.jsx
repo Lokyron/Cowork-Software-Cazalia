@@ -146,10 +146,12 @@ export default function WeekGrid({ days, today, events, closedDays, allowClosedS
                   const { col, cols } = layout[ev.id];
                   const width = 100 / cols;
                   const c = renderEvent(ev);
+                  const isCancelled = ev.status === 'cancelled';
+                  const isMoved = !isCancelled && Boolean(ev.was_moved);
                   return (
                     <button
                       key={ev.id}
-                      className="cal-event"
+                      className={`cal-event ${isCancelled ? 'is-cancelled' : ''}`}
                       onMouseDown={(e) => e.stopPropagation()}
                       onClick={(e) => { e.stopPropagation(); onEventClick?.(ev); }}
                       style={{
@@ -159,7 +161,11 @@ export default function WeekGrid({ days, today, events, closedDays, allowClosedS
                       }}
                       title={c.tooltip}
                     >
-                      <span className="cal-ev-time">{parisTimeHM(ev.start_at)}</span>
+                      <span className="cal-ev-time">
+                        {parisTimeHM(ev.start_at)}
+                        {isCancelled && <span className="cal-ev-badge">Annulée</span>}
+                        {isMoved && <span className="cal-ev-badge">Déplacée</span>}
+                      </span>
                       <span className="cal-ev-title">{c.main}</span>
                       <span className="cal-ev-sub">{c.sub}</span>
                     </button>

@@ -21,7 +21,7 @@ export default function MemberPlanning() {
 
   const load = useCallback(async () => {
     const r = await api.get('/reservations/me');
-    setReservations(r.reservations.filter((x) => x.status === 'confirmed'));
+    setReservations(r.reservations.filter((x) => x.status === 'confirmed' || x.status === 'cancelled'));
   }, []);
   useEffect(() => { load(); }, [load]);
 
@@ -52,11 +52,12 @@ export default function MemberPlanning() {
   const eur = (cents) => ((Number(cents) || 0) / 100).toLocaleString('fr-FR', { style: 'currency', currency: 'EUR' });
   const renderEvent = (ev) => {
     const seatsTag = ev.seats > 1 ? ` · ${ev.seats} places` : '';
+    const statusTag = ev.status === 'cancelled' ? ' (Annulée)' : ev.was_moved ? ' (Déplacée)' : '';
     return {
       color: ev.space_color,
-      tooltip: `${ev.space_name}${seatsTag}, ${parisTimeHM(ev.start_at)}`,
+      tooltip: `${ev.space_name}${seatsTag}, ${parisTimeHM(ev.start_at)}${statusTag}`,
       main: `${ev.space_name}${seatsTag}`,
-      sub: eur(ev.price_cents),
+      sub: ev.status === 'cancelled' ? 'Annulée' : eur(ev.price_cents),
     };
   };
 
@@ -119,6 +120,8 @@ export default function MemberPlanning() {
               <h2 style={{ margin: 0 }}>
                 <span className="dot" style={{ background: selected.space_color }} />
                 {selected.space_name}
+                {selected.status === 'cancelled' && <span className="badge red" style={{ marginLeft: 8 }}>Annulée</span>}
+                {selected.status !== 'cancelled' && selected.was_moved ? <span className="badge grey" style={{ marginLeft: 8 }}>Déplacée</span> : null}
               </h2>
               <button className="ghost" onClick={() => { setSelected(null); setConfirming(null); }} aria-label="Fermer">✕</button>
             </div>
@@ -129,11 +132,15 @@ export default function MemberPlanning() {
                 <tr><td className="muted">Montant</td><td style={{ textAlign: 'right' }}>{eur(selected.price_cents)}</td></tr>
               </tbody>
             </table>
-            <AccessPinBlock reservation={selected} />
-            <VoucherBlock reservation={selected} />
+            {selected.status === 'confirmed' && (
+              <>
+                <AccessPinBlock reservation={selected} />
+                <VoucherBlock reservation={selected} />
+              </>
+            )}
             <div className="flex-between">
-              <GoogleCalendarLink reservation={selected} />
-              {new Date(selected.start_at).getTime() > Date.now() && confirming !== selected.id && (
+              {selected.status === 'confirmed' ? <GoogleCalendarLink reservation={selected} /> : <span />}
+              {selected.status === 'confirmed' && new Date(selected.start_at).getTime() > Date.now() && confirming !== selected.id && (
                 <button className="outline small" onClick={() => setConfirming(selected.id)}>Annuler la réservation</button>
               )}
             </div>

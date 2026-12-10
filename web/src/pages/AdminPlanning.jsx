@@ -50,9 +50,10 @@ export default function AdminPlanning() {
 
   const renderEvent = (ev) => {
     const seatsTag = ev.seats > 1 ? ` · ${ev.seats} places` : '';
+    const statusTag = ev.status === 'cancelled' ? ' (Annulée)' : ev.was_moved ? ' (Déplacée)' : '';
     return {
       color: ev.space_color,
-      tooltip: `${ev.space_name}${seatsTag}, ${ev.member_name}`,
+      tooltip: `${ev.space_name}${seatsTag}, ${ev.member_name}${statusTag}`,
       main: `${ev.space_name}${seatsTag}`,
       sub: ev.note ? (
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>

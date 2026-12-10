@@ -587,6 +587,23 @@ a.kpi:hover { transform: translateY(-2px); }
 .cal-ev-time { font-weight: 700; font-size: 10px; opacity: 0.92; }
 .cal-ev-title { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cal-ev-sub { opacity: 0.88; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cal-event.is-cancelled {
+  opacity: 0.62;
+  filter: grayscale(0.55);
+  border-style: dashed;
+}
+.cal-event.is-cancelled .cal-ev-title { text-decoration: line-through; }
+.cal-ev-badge {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 0 4px;
+  border-radius: 4px;
+  font-size: 9px;
+  font-weight: 700;
+  text-transform: uppercase;
+  background: rgba(0, 0, 0, 0.28);
+  color: #fff;
+}
 
 /* Réservation depuis le planning : colonne cliquable + bloc de sélection (drag). */
 .req-star { color: var(--red, #b85f3e); margin-left: 2px; font-weight: 700; }

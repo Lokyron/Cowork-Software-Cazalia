@@ -6,6 +6,7 @@ import {
   setReservationNote,
   moveReservation,
   adminCancelReservation,
+  adminDeleteReservation,
   reserve,
   reserveBatch,
   listReservationHistory,
@@ -642,6 +643,30 @@ adminRouter.post('/reservations/:id/cancel', async (req, res) => {
       });
     }
     res.json({ ok: true, ...result, notify: notifyResult });
+  } catch (err) {
+    sendBusinessError(res, err);
+  }
+});
+
+// Suppression définitive d'une réservation (usage exceptionnel : erreur de saisie).
+adminRouter.delete('/reservations/:id', async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id < 1) return res.status(400).json({ error: 'CHAMPS_INVALIDES' });
+    const existing = getReservationDetail(id);
+    if (!existing) return res.status(404).json({ error: 'RESA_INTROUVABLE' });
+    if (existing.status === 'confirmed') {
+      await revokeVoucherForReservation(id);
+      await revokeAccessForReservation(id);
+    }
+    adminDeleteReservation(id);
+    securityEvent('admin_reservation_supprimee', {
+      adminId: req.user.id,
+      reservationId: id,
+      ref: existing.ref || null,
+      ip: req.ip,
+    });
+    res.json({ ok: true, deleted: true });
   } catch (err) {
     sendBusinessError(res, err);
   }

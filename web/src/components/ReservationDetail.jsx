@@ -56,12 +56,23 @@ export default function ReservationDetail({ reservation, events = null, initialT
     finally { setBusy(false); }
   };
 
-  const remove = async () => {
-    if (!window.confirm('Supprimer cette réservation ? Le membre sera remboursé.')) return;
+  const cancel = async () => {
+    if (!window.confirm('Annuler cette réservation ? Elle restera visible comme annulée dans le planning et l’historique, le créneau sera libéré et les codes d’accès révoqués.')) return;
     setBusy(true); setFeedback(null);
     try {
       const out = await api.post(`/admin/reservations/${r.id}/cancel`, { notify });
-      setFeedback({ type: 'ok', text: 'Réservation supprimée et remboursée.' + notifySuffix(out) });
+      setFeedback({ type: 'ok', text: 'Réservation annulée.' + notifySuffix(out) });
+      onChanged?.();
+      onClose?.();
+    } catch (err) { setFeedback({ type: 'error', text: msg(err.code) }); }
+    finally { setBusy(false); }
+  };
+
+  const remove = async () => {
+    if (!window.confirm('Supprimer définitivement cette réservation ? Elle disparaîtra totalement du planning et de l’historique (action rare, préférer « Annuler »).')) return;
+    setBusy(true); setFeedback(null);
+    try {
+      await api.del(`/admin/reservations/${r.id}`);
       onChanged?.();
       onClose?.();
     } catch (err) { setFeedback({ type: 'error', text: msg(err.code) }); }
@@ -133,6 +144,12 @@ export default function ReservationDetail({ reservation, events = null, initialT
                 {r.ref}
               </span>
             )}
+            {r.status === 'cancelled' && (
+              <span className="badge red" style={{ marginLeft: 8, fontSize: 11 }}>Annulée</span>
+            )}
+            {r.status !== 'cancelled' && r.was_moved ? (
+              <span className="badge grey" style={{ marginLeft: 8, fontSize: 11 }}>Déplacée</span>
+            ) : null}
           </h2>
           <button className="ghost" style={{ color: 'var(--ink)', border: '1px solid var(--line)' }} onClick={onClose}>✕</button>
         </div>
@@ -243,20 +260,22 @@ export default function ReservationDetail({ reservation, events = null, initialT
           <textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Note interne / commentaire…" />
         </div>
 
-        <div className="card" style={{ background: 'rgba(255,255,255,0.5)', padding: 14, marginBottom: 14 }}>
-          <label style={{ marginBottom: 8 }}>Déplacer le créneau</label>
-          <div className="row">
-            <DatePicker
-              label="Date"
-              value={date}
-              onChange={setDate}
-              permissive
-              availability={r.space_id ? { spaceId: r.space_id, seats: r.seats || 1, ...formuleOf(r), excludeReservationId: r.id } : undefined}
-            />
-            <div className="field"><label>Début</label><TimeSelect value={start} onChange={(e) => setStart(e.target.value)} /></div>
-            <div className="field"><label>Fin</label><TimeSelect value={end} onChange={(e) => setEnd(e.target.value)} /></div>
+        {r.status === 'confirmed' && (
+          <div className="card" style={{ background: 'rgba(255,255,255,0.5)', padding: 14, marginBottom: 14 }}>
+            <label style={{ marginBottom: 8 }}>Déplacer le créneau</label>
+            <div className="row">
+              <DatePicker
+                label="Date"
+                value={date}
+                onChange={setDate}
+                permissive
+                availability={r.space_id ? { spaceId: r.space_id, seats: r.seats || 1, ...formuleOf(r), excludeReservationId: r.id } : undefined}
+              />
+              <div className="field"><label>Début</label><TimeSelect value={start} onChange={(e) => setStart(e.target.value)} /></div>
+              <div className="field"><label>Fin</label><TimeSelect value={end} onChange={(e) => setEnd(e.target.value)} /></div>
+            </div>
           </div>
-        </div>
+        )}
 
         <label style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 16 }}>
           <input type="checkbox" style={{ width: 'auto' }} checked={notify} onChange={(e) => setNotify(e.target.checked)} />
@@ -265,7 +284,14 @@ export default function ReservationDetail({ reservation, events = null, initialT
 
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <button onClick={saveNote} disabled={busy}>Enregistrer la note</button>
-          <button className="outline" onClick={move} disabled={busy}>Déplacer</button>
+          {r.status === 'confirmed' && (
+            <>
+              <button className="outline" onClick={move} disabled={busy}>Déplacer</button>
+              <button className="outline" style={{ color: 'var(--red)', borderColor: 'var(--red)' }} onClick={cancel} disabled={busy}>
+                Annuler la réservation
+              </button>
+            </>
+          )}
           <button className="danger" onClick={remove} disabled={busy} style={{ marginLeft: 'auto' }}>Supprimer</button>
         </div>
           </>
