@@ -60,6 +60,7 @@ if (!userCols.includes('totp_enabled')) db.exec(`ALTER TABLE users ADD COLUMN to
 if (!userCols.includes('company_name')) db.exec(`ALTER TABLE users ADD COLUMN company_name TEXT`);
 if (!userCols.includes('vat_number')) db.exec(`ALTER TABLE users ADD COLUMN vat_number TEXT`);
 if (!userCols.includes('billing_address')) db.exec(`ALTER TABLE users ADD COLUMN billing_address TEXT`);
+if (!userCols.includes('discovery_source')) db.exec(`ALTER TABLE users ADD COLUMN discovery_source TEXT`);
 // Préférences de notification (1 = accepte). Transactionnels toujours envoyés ;
 // notify_marketing pilote uniquement les envois manuels/marketing.
 if (!userCols.includes('notify_booking')) db.exec(`ALTER TABLE users ADD COLUMN notify_booking INTEGER NOT NULL DEFAULT 1`);

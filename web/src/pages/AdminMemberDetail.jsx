@@ -319,6 +319,9 @@ export default function AdminMemberDetail() {
                   title="l’adresse de facturation"
                 />
                 <span className="crm-meta-item"><IconCalendar size={13} /> Membre depuis le {frDateFmt.format(new Date(m.created_at))}</span>
+                {m.discovery_source && (
+                  <span className="crm-meta-item">Connu via : {m.discovery_source}</span>
+                )}
               </div>
             </div>
           </div>

@@ -374,7 +374,7 @@ adminRouter.get('/members/:id', (req, res) => {
   const id = Number(req.params.id);
   const raw = db
     .prepare(
-      `SELECT id, email, display_name, first_name, last_name, phone, billing_address, company_name, vat_number, role, created_at, email_verified,
+      `SELECT id, email, display_name, first_name, last_name, phone, billing_address, discovery_source, company_name, vat_number, role, created_at, email_verified,
               totp_enabled, subscription_tier, subscription_status, subscription_source, subscription_admin_note,
               current_period_start, current_period_end, open_space_quota_used,
               subscription_cancel_at_period_end, stripe_subscription_id

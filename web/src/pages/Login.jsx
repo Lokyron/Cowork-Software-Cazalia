@@ -6,6 +6,17 @@ import PasswordInput from '../components/PasswordInput.jsx';
 import BackLink from '../components/BackLink.jsx';
 import { checkPassword, PASSWORD_RULE } from '../password.js';
 
+const DISCOVERY_OPTIONS = [
+  'Réseaux sociaux',
+  'Bouche-à-oreille',
+  'Recherche / Publicité sur internet',
+  'Publicité / Affichage dans la rue',
+  'Passage devant le lieu',
+  'Événement / Partenaire',
+  'Autre',
+];
+const Req = () => <span className="req-star" aria-hidden="true">*</span>;
+
 export default function Login() {
   const { login, register } = useAuth();
   const navigate = useNavigate();
@@ -19,6 +30,8 @@ export default function Login() {
   const [form, setForm] = useState({
     email: '', password: '', password2: '', first_name: '', last_name: '', phone: '', billing_address: '',
   });
+  const [discoveryChoice, setDiscoveryChoice] = useState('');
+  const [discoveryOther, setDiscoveryOther] = useState('');
   const [cguAccepted, setCguAccepted] = useState(false);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -45,7 +58,10 @@ export default function Login() {
       if (form.password !== form.password2) { setError('Les deux mots de passe ne correspondent pas.'); return; }
       if (!cguAccepted) { setError(msg('CGU_NON_ACCEPTEES')); return; }
       const { password2: _ignore, ...payload } = form;
-      await register({ ...payload, cgu_accepted: true });
+      const discovery_source = discoveryChoice === 'Autre'
+        ? (discoveryOther.trim() ? `Autre : ${discoveryOther.trim()}` : 'Autre')
+        : (discoveryChoice || null);
+      await register({ ...payload, discovery_source, cgu_accepted: true });
       navigate('/mon-espace');
     } catch (err) {
       setError(msg(err.code));
@@ -99,22 +115,25 @@ export default function Login() {
         <form onSubmit={submit}>
           {mode === 'register' && (
             <>
+              <p className="muted" style={{ fontSize: 12.5, margin: '0 0 12px' }}>
+                <Req /> Champs obligatoires
+              </p>
               <div className="row">
                 <div className="field">
-                  <label>Prénom</label>
+                  <label>Prénom <Req /></label>
                   <input value={form.first_name} onChange={set('first_name')} autoComplete="given-name" required />
                 </div>
                 <div className="field">
-                  <label>Nom</label>
+                  <label>Nom <Req /></label>
                   <input value={form.last_name} onChange={set('last_name')} autoComplete="family-name" required />
                 </div>
               </div>
               <div className="field">
-                <label>Téléphone</label>
+                <label>Téléphone <Req /></label>
                 <input type="tel" value={form.phone} onChange={set('phone')} autoComplete="tel" placeholder="06 12 34 56 78" required />
               </div>
               <div className="field">
-                <label>Adresse de facturation</label>
+                <label>Adresse de facturation <Req /></label>
                 <textarea
                   rows={2}
                   value={form.billing_address}
@@ -127,23 +146,47 @@ export default function Login() {
             </>
           )}
           <div className="field">
-            <label>Email</label>
+            <label>Email {mode === 'register' && <Req />}</label>
             <input type="email" value={form.email} onChange={set('email')} autoComplete="email" required />
           </div>
           <div className="field">
-            <label>Mot de passe</label>
+            <label>Mot de passe {mode === 'register' && <Req />}</label>
             <PasswordInput value={form.password} onChange={set('password')} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} required />
             {mode !== 'login' && <small className="hint">{PASSWORD_RULE}</small>}
           </div>
           {mode === 'register' && (
             <div className="field">
-              <label>Confirmer le mot de passe</label>
+              <label>Confirmer le mot de passe <Req /></label>
               <PasswordInput value={form.password2} onChange={set('password2')} autoComplete="new-password" required />
               {form.password2 && form.password !== form.password2
                 ? <small className="hint" style={{ color: 'var(--red)' }}>Les deux mots de passe ne correspondent pas.</small>
                 : form.password2
                   ? <small className="hint" style={{ color: 'var(--green)' }}>✓ Les mots de passe correspondent</small>
                   : null}
+            </div>
+          )}
+          {mode === 'register' && (
+            <div className="field">
+              <label>Comment avez-vous connu Cazalia ?</label>
+              <select
+                value={discoveryChoice}
+                onChange={(e) => setDiscoveryChoice(e.target.value)}
+              >
+                <option value="">— Choisir (facultatif) —</option>
+                {DISCOVERY_OPTIONS.map((opt) => (
+                  <option key={opt} value={opt}>{opt}</option>
+                ))}
+              </select>
+              {discoveryChoice === 'Autre' && (
+                <input
+                  type="text"
+                  maxLength={140}
+                  value={discoveryOther}
+                  onChange={(e) => setDiscoveryOther(e.target.value)}
+                  placeholder="Précisez comment vous nous avez connu…"
+                  style={{ marginTop: 8 }}
+                />
+              )}
             </div>
           )}
           {mode === 'register' && (
