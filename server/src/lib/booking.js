@@ -676,7 +676,8 @@ export function cancelReservation(reservationId, actor) {
 export function listMyReservations(userId) {
   return db
     .prepare(
-      `SELECT r.*, s.name AS space_name, s.kind AS space_kind, s.color AS space_color
+      `SELECT r.*, s.name AS space_name, s.kind AS space_kind, s.color AS space_color,
+              EXISTS(SELECT 1 FROM reservation_events e WHERE e.reservation_id = r.id AND e.event_type = 'moved') AS was_moved
          FROM reservations r
          JOIN spaces s ON s.id = r.space_id
         WHERE r.user_id = ?
@@ -689,11 +690,12 @@ export function listPlanning({ from, to }) {
   return db
     .prepare(
       `SELECT r.*, s.name AS space_name, s.kind AS space_kind, s.color AS space_color,
-              u.display_name AS member_name, u.email AS member_email
+              u.display_name AS member_name, u.email AS member_email,
+              EXISTS(SELECT 1 FROM reservation_events e WHERE e.reservation_id = r.id AND e.event_type = 'moved') AS was_moved
          FROM reservations r
          JOIN spaces s ON s.id = r.space_id
          JOIN users  u ON u.id = r.user_id
-        WHERE r.status = 'confirmed' AND r.end_at > ? AND r.start_at < ?
+        WHERE r.status IN ('confirmed', 'cancelled') AND r.end_at > ? AND r.start_at < ?
         ORDER BY r.start_at ASC`
     )
     .all(from, to);
@@ -711,6 +713,18 @@ const detailStmt = db.prepare(
 );
 export function getReservationDetail(id) {
   return detailStmt.get(id) || null;
+}
+
+/**
+ * Supprime définitivement une réservation (usage exceptionnel administrateur).
+ * @param {number} id Identifiant de la réservation.
+ * @returns {{deleted: true, reservation: object}}
+ */
+export function adminDeleteReservation(id) {
+  const r = detailStmt.get(id);
+  if (!r) throw fail('RESA_INTROUVABLE');
+  db.prepare(`DELETE FROM reservations WHERE id = ?`).run(id);
+  return { deleted: true, reservation: r };
 }
 
 // ── Actions admin sur une réservation (note, déplacement, suppression) ────────
