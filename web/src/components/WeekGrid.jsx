@@ -147,7 +147,8 @@ export default function WeekGrid({ days, today, events, closedDays, allowClosedS
                   const width = 100 / cols;
                   const c = renderEvent(ev);
                   const isCancelled = ev.status === 'cancelled';
-                  const isMoved = !isCancelled && Boolean(ev.was_moved);
+                  const isRefunded = ev.payment_status === 'refunded';
+                  const isMoved = !isCancelled && !isRefunded && Boolean(ev.was_moved);
                   return (
                     <button
                       key={ev.id}
@@ -164,6 +165,7 @@ export default function WeekGrid({ days, today, events, closedDays, allowClosedS
                       <span className="cal-ev-time">
                         {parisTimeHM(ev.start_at)}
                         {isCancelled && <span className="cal-ev-badge">Annulée</span>}
+                        {!isCancelled && isRefunded && <span className="cal-ev-badge">Remboursée</span>}
                         {isMoved && <span className="cal-ev-badge">Déplacée</span>}
                       </span>
                       <span className="cal-ev-title">{c.main}</span>

@@ -142,6 +142,7 @@ const resTraceCols = db.prepare(`PRAGMA table_info(reservations)`).all().map((c)
 if (!resTraceCols.includes('receipt_url')) db.exec(`ALTER TABLE reservations ADD COLUMN receipt_url TEXT`);
 if (!resTraceCols.includes('refunded_cents')) db.exec(`ALTER TABLE reservations ADD COLUMN refunded_cents INTEGER NOT NULL DEFAULT 0`);
 if (!resTraceCols.includes('refunded_at')) db.exec(`ALTER TABLE reservations ADD COLUMN refunded_at TEXT`);
+if (!resTraceCols.includes('refund_resolution')) db.exec(`ALTER TABLE reservations ADD COLUMN refund_resolution TEXT`);
 
 const orderTraceCols = db.prepare(`PRAGMA table_info(reservation_orders)`).all().map((c) => c.name);
 if (orderTraceCols.length && !orderTraceCols.includes('amount_paid_cents')) db.exec(`ALTER TABLE reservation_orders ADD COLUMN amount_paid_cents INTEGER`);

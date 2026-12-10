@@ -7,6 +7,7 @@ import {
   moveReservation,
   adminCancelReservation,
   adminDeleteReservation,
+  resolveRefundedReservation,
   reserve,
   reserveBatch,
   listReservationHistory,
@@ -670,6 +671,72 @@ adminRouter.delete('/reservations/:id', async (req, res) => {
   } catch (err) {
     sendBusinessError(res, err);
   }
+});
+
+// Qualification d'un remboursement Stripe : annulation ou geste commercial.
+adminRouter.post('/reservations/:id/refund-resolution', async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    const resolution = req.body?.resolution;
+    if (!Number.isInteger(id) || id < 1 || !['cancelled', 'goodwill'].includes(resolution)) {
+      return res.status(400).json({ error: 'CHAMPS_INVALIDES' });
+    }
+    const updated = resolveRefundedReservation(id, resolution, req.user.id);
+    if (resolution === 'cancelled') {
+      await revokeVoucherForReservation(id);
+      await revokeAccessForReservation(id);
+    }
+    securityEvent('admin_remboursement_qualifie', {
+      adminId: req.user.id,
+      reservationId: id,
+      resolution,
+      ip: req.ip,
+    });
+    res.json({ ok: true, reservation: updated });
+  } catch (err) {
+    sendBusinessError(res, err);
+  }
+});
+
+// Tâches de suivi administrateur (remboursements à qualifier, codes manquants, réclamations).
+adminRouter.get('/tasks', (_req, res) => {
+  try {
+    const unqualified_refunds = db.prepare(
+      `SELECT r.id, r.ref, r.space_id, r.start_at, r.end_at, r.seats,
+              r.price_cents, r.paid_cents, r.refunded_cents, r.refunded_at,
+              r.status, r.payment_status, r.refund_resolution,
+              s.name AS space_name, s.color AS space_color,
+              u.display_name AS member_name, u.email AS member_email
+         FROM reservations r
+         JOIN spaces s ON s.id = r.space_id
+         JOIN users  u ON u.id = r.user_id
+        WHERE r.payment_status = 'refunded'
+          AND r.status = 'confirmed'
+          AND r.refund_resolution IS NULL
+        ORDER BY COALESCE(r.refunded_at, r.start_at) DESC`
+    ).all();
+    const missing_codes = listReservationsMissingCodes();
+    const open_claims = db.prepare(
+      `SELECT id, first_name, last_name, email, phone, reservation_ref, kind, message, status, created_at
+         FROM claims
+        WHERE status IN ('nouveau', 'en_cours')
+        ORDER BY created_at DESC`
+    ).all();
+    res.json({ unqualified_refunds, missing_codes, open_claims });
+  } catch (err) {
+    sendBusinessError(res, err, 500);
+  }
+});
+
+adminRouter.patch('/claims/:id', (req, res) => {
+  const id = Number(req.params.id);
+  const status = req.body?.status;
+  if (!Number.isInteger(id) || id < 1 || !['nouveau', 'en_cours', 'resolu'].includes(status)) {
+    return res.status(400).json({ error: 'CHAMPS_INVALIDES' });
+  }
+  const info = db.prepare(`UPDATE claims SET status = ? WHERE id = ?`).run(status, id);
+  if (!info.changes) return res.status(404).json({ error: 'ROUTE_INTROUVABLE' });
+  res.json({ ok: true });
 });
 
 // Liste des réservations confirmées à venir sans code Wi-Fi ou PIN de porte.

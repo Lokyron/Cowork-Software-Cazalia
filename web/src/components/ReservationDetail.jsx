@@ -79,6 +79,22 @@ export default function ReservationDetail({ reservation, events = null, initialT
     finally { setBusy(false); }
   };
 
+  const qualifyRefund = async (resolution) => {
+    setBusy(true); setFeedback(null);
+    try {
+      const out = await api.post(`/admin/reservations/${r.id}/refund-resolution`, { resolution });
+      if (out.reservation) setCurrentRes(out.reservation);
+      setFeedback({
+        type: 'ok',
+        text: resolution === 'cancelled'
+          ? 'Réservation marquée comme annulée et remboursée.'
+          : 'Remboursement qualifié en geste commercial (réservation maintenue confirmée).',
+      });
+      onChanged?.({ keepOpen: true });
+    } catch (err) { setFeedback({ type: 'error', text: msg(err.code) }); }
+    finally { setBusy(false); }
+  };
+
   const regenerateCodes = async () => {
     setBusy(true); setFeedback(null);
     try {
@@ -145,9 +161,16 @@ export default function ReservationDetail({ reservation, events = null, initialT
               </span>
             )}
             {r.status === 'cancelled' && (
-              <span className="badge red" style={{ marginLeft: 8, fontSize: 11 }}>Annulée</span>
+              <span className="badge red" style={{ marginLeft: 8, fontSize: 11 }}>
+                {r.payment_status === 'refunded' ? 'Annulée · Remboursée' : 'Annulée'}
+              </span>
             )}
-            {r.status !== 'cancelled' && r.was_moved ? (
+            {r.status !== 'cancelled' && r.payment_status === 'refunded' && (
+              <span className="badge" style={{ marginLeft: 8, fontSize: 11, background: 'rgba(180,83,9,0.14)', color: 'var(--amber)' }}>
+                {r.refund_resolution === 'goodwill' ? 'Remboursée (geste commercial)' : 'Remboursée (à qualifier)'}
+              </span>
+            )}
+            {r.status !== 'cancelled' && r.payment_status !== 'refunded' && r.was_moved ? (
               <span className="badge grey" style={{ marginLeft: 8, fontSize: 11 }}>Déplacée</span>
             ) : null}
           </h2>
@@ -194,6 +217,23 @@ export default function ReservationDetail({ reservation, events = null, initialT
 
         <AccessPinBlock reservation={r} showPending={false} />
         <VoucherBlock reservation={r} showPending={false} />
+
+        {r.payment_status === 'refunded' && r.status === 'confirmed' && !r.refund_resolution && (
+          <div className="card" style={{ background: 'rgba(180, 83, 9, 0.08)', borderColor: 'rgba(180, 83, 9, 0.35)', padding: 14, marginBottom: 14 }}>
+            <strong style={{ display: 'block', marginBottom: 6 }}>Remboursement à qualifier</strong>
+            <p className="muted" style={{ fontSize: 13, margin: '0 0 10px' }}>
+              Cette réservation a été remboursée sur Stripe. Précisez s'il s'agit d'une annulation ou d'un geste commercial (client présent) :
+            </p>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <button type="button" className="small" onClick={() => qualifyRefund('cancelled')} disabled={busy}>
+                Annulée et remboursée
+              </button>
+              <button type="button" className="outline small" onClick={() => qualifyRefund('goodwill')} disabled={busy}>
+                Maintenir confirmée (geste commercial)
+              </button>
+            </div>
+          </div>
+        )}
 
         {r.status === 'confirmed' && (
           <div className="card" style={{ background: 'rgba(255,255,255,0.55)', padding: 14, marginBottom: 14 }}>
@@ -260,6 +300,23 @@ export default function ReservationDetail({ reservation, events = null, initialT
           <textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Note interne / commentaire…" />
         </div>
 
+        {r.payment_status === 'refunded' && r.status === 'confirmed' && !r.refund_resolution && (
+          <div className="card" style={{ background: 'rgba(180, 83, 9, 0.08)', borderColor: 'rgba(180, 83, 9, 0.35)', padding: 14, marginBottom: 14 }}>
+            <strong style={{ display: 'block', marginBottom: 6 }}>Remboursement à qualifier</strong>
+            <p className="muted" style={{ fontSize: 13, margin: '0 0 10px' }}>
+              Cette réservation a été remboursée sur Stripe. Précisez s'il s'agit d'une annulation ou d'un geste commercial (client présent) :
+            </p>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <button type="button" className="small" onClick={() => qualifyRefund('cancelled')} disabled={busy}>
+                Annulée et remboursée
+              </button>
+              <button type="button" className="outline small" onClick={() => qualifyRefund('goodwill')} disabled={busy}>
+                Maintenir confirmée (geste commercial)
+              </button>
+            </div>
+          </div>
+        )}
+
         {r.status === 'confirmed' && (
           <div className="card" style={{ background: 'rgba(255,255,255,0.5)', padding: 14, marginBottom: 14 }}>
             <label style={{ marginBottom: 8 }}>Déplacer le créneau</label>
@@ -284,7 +341,24 @@ export default function ReservationDetail({ reservation, events = null, initialT
 
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <button onClick={saveNote} disabled={busy}>Enregistrer la note</button>
-          {r.status === 'confirmed' && (
+          {r.payment_status === 'refunded' && r.status === 'confirmed' && !r.refund_resolution && (
+          <div className="card" style={{ background: 'rgba(180, 83, 9, 0.08)', borderColor: 'rgba(180, 83, 9, 0.35)', padding: 14, marginBottom: 14 }}>
+            <strong style={{ display: 'block', marginBottom: 6 }}>Remboursement à qualifier</strong>
+            <p className="muted" style={{ fontSize: 13, margin: '0 0 10px' }}>
+              Cette réservation a été remboursée sur Stripe. Précisez s'il s'agit d'une annulation ou d'un geste commercial (client présent) :
+            </p>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <button type="button" className="small" onClick={() => qualifyRefund('cancelled')} disabled={busy}>
+                Annulée et remboursée
+              </button>
+              <button type="button" className="outline small" onClick={() => qualifyRefund('goodwill')} disabled={busy}>
+                Maintenir confirmée (geste commercial)
+              </button>
+            </div>
+          </div>
+        )}
+
+        {r.status === 'confirmed' && (
             <>
               <button className="outline" onClick={move} disabled={busy}>Déplacer</button>
               <button className="outline" style={{ color: 'var(--red)', borderColor: 'var(--red)' }} onClick={cancel} disabled={busy}>
