@@ -1,16 +1,15 @@
+import { Link } from 'react-router-dom';
 import BackLink from '../components/BackLink.jsx';
 
 // Conditions Générales d'Utilisation + mentions légales + politique de confidentialité (RGPD).
 // Mentions légales renseignées (CAZALIA, SIREN 109 422 121), contact contact@cazalia.fr.
-// Reste à compléter : coordonnées du médiateur de la consommation (art. 24) une fois
-// l'adhésion souscrite - cf. docs/juridique/AUDIT-JURIDIQUE.md §5.6.
 export default function Cgu() {
   return (
     <div className="legal">
       <BackLink to="/" label="Retour à l'accueil" />
       <img src="/images/logo-cazalia.svg" className="legal-logo" alt="CAZALIA - Coworking Boutonnet" />
       <h1>Conditions générales d'utilisation</h1>
-      <p className="muted">Dernière mise à jour : novembre 2026.</p>
+      <p className="muted">Dernière mise à jour : décembre 2026.</p>
 
       <p>
         Les présentes conditions générales d'utilisation (les « <strong>CGU</strong> ») regroupent
@@ -32,7 +31,7 @@ export default function Cgu() {
           <li><a href="#credits">Tarifs et paiement</a></li>
           <li><a href="#annulation">Annulation, modification et remboursement</a></li>
           <li><a href="#retractation">Droit de rétractation</a></li>
-          <li><a href="#preinscription">Pré-inscription (liste d'attente)</a></li>
+          <li><a href="#preinscription">Contact, devis et offre découverte</a></li>
           <li><a href="#reglement">Règles d'utilisation des espaces</a></li>
           <li><a href="#wifi">Accès Internet et Wi-Fi</a></li>
           <li><a href="#communications">Communications électroniques</a></li>
@@ -45,7 +44,7 @@ export default function Cgu() {
           <li><a href="#force-majeure">Force majeure</a></li>
           <li><a href="#modification">Modification des CGU</a></li>
           <li><a href="#divers">Dispositions diverses</a></li>
-          <li><a href="#mediation">Réclamations et médiation</a></li>
+          <li><a href="#mediation">Réclamations et règlement amiable</a></li>
           <li><a href="#litiges">Droit applicable et litiges</a></li>
         </ol>
       </nav>
@@ -123,8 +122,11 @@ export default function Cgu() {
       </p>
       <p>
         L'utilisateur s'engage à fournir des informations exactes (prénom, nom, adresse e-mail, numéro de
-        téléphone) et à les tenir à jour. L'Éditeur peut refuser ou clôturer un compte comportant des
-        informations manifestement fausses, incomplètes ou frauduleuses.
+        téléphone et adresse de facturation) et à les tenir à jour. Il peut créer un compte directement
+        ou via la connexion Google&nbsp;; dans ce dernier cas, les informations obligatoires manquantes
+        (adresse de facturation, numéro de téléphone le cas échéant, acceptation des présentes CGU) sont
+        demandées avant l'accès à l'espace membre. L'Éditeur peut refuser ou clôturer un compte comportant
+        des informations manifestement fausses, incomplètes ou frauduleuses.
       </p>
       <p>
         L'utilisateur peut modifier ses informations et supprimer son compte à tout moment depuis son
@@ -200,12 +202,11 @@ export default function Cgu() {
         exécutées avant la fin du délai avec l'accord préalable exprès du consommateur.
       </p>
 
-      <h2 id="preinscription">11. Pré-inscription (liste d'attente)</h2>
+      <h2 id="preinscription">11. Contact, devis et offre découverte</h2>
       <p>
-        Avant l'ouverture, le Service propose un formulaire de pré-inscription permettant de laisser ses
-        coordonnées afin d'être recontacté et de bénéficier, le cas échéant, d'une journée découverte
-        offerte. La pré-inscription est gratuite, sans engagement, et ne vaut ni réservation ni promesse
-        de contrat.
+        Le Service propose des formulaires de contact et de demande de devis (notamment pour les bureaux
+        privatifs ou la salle de réunion), ainsi qu'une page dédiée à l'offre «&nbsp;journée découverte&nbsp;».
+        Ces demandes sont gratuites, sans engagement, et ne valent ni réservation ni promesse de contrat.
       </p>
 
       <h2 id="reglement">12. Règles d'utilisation des espaces (règlement intérieur)</h2>
@@ -285,40 +286,59 @@ export default function Cgu() {
       </p>
       <p><strong>Données collectées :</strong></p>
       <ul>
-        <li><strong>Compte membre</strong> : prénom, nom, adresse e-mail, numéro de téléphone, mot de
-          passe (stocké chiffré), historique des réservations et des paiements.</li>
-        <li><strong>Pré-inscription</strong> : prénom, nom, adresse e-mail, numéro de téléphone,
-          activité (facultative) et consentement au recontact.</li>
+        <li><strong>Compte membre</strong> : prénom, nom, adresse e-mail, numéro de téléphone, adresse de
+          facturation, mot de passe (stocké haché via <code>scrypt</code>) ou identifiant technique Google en
+          cas de connexion OAuth, secret TOTP si la double authentification (2FA) est activée, raison
+          sociale et numéro de TVA intracommunautaire (facultatifs), activité et source de découverte
+          (facultatives), préférences de notification, historique des réservations, des abonnements et des
+          paiements.</li>
+        <li><strong>Connexion avec Google (OAuth 2.0)</strong> : si vous choisissez «&nbsp;Continuer avec
+          Google&nbsp;», CAZALIA reçoit uniquement votre identifiant technique Google (<code>sub</code>),
+          votre adresse e-mail vérifiée, vos prénom, nom et nom d'affichage, et — lorsque cette option est
+          activée — votre numéro de téléphone principal via l'API Google People. Aucune autre donnée de votre
+          compte Google (e-mails, fichiers Drive, contacts, agenda) n'est consultée ni collectée.</li>
+        <li><strong>Contact, devis, newsletter et réclamations</strong> : prénom, nom, adresse e-mail,
+          numéro de téléphone (selon le formulaire), sujet, message ou besoin exprimé, numéro de réservation
+          éventuel et consentement au recontact ou à la newsletter.</li>
+        <li><strong>Accès physique et Wi-Fi</strong> : lors d'une réservation, un profil visiteur temporaire
+          (prénom, nom) et un code PIN à durée limitée sont générés sur le contrôleur local UniFi Access,
+          ainsi qu'un code d'accès Wi-Fi (voucher) associé à la réservation.</li>
         <li><strong>Données techniques</strong> : cookie de session strictement nécessaire au
-          fonctionnement, et journaux techniques (connexions, événements de sécurité) dans lesquels
-          l'adresse e-mail n'est pas inscrite en clair.</li>
+          fonctionnement, cookie temporaire de sécurité lors de la connexion Google, journal d'envoi des
+          e-mails (statut de délivrabilité) et journaux techniques (connexions, événements de sécurité)
+          dans lesquels l'adresse e-mail est pseudonymisée.</li>
       </ul>
-      <p><strong>Finalités et bases légales :</strong> gestion des comptes et des réservations
-        (exécution du contrat) ; facturation et relevés (obligation légale) ; recontact des personnes
-        pré-inscrites et envoi d'éventuelles communications (consentement) ; sécurité, prévention de la
-        fraude et amélioration du Service (intérêt légitime).</p>
+      <p><strong>Finalités et bases légales :</strong> gestion des comptes, des réservations, des
+        abonnements et des accès physiques/Wi-Fi (exécution du contrat) ; facturation, comptabilité et
+        obligations liées à la fourniture d'accès Internet (obligation légale) ; recontact suite à une
+        demande de contact/devis et envoi de la newsletter (consentement) ; traitement des réclamations,
+        sécurité, prévention de la fraude et amélioration du Service (intérêt légitime).</p>
       <p><strong>Destinataires et sous-traitants :</strong> les données sont destinées à l'usage interne
         de CAZALIA et ne sont ni vendues ni cédées à des tiers à des fins commerciales. L'Éditeur recourt
-        aux sous-traitants suivants, agissant sur ses instructions et tenus à la confidentialité
-        (art. 28 RGPD)&nbsp;:</p>
+        aux sous-traitants et prestataires suivants, agissant dans le cadre du RGPD (art. 28)&nbsp;:</p>
       <ul>
         <li><strong>Hébergement</strong> : l'application et la base de données sont
           <strong> auto-hébergées</strong> par CAZALIA dans ses locaux à Montpellier (Union européenne) ;</li>
-        <li><strong>Envoi d'e-mails</strong> : <strong>Brevo</strong> (Sendinblue SAS), prestataire d'e-mails
-          transactionnels hébergé dans l'Union européenne ;</li>
+        <li><strong>Envoi d'e-mails et newsletter</strong> : <strong>Brevo</strong> (Sendinblue SAS),
+          prestataire hébergé dans l'Union européenne ;</li>
         <li><strong>Paiement en ligne</strong> : <strong>Stripe</strong> (Stripe Payments Europe, Ltd),
-          qui traite les données de paiement sans que l'Éditeur n'ait accès aux coordonnées bancaires
-          complètes.</li>
+          qui traite les données de paiement et d'abonnement sans que l'Éditeur n'ait accès aux coordonnées
+          bancaires complètes ;</li>
+        <li><strong>Authentification tierce (facultative)</strong> : <strong>Google</strong> (Google
+          Ireland Limited / Google LLC), uniquement lorsque l'utilisateur choisit de se connecter avec son
+          compte Google.</li>
       </ul>
-      <p><strong>Transferts hors UE :</strong> l'hébergement et l'envoi d'e-mails sont réalisés au sein de
-        l'Union européenne. Stripe peut, pour certaines opérations, traiter des données hors UE&nbsp;;
-        ces transferts sont encadrés par les clauses contractuelles types de la Commission européenne et
-        les garanties prévues par ce prestataire.</p>
+      <p><strong>Transferts hors UE :</strong> l'hébergement applicatif et l'envoi d'e-mails sont réalisés
+        au sein de l'Union européenne. Stripe et, le cas échéant, Google peuvent traiter certaines données
+        hors UE&nbsp;; ces transferts sont encadrés par les clauses contractuelles types de la Commission
+        européenne et les garanties prévues par ces prestataires.</p>
       <p><strong>Durée de conservation :</strong> les données de compte sont conservées tant que le
-        compte est actif, puis archivées selon les durées légales applicables (notamment comptables) ;
-        les données de pré-inscription sont conservées jusqu'au retrait du consentement ou à l'issue de la
-        campagne d'ouverture ; les journaux techniques sont conservés pour une durée limitée à des fins de
-        sécurité.</p>
+        compte est actif (et jusqu'à 30 jours en corbeille en cas de suppression par l'administration), puis
+        les pièces comptables et de facturation sont archivées pendant <strong>10 ans</strong> conformément
+        aux obligations légales ; les demandes de contact/devis sont conservées jusqu'au retrait du
+        consentement ou <strong>13 mois</strong> après le dernier contact sans suite ; les réclamations sont
+        conservées pendant la durée de leur traitement puis archivées à des fins probatoires ; les journaux
+        techniques et d'e-mails sont conservés pour une durée limitée (6 à 12 mois).</p>
       <p><strong>Vos droits :</strong> vous disposez d'un droit d'accès, de rectification, d'effacement,
         de limitation, d'opposition et de portabilité de vos données, ainsi que du droit de définir des
         directives relatives à leur sort après votre décès. Vous pouvez les exercer à tout moment en
@@ -331,14 +351,15 @@ export default function Cgu() {
 
       <h2 id="cookies">19. Cookies</h2>
       <p>
-        Le Service utilise un cookie de session strictement nécessaire au maintien de la connexion, qui ne
-        requiert pas de consentement préalable. Lors d'un paiement en ligne, le prestataire
-        <strong> Stripe</strong> dépose des cookies strictement nécessaires à la réalisation de la
-        transaction et à la prévention de la fraude, également exemptés de consentement. Aucun cookie
-        publicitaire ni de mesure d'audience n'est déposé&nbsp;; aucune bannière de consentement n'est donc
-        requise. Si de tels outils étaient ajoutés ultérieurement, un bandeau de consentement conforme aux
-        recommandations de la CNIL (choix libre, bouton «&nbsp;Tout refuser&nbsp;» aussi accessible que
-        «&nbsp;Tout accepter&nbsp;») serait mis en place.
+        Le Service utilise un cookie de session strictement nécessaire au maintien de la connexion, ainsi
+        qu'un cookie temporaire (10&nbsp;minutes) lors de l'authentification via Google pour sécuriser
+        l'échange (protection anti-CSRF et PKCE), qui ne requièrent pas de consentement préalable. Lors d'un
+        paiement en ligne, le prestataire <strong>Stripe</strong> dépose des cookies strictement
+        nécessaires à la réalisation de la transaction et à la prévention de la fraude, également exemptés
+        de consentement. Aucun cookie publicitaire ni de mesure d'audience n'est déposé&nbsp;; aucune
+        bannière de consentement n'est donc requise. Si de tels outils étaient ajoutés ultérieurement, un
+        bandeau de consentement conforme aux recommandations de la CNIL (choix libre, bouton «&nbsp;Tout
+        refuser&nbsp;» aussi accessible que «&nbsp;Tout accepter&nbsp;») serait mis en place.
       </p>
 
       <h2 id="pi">20. Propriété intellectuelle</h2>
@@ -375,23 +396,11 @@ export default function Cgu() {
         l'Éditeur sont admis comme preuve des opérations réalisées via le Service.
       </p>
 
-      <h2 id="mediation">24. Réclamations et médiation</h2>
+      <h2 id="mediation">24. Réclamations et règlement amiable</h2>
       <p>
-        Pour toute réclamation, l'utilisateur peut contacter l'Éditeur aux coordonnées figurant à
+        Pour toute réclamation, l'utilisateur peut utiliser le formulaire dédié sur la page{' '}
+        <Link to="/reclamation">Réclamation</Link> ou contacter l'Éditeur aux coordonnées figurant à
         l'article 3 «&nbsp;Mentions légales&nbsp;». Une solution amiable sera recherchée en priorité.
-        Conformément aux articles L.612-1 et suivants du Code de la consommation, le consommateur a le
-        droit de recourir gratuitement à un médiateur de la consommation. L'Éditeur a désigné le médiateur
-        suivant&nbsp;:
-      </p>
-      <p>
-        <strong>[Médiateur de la consommation - à compléter : nom, adresse postale et site internet]</strong>
-        {' '}<em>(dispositif de médiation en cours de souscription ; coordonnées communiquées ici dès
-        finalisation).</em>
-      </p>
-      <p>
-        La plateforme européenne de règlement en ligne des litiges est par ailleurs accessible à l'adresse
-        <a href="https://ec.europa.eu/consumers/odr" target="_blank" rel="noopener noreferrer">
-        {' '}ec.europa.eu/consumers/odr</a>.
       </p>
 
       <h2 id="litiges">25. Droit applicable et litiges</h2>

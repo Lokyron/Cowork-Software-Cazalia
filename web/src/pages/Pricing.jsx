@@ -90,6 +90,8 @@ export default function Pricing() {
   const [busyTier, setBusyTier] = useState(null);
   const [cancelingPending, setCancelingPending] = useState(false);
   const [changeModal, setChangeModal] = useState(null); // { mode: 'upgrade'|'downgrade', plan, preview }
+  const [subscribeModal, setSubscribeModal] = useState(null); // { plan }
+  const [cgvAccepted, setCgvAccepted] = useState(false);
   const [confirmBusy, setConfirmBusy] = useState(false);
   const [feedback, setFeedback] = useState(null);
   const [tarifs, setTarifs] = useState(DEFAULTS);
@@ -115,22 +117,32 @@ export default function Pricing() {
   const isAdminSub = hasActiveSub && user.subscription_source === 'admin';
   const pendingTier = hasActiveSub ? user.subscription_pending_tier : null;
 
-  const subscribe = async (tier) => {
+  const subscribe = (plan) => {
     setFeedback(null);
     // Non connecté : on mémorise l'intention et on envoie vers la connexion ;
     // l'espace client reprend la souscription à l'arrivée.
     if (!user) {
-      try { sessionStorage.setItem('pendingTier', tier); } catch { /* stockage indisponible */ }
+      try { sessionStorage.setItem('pendingTier', plan.tier); } catch { /* stockage indisponible */ }
       navigate('/login');
       return;
     }
+    setCgvAccepted(false);
+    setSubscribeModal({ plan });
+  };
+
+  const confirmSubscribe = async () => {
+    if (!subscribeModal || !cgvAccepted) return;
+    const { tier } = subscribeModal.plan;
     setBusyTier(tier);
+    setConfirmBusy(true);
     try {
       const { url } = await api.post('/subscriptions/checkout', { tier });
       if (url) { window.location.assign(url); return; }
     } catch (err) {
       setFeedback({ type: 'error', text: err.serverMessage || msg(err.code) });
       setBusyTier(null);
+      setConfirmBusy(false);
+      setSubscribeModal(null);
     }
   };
 
@@ -322,7 +334,7 @@ export default function Pricing() {
                 className={p.popular ? '' : 'outline'}
                 style={{ width: '100%', marginTop: 'auto' }}
                 disabled={busyTier === p.tier}
-                onClick={() => subscribe(p.tier)}
+                onClick={() => subscribe(p)}
               >
                 {busyTier === p.tier ? '…' : "S'abonner"}
               </button>
@@ -466,6 +478,57 @@ export default function Pricing() {
                   : changeModal.mode === 'upgrade'
                     ? "Confirmer l'upgrade"
                     : 'Confirmer le downgrade'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {subscribeModal && (
+        <div className="modal-overlay" onClick={() => !confirmBusy && setSubscribeModal(null)}>
+          <div className="modal" onClick={(e) => e.stopPropagation()} style={{ width: 'min(480px, 100%)' }}>
+            <div className="flex-between" style={{ marginBottom: 8 }}>
+              <h2 style={{ margin: 0 }}>Souscrire à {subscribeModal.plan.name}</h2>
+              <button
+                type="button"
+                className="ghost"
+                style={{ color: 'var(--ink)', border: '1px solid var(--line)' }}
+                disabled={confirmBusy}
+                onClick={() => setSubscribeModal(null)}
+              >
+                ✕
+              </button>
+            </div>
+            <p style={{ margin: '8px 0', fontSize: 14 }}>
+              Abonnement mensuel à <strong>{eurc(subscribeModal.plan.price)} / mois</strong>, sans
+              engagement de durée et résiliable à tout moment depuis votre espace membre.
+            </p>
+            <label className="consent" style={{ margin: '14px 0 18px' }}>
+              <input
+                type="checkbox"
+                checked={cgvAccepted}
+                onChange={(e) => setCgvAccepted(e.target.checked)}
+              />
+              <span>
+                J'accepte les <Link to="/cgv" target="_blank">conditions générales de vente</Link>{' '}
+                (prélèvement mensuel reconduit tacitement jusqu'à résiliation).
+              </span>
+            </label>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                className="outline"
+                disabled={confirmBusy}
+                onClick={() => setSubscribeModal(null)}
+              >
+                Annuler
+              </button>
+              <button
+                type="button"
+                disabled={confirmBusy || !cgvAccepted}
+                onClick={confirmSubscribe}
+              >
+                {confirmBusy ? 'Redirection…' : 'Continuer vers le paiement'}
               </button>
             </div>
           </div>

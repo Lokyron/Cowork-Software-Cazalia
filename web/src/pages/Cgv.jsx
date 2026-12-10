@@ -4,15 +4,13 @@ import BackLink from '../components/BackLink.jsx';
 // Conditions Générales de Vente (CGV) - distinctes des CGU (usage du Service).
 // Elles encadrent la RÉSERVATION et le paiement d'espaces, ainsi que les
 // abonnements, pour les consommateurs (B2C) comme pour les professionnels (B2B).
-// À compléter : coordonnées du médiateur de la consommation (art. 11) une fois
-// l'adhésion souscrite - cf. docs/juridique/AUDIT-JURIDIQUE.md §5.6.
 export default function Cgv() {
   return (
     <div className="legal">
       <BackLink to="/" label="Retour à l'accueil" />
       <img src="/images/logo-cazalia.svg" className="legal-logo" alt="CAZALIA - Coworking Boutonnet" />
       <h1>Conditions générales de vente</h1>
-      <p className="muted">Dernière mise à jour : novembre 2026.</p>
+      <p className="muted">Dernière mise à jour : décembre 2026.</p>
 
       <p>
         Les présentes conditions générales de vente (les « <strong>CGV</strong> ») régissent la réservation
@@ -35,7 +33,7 @@ export default function Cgv() {
           <li><a href="#annulation">Annulation, report et remboursement</a></li>
           <li><a href="#retard">Retard de paiement (professionnels)</a></li>
           <li><a href="#responsabilite">Responsabilité et force majeure</a></li>
-          <li><a href="#mediation">Réclamations et médiation</a></li>
+          <li><a href="#mediation">Réclamations et règlement amiable</a></li>
           <li><a href="#droit">Droit applicable et litiges</a></li>
         </ol>
       </nav>
@@ -57,10 +55,10 @@ export default function Cgv() {
       <ul>
         <li><strong>Consommateur (B2C)</strong> : personne physique agissant à des fins n'entrant pas dans
           le cadre de son activité professionnelle. Bénéficie des protections du Code de la consommation
-          (information précontractuelle, droit de rétractation, médiation).</li>
+          (information précontractuelle, droit de rétractation).</li>
         <li><strong>Professionnel (B2B)</strong> : personne agissant à des fins professionnelles
-          (indépendant, entreprise). Le droit de rétractation et la médiation de la consommation ne
-          s'appliquent pas&nbsp;; des règles propres au Code de commerce s'y substituent (article 9).</li>
+          (indépendant, entreprise). Le droit de rétractation ne s'applique pas&nbsp;; des règles propres
+          au Code de commerce s'y substituent (article 9).</li>
       </ul>
       <p>
         La qualité de l'acheteur est appréciée au moment de la commande, le cas échéant au vu des
@@ -184,21 +182,11 @@ export default function Cgv() {
         responsable d'un manquement dû à un cas de force majeure au sens de l'article 1218 du Code civil.
       </p>
 
-      <h2 id="mediation">11. Réclamations et médiation</h2>
+      <h2 id="mediation">11. Réclamations et règlement amiable</h2>
       <p>
         Toute réclamation peut être adressée via le <Link to="/reclamation">formulaire dédié</Link> ou à{' '}
         <a href="mailto:contact@cazalia.fr">contact@cazalia.fr</a>. Une solution amiable est recherchée en
-        priorité. Conformément aux articles L612-1 et suivants du Code de la consommation, le consommateur
-        peut recourir gratuitement à un médiateur de la consommation&nbsp;:
-      </p>
-      <p>
-        <strong>[Médiateur de la consommation - à compléter : nom, adresse postale et site internet]</strong>
-        {' '}<em>(dispositif en cours de souscription).</em>
-      </p>
-      <p>
-        La plateforme européenne de règlement en ligne des litiges est accessible à l'adresse{' '}
-        <a href="https://ec.europa.eu/consumers/odr" target="_blank" rel="noopener noreferrer">
-        ec.europa.eu/consumers/odr</a>.
+        priorité.
       </p>
 
       <h2 id="droit">12. Droit applicable et litiges</h2>
