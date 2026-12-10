@@ -32,6 +32,7 @@ CREATE TABLE IF NOT EXISTS users (
   subscription_admin_note TEXT,
   subscription_pending_tier TEXT,
   subscription_pending_at   TEXT,
+  discovery_source          TEXT,
   created_at    TEXT    NOT NULL DEFAULT (datetime('now'))
 );
 
