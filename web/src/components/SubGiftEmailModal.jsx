@@ -27,6 +27,7 @@ export default function SubGiftEmailModal({ preview, busy, onConfirm, onClose })
             border: '1px solid var(--line)',
             borderRadius: 10,
             background: '#fff',
+            colorScheme: 'light',
           }}
         />
 
