@@ -15,6 +15,7 @@ import {
   IconSettings,
   IconSparkles,
   IconTag,
+  IconTrash,
   IconUsers,
   IconX,
 } from './Icons.jsx';
@@ -47,6 +48,7 @@ const NAV_GROUPS = [
   {
     label: 'Système',
     items: [
+      { to: '/admin/corbeille', label: 'Corbeille', Icon: IconTrash },
       { to: '/admin/maj', label: 'Mises à jour', Icon: IconSettings },
       { to: '/mon-espace', label: 'Vue membre', Icon: IconArrowLeft },
     ],
@@ -63,6 +65,7 @@ const ROUTE_TITLES = [
   { match: /^\/admin\/codes-promo/, label: 'Codes promo' },
   { match: /^\/admin\/emails/, label: 'E-mails' },
   { match: /^\/admin\/photos/, label: 'Photos' },
+  { match: /^\/admin\/corbeille/, label: 'Corbeille' },
   { match: /^\/admin\/maj/, label: 'Mises à jour' },
   { match: /^\/admin/, label: 'Tableau de bord' },
 ];
