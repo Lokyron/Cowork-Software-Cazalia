@@ -245,4 +245,12 @@ export const config = {
   defaultUserPassword:
     process.env.DEFAULT_USER_PASSWORD ||
     crypto.randomBytes(12).toString('base64').replace(/[^A-Za-z0-9]/g, '').slice(0, 14),
+  // Connexion via Google OAuth 2.0 (Authorization Code + PKCE).
+  // Inactive tant que GOOGLE_CLIENT_ID et GOOGLE_CLIENT_SECRET ne sont pas définis.
+  googleOAuth: {
+    clientId: process.env.GOOGLE_CLIENT_ID || null,
+    clientSecret: process.env.GOOGLE_CLIENT_SECRET || null,
+    redirectUri: process.env.GOOGLE_REDIRECT_URI || null,
+    requestPhone: process.env.GOOGLE_OAUTH_REQUEST_PHONE === '1',
+  },
 };

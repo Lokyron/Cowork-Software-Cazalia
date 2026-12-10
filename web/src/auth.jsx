@@ -38,8 +38,14 @@ export function AuthProvider({ children }) {
     setUser(null);
   };
 
+  const completeProfile = async (payload) => {
+    const { user: updated } = await api.post('/auth/complete-profile', payload);
+    setUser(updated);
+    return updated;
+  };
+
   return (
-    <AuthCtx.Provider value={{ user, login, register, logout, refresh }}>
+    <AuthCtx.Provider value={{ user, login, register, logout, refresh, completeProfile }}>
       {children}
     </AuthCtx.Provider>
   );
