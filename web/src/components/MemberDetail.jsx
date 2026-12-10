@@ -115,6 +115,16 @@ export default function MemberDetail({ memberId, onClose, onChanged, onBook }) {
     setSubBusy(false);
   };
 
+  const notifySub = async () => {
+    setFeedback(null);
+    setSubBusy(true);
+    try {
+      await api.post(`/admin/users/${memberId}/subscription/notify`);
+      flash('ok', 'E-mail de confirmation envoyé au membre.');
+    } catch (err) { flash('error', msg(err.code)); }
+    setSubBusy(false);
+  };
+
   if (!data) {
     return (
       <div className="modal-overlay" onClick={onClose}>
@@ -255,9 +265,14 @@ export default function MemberDetail({ memberId, onClose, onChanged, onBook }) {
                   {isAdminSub ? 'Mettre à jour l’abonnement offert' : 'Attribuer l’abonnement offert'}
                 </button>
                 {isAdminSub && (
-                  <button type="button" className="danger outline" onClick={revokeSub} disabled={subBusy}>
-                    Retirer l’abonnement offert
-                  </button>
+                  <>
+                    <button type="button" className="outline" onClick={notifySub} disabled={subBusy}>
+                      ✉︎ Prévenir le membre par e-mail
+                    </button>
+                    <button type="button" className="danger outline" onClick={revokeSub} disabled={subBusy}>
+                      Retirer l’abonnement offert
+                    </button>
+                  </>
                 )}
               </div>
             </form>

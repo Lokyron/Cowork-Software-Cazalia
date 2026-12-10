@@ -866,3 +866,110 @@ export async function sendReservationNotification({ to, displayName, action, res
   if (action === 'modification') return sendBookingModified(reservation.id, { previous });
   return { sent: false, reason: 'ACTION_NON_EMAIL' }; // 'note' : pas d'e-mail
 }
+
+function tierDisplayInfo(tier) {
+  const quotaDays = config.pricing?.ESSENTIEL_QUOTA_DAYS ?? 12;
+  const discountPct = Math.round((1 - (config.pricing?.CONFORT_MEETING_DISCOUNT ?? 0.5)) * 100);
+  if (tier === 'ESSENTIEL') {
+    return {
+      name: 'Essentiel',
+      perks: [
+        `${quotaDays} jours d'Open Space par mois inclus`,
+        'Accès aux salles de réunion au tarif standard',
+        'Accès à la salle confidentielle (selon disponibilité)',
+      ],
+    };
+  }
+  if (tier === 'CONFORT') {
+    return {
+      name: 'Confort',
+      perks: [
+        "Accès illimité à l'Open Space",
+        `-${discountPct} % sur chaque réservation de salle de réunion`,
+        'Accès à la salle confidentielle (selon disponibilité)',
+      ],
+    };
+  }
+  return {
+    name: 'Premium',
+    perks: [
+      "Accès illimité à l'Open Space",
+      'Salles de réunion illimitées incluses',
+      'Accès à la salle confidentielle (selon disponibilité)',
+    ],
+  };
+}
+
+function formatGiftDuration(endIso) {
+  if (!endIso) return 'sans limite de durée';
+  const endMs = Date.parse(endIso);
+  if (!Number.isFinite(endMs)) return 'sans limite de durée';
+  const endStr = new Intl.DateTimeFormat('fr-FR', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'Europe/Paris',
+  }).format(new Date(endMs));
+  const diffDays = Math.max(1, Math.round((endMs - Date.now()) / (24 * 60 * 60 * 1000)));
+  const months = Math.round(diffDays / 30.4375);
+  let dur = '';
+  if (months >= 12 && months % 12 === 0) {
+    const years = months / 12;
+    dur = `pour ${years} an${years > 1 ? 's' : ''} `;
+  } else if (months >= 1) {
+    dur = `pour ${months} mois `;
+  }
+  return `${dur}(valable jusqu'au ${endStr})`;
+}
+
+/**
+ * Envoie un e-mail chaleureux au membre pour le prévenir qu'un abonnement
+ * Cazalia lui a été offert manuellement par l'équipe.
+ *
+ * @param {{ user: object, baseUrl: string }} params
+ * @returns {Promise<object>}
+ */
+export async function sendAdminGrantedSubscriptionEmail({ user, baseUrl }) {
+  if (!user?.email) return { sent: false, reason: 'AUCUN_DESTINATAIRE' };
+  const tierInfo = tierDisplayInfo(user.subscription_tier);
+  const firstName = user.first_name || (user.display_name || '').split(' ')[0] || 'Bonjour';
+  const durationLabel = formatGiftDuration(user.current_period_end);
+  const contactEmail = String(config.bookingNotifyEmail || 'contact@cazalia.fr').trim();
+  const spaceUrl = `${String(baseUrl || '').replace(/\/+$/, '')}/mon-espace`;
+
+  const perksList = tierInfo.perks.map((p) => `• ${p}`).join('\n');
+  const body = [
+    `Bonjour {{first_name}},`,
+    ``,
+    `Nous avons le plaisir de vous offrir un abonnement **Cazalia {{tier_name}}** {{duration_label}} !`,
+    ``,
+    `Voici ce que votre formule comprend :`,
+    perksList,
+    ``,
+    `Votre abonnement est actif dès maintenant : vous pouvez réserver vos créneaux directement depuis votre espace membre.`,
+    ``,
+    `{{cta_space}}`,
+    ``,
+    `Pour toute question, n'hésitez pas à nous contacter à l'adresse {{contact_email}}.`,
+    ``,
+    `À très bientôt chez Cazalia !`,
+  ].join('\n');
+
+  const subject = `Cazalia vous offre l'abonnement {{tier_name}} !`;
+  const { subject: renderedSubject, html } = renderRaw(subject, body, {
+    first_name: firstName,
+    tier_name: tierInfo.name,
+    duration_label: durationLabel,
+    contact_email: contactEmail,
+    cta_space: `[Accéder à mon espace](${spaceUrl})`,
+  });
+
+  return sendMail({
+    to: user.email,
+    toUserId: user.id,
+    subject: renderedSubject,
+    html,
+    templateCode: 'admin_subscription_gifted',
+    replyTo: contactEmail,
+  });
+}

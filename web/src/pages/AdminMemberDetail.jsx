@@ -202,6 +202,16 @@ export default function AdminMemberDetail() {
     setSubBusy(false);
   };
 
+  const notifySub = async () => {
+    setFeedback(null);
+    setSubBusy(true);
+    try {
+      await api.post(`/admin/users/${memberId}/subscription/notify`);
+      flash('ok', 'E-mail de confirmation envoyé au membre.');
+    } catch (err) { flash('error', msg(err.code)); }
+    setSubBusy(false);
+  };
+
   const reservations = data?.reservations || [];
   const payments = data?.payments || [];
 
@@ -648,9 +658,14 @@ export default function AdminMemberDetail() {
                   {isAdminSub ? 'Mettre à jour l’abonnement offert' : 'Attribuer l’abonnement offert'}
                 </button>
                 {isAdminSub && (
-                  <button type="button" className="danger outline" onClick={revokeSub} disabled={subBusy}>
-                    Retirer l’abonnement offert
-                  </button>
+                  <>
+                    <button type="button" className="outline" onClick={notifySub} disabled={subBusy}>
+                      ✉︎ Prévenir le membre par e-mail
+                    </button>
+                    <button type="button" className="danger outline" onClick={revokeSub} disabled={subBusy}>
+                      Retirer l’abonnement offert
+                    </button>
+                  </>
                 )}
               </div>
             </form>
