@@ -4,6 +4,7 @@ import { api, msg } from '../api.js';
 import { parisTimeHM, fmtDateTime, addDaysStr, startOfWeekStr, todayStr, dayNumLabel } from '../time.js';
 import GoogleCalendarLink from '../components/GoogleCalendarLink.jsx';
 import WeekGrid from '../components/WeekGrid.jsx';
+import DatePicker from '../components/DatePicker.jsx';
 import BookingModal from '../components/BookingModal.jsx';
 import VoucherBlock from '../components/VoucherBlock.jsx';
 import AccessPinBlock from '../components/AccessPinBlock.jsx';
@@ -34,15 +35,6 @@ export default function MemberPlanning() {
       .then((r) => setClosures(r.closures || []))
       .catch(() => setClosures([]));
   }, [weekStart]);
-
-  const closedDays = useMemo(() => {
-    const map = {};
-    for (const d of days) {
-      const c = closures.find((x) => x.start_date <= d && d <= x.end_date);
-      if (c) map[d] = c.reason || 'Fermeture exceptionnelle';
-    }
-    return map;
-  }, [days, closures]);
 
   const goToday = () => setWeekStart(startOfWeekStr(todayStr()));
   const prev = () => setWeekStart((w) => addDaysStr(w, -7));
@@ -92,10 +84,18 @@ export default function MemberPlanning() {
           <h1>Mon planning</h1>
           <p className="subtitle" style={{ margin: 0 }}>Semaine du {rangeLabel} · glissez sur la grille pour réserver</p>
         </div>
-        <div style={{ display: 'flex', gap: 8 }}>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <button className="small" onClick={() => setBooking({})}>＋ Réserver</button>
           <button className="outline small" onClick={prev} aria-label="Semaine précédente">‹</button>
           <button className="outline small" onClick={goToday}>Aujourd'hui</button>
+          <DatePicker
+            weekSelect
+            permissive
+            min=""
+            value={weekStart}
+            triggerLabel="Semaine…"
+            onChange={(d) => { if (d) setWeekStart(startOfWeekStr(d)); }}
+          />
           <button className="outline small" onClick={next} aria-label="Semaine suivante">›</button>
         </div>
       </div>
@@ -106,7 +106,7 @@ export default function MemberPlanning() {
         days={days}
         today={today}
         events={reservations}
-        closedDays={closedDays}
+        closures={closures}
         renderEvent={renderEvent}
         onEventClick={setSelected}
         onSelectSlot={(slot) => setBooking(slot)}

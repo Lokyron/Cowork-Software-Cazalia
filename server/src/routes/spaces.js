@@ -180,7 +180,7 @@ spacesRouter.get('/availability', (req, res) => {
     res.json({
       space_id: spaceId, from, to, tarif_type: tarifType,
       exclusive: a.exclusive, privatizable: a.privatizable, capacity: a.capacity,
-      seats_left: a.seats_left, closed: !withinOpeningHours(from, to),
+      seats_left: a.seats_left, closed: !withinOpeningHours(from, to, spaceId),
       cost, base_cents: baseCents, discount_label: discountLabel, payment_method: method,
     });
   } catch (err) {

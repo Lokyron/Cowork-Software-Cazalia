@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { parisDateKey, parisMinutes, parisTimeHM, weekdayLabel, dayNumLabel } from '../time.js';
 
 const DAY_START = 7;   // 07:00
@@ -36,13 +36,43 @@ function layoutDay(events) {
 }
 
 const hm = (min) => `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`;
+const parseHM = (str) => {
+  const [h, m] = str.split(':').map(Number);
+  return h * 60 + m;
+};
 
 // Grille hebdomadaire réutilisable. `events` : réservations (avec start_at/end_at).
 // `renderEvent(ev)` → { color, tooltip, main, sub }. `onSelectSlot({date,startHM,endHM})`
 // est appelé au relâchement d'un drag (ou d'un clic simple = 1 h) si fourni.
-export default function WeekGrid({ days, today, events, closedDays, allowClosedSelect = false, renderEvent, onEventClick, onSelectSlot }) {
+export default function WeekGrid({
+  days,
+  today,
+  events,
+  closedDays,
+  closures = [],
+  allowClosedSelect = false,
+  renderEvent,
+  onEventClick,
+  onSelectSlot,
+}) {
   const [sel, setSel] = useState(null);   // { day, from, to } en minutes
   const drag = useRef(null);
+  const scrollRef = useRef(null);
+  const todayHeadRef = useRef(null);
+
+  useEffect(() => {
+    const sc = scrollRef.current;
+    if (!sc || sc.scrollWidth <= sc.clientWidth) return;
+    if (todayHeadRef.current) {
+      const scRect = sc.getBoundingClientRect();
+      const thRect = todayHeadRef.current.getBoundingClientRect();
+      const colCenter = (thRect.left - scRect.left) + sc.scrollLeft + (thRect.width / 2);
+      const target = Math.max(0, Math.min(sc.scrollWidth - sc.clientWidth, colCenter - (sc.clientWidth / 2)));
+      sc.scrollLeft = target;
+    } else {
+      sc.scrollLeft = 0;
+    }
+  }, [days, today]);
 
   const hours = useMemo(() => Array.from({ length: DAY_END - DAY_START }, (_, i) => DAY_START + i), []);
   const byDay = useMemo(() => {
@@ -81,11 +111,24 @@ export default function WeekGrid({ days, today, events, closedDays, allowClosedS
       return null;
     });
   };
+  const closuresByDay = useMemo(() => {
+    const map = {};
+    for (const d of days) {
+      map[d] = closures.filter((c) => c.start_date <= d && d <= c.end_date);
+    }
+    return map;
+  }, [days, closures]);
+
   const onDown = (day, e) => {
     if (e.button !== 0 || !onSelectSlot) return;
-    if (!allowClosedSelect && closedDays?.[day]) return;
+    const dayCls = closuresByDay[day] || [];
+    const fullClosed = Boolean(closedDays?.[day]) || dayCls.some((c) => !c.start_time || !c.end_time);
+    if (!allowClosedSelect && fullClosed) return;
     const colEl = e.currentTarget;
     const m = yToMin(e.clientY, colEl);
+    if (!allowClosedSelect && dayCls.some((c) => c.start_time && c.end_time && !c.space_id && m >= parseHM(c.start_time) && m < parseHM(c.end_time))) {
+      return;
+    }
     drag.current = { day, colEl, anchor: m };
     setSel({ day, from: m, to: m });
     window.addEventListener('mousemove', onMove);
@@ -94,20 +137,32 @@ export default function WeekGrid({ days, today, events, closedDays, allowClosedS
 
   return (
     <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
-      <div className="cal-scroll">
+      <div className="cal-scroll" ref={scrollRef}>
         <div className="cal-head">
           <div className="cal-gutter-h" />
           {days.map((d) => {
-            const closedReason = closedDays?.[d];
+            const dayCls = closuresByDay[d] || [];
+            const fullDay = dayCls.find((c) => !c.start_time || !c.end_time);
+            const closedReason = closedDays?.[d] || (fullDay ? (fullDay.reason || (fullDay.kind === 'special_event' ? 'Événement spécial' : 'Fermeture exceptionnelle')) : '');
+            const isSpecialFull = fullDay?.kind === 'special_event';
+            const hasPartialEvent = !fullDay && dayCls.some((c) => c.kind === 'special_event');
             return (
               <div
                 key={d}
+                ref={d === today ? todayHeadRef : undefined}
                 className={`cal-dayhead ${d === today ? 'today' : ''} ${closedReason ? 'closed' : ''}`}
                 title={closedReason || undefined}
               >
                 <span className="cal-dow">{weekdayLabel(d)}</span>
                 <span className="cal-dnum">{dayNumLabel(d)}</span>
-                {closedReason && <span className="cal-closed-tag">Fermé</span>}
+                {closedReason && (
+                  <span className={`cal-closed-tag ${isSpecialFull ? 'is-event' : ''}`}>
+                    {isSpecialFull ? 'Événement' : 'Fermé'}
+                  </span>
+                )}
+                {!closedReason && hasPartialEvent && (
+                  <span className="cal-closed-tag is-event">Événement</span>
+                )}
               </div>
             );
           })}
@@ -123,7 +178,10 @@ export default function WeekGrid({ days, today, events, closedDays, allowClosedS
           {days.map((d) => {
             const evs = byDay[d] || [];
             const layout = layoutDay(evs);
-            const isClosed = Boolean(closedDays?.[d]);
+            const dayCls = closuresByDay[d] || [];
+            const fullClosed = dayCls.some((c) => !c.start_time || !c.end_time);
+            const isClosed = Boolean(closedDays?.[d]) || fullClosed;
+            const partialCls = dayCls.filter((c) => c.start_time && c.end_time);
             const canSelect = Boolean(onSelectSlot) && (allowClosedSelect || !isClosed);
             return (
               <div
@@ -132,6 +190,36 @@ export default function WeekGrid({ days, today, events, closedDays, allowClosedS
                 onMouseDown={(e) => onDown(d, e)}
               >
                 {hours.map((h) => <div key={h} className="cal-slot" style={{ height: HOUR_PX }} />)}
+
+                {partialCls.map((c) => {
+                  const cs = Math.max(START_MIN, parseHM(c.start_time));
+                  const ce = Math.min(START_MIN + TOTAL_MIN, parseHM(c.end_time));
+                  if (ce <= cs) return null;
+                  const top = ((cs - START_MIN) / TOTAL_MIN) * 100;
+                  const height = ((ce - cs) / TOTAL_MIN) * 100;
+                  const isEvent = c.kind === 'special_event';
+                  return (
+                    <div
+                      key={`cl-${c.id}`}
+                      className={`cal-closure-block ${isEvent ? 'is-event' : ''}`}
+                      style={{ top: `${top}%`, height: `${height}%` }}
+                      title={[
+                        isEvent ? 'Événement spécial' : 'Fermeture',
+                        `${c.start_time}–${c.end_time}`,
+                        c.space_name,
+                        c.reason,
+                      ].filter(Boolean).join(' · ')}
+                    >
+                      <span className="cal-closure-title">
+                        {isEvent ? 'Événement spécial' : 'Fermé'}
+                        {c.space_name ? ` · ${c.space_name}` : ''}
+                      </span>
+                      <span className="cal-closure-sub">
+                        {c.start_time}–{c.end_time}{c.reason ? ` · ${c.reason}` : ''}
+                      </span>
+                    </div>
+                  );
+                })}
 
                 {sel && sel.day === d && sel.to > sel.from && (
                   <div className="cal-sel" style={{

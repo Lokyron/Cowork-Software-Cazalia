@@ -165,6 +165,15 @@ if (!accessCols.includes('access_pin')) db.exec(`ALTER TABLE reservations ADD CO
 if (!accessCols.includes('access_visitor_id')) db.exec(`ALTER TABLE reservations ADD COLUMN access_visitor_id TEXT`);
 if (!accessCols.includes('access_expires_at')) db.exec(`ALTER TABLE reservations ADD COLUMN access_expires_at TEXT`);
 
+// Fermetures : type (fermeture / événement spécial), créneau horaire et salle ciblée.
+const closureCols = db.prepare(`PRAGMA table_info(closures)`).all().map((c) => c.name);
+if (closureCols.length) {
+  if (!closureCols.includes('kind')) db.exec(`ALTER TABLE closures ADD COLUMN kind TEXT NOT NULL DEFAULT 'closure'`);
+  if (!closureCols.includes('start_time')) db.exec(`ALTER TABLE closures ADD COLUMN start_time TEXT`);
+  if (!closureCols.includes('end_time')) db.exec(`ALTER TABLE closures ADD COLUMN end_time TEXT`);
+  if (!closureCols.includes('space_id')) db.exec(`ALTER TABLE closures ADD COLUMN space_id INTEGER REFERENCES spaces(id) ON DELETE SET NULL`);
+}
+
 // Gabarit e-mail de confirmation : « Crédits » → « Montant » + variable euros.
 const eurosTmpl = db.prepare(`SELECT value FROM app_settings WHERE key = ?`).get('migr_euros_tmpl_v1');
 if (!eurosTmpl) {

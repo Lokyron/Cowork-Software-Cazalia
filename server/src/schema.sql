@@ -343,12 +343,18 @@ CREATE TABLE IF NOT EXISTS push_subscriptions (
 );
 CREATE INDEX IF NOT EXISTS idx_push_user ON push_subscriptions(user_id);
 
--- Fermetures exceptionnelles de la plateforme (jours ponctuels ou périodes).
+-- Fermetures exceptionnelles et événements spéciaux de la plateforme.
 -- Dates civiles en heure de Paris (YYYY-MM-DD), bornes inclusives.
+-- `start_time` / `end_time` (HH:MM) optionnels : NULL = journée complète.
+-- `space_id` optionnel : NULL = tout le coworking, sinon espace ciblé.
 CREATE TABLE IF NOT EXISTS closures (
   id         INTEGER PRIMARY KEY,
   start_date TEXT    NOT NULL,
   end_date   TEXT    NOT NULL,
+  kind       TEXT    NOT NULL DEFAULT 'closure' CHECK (kind IN ('closure', 'special_event')),
+  start_time TEXT,
+  end_time   TEXT,
+  space_id   INTEGER REFERENCES spaces(id) ON DELETE SET NULL,
   reason     TEXT,
   created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
   created_at TEXT    NOT NULL DEFAULT (datetime('now')),

@@ -138,6 +138,62 @@ test('fermeture ponctuelle et période : validation, blocage client, bypass admi
   assert.equal(listClosures().length, 0);
 });
 
+test('fermeture demi-journée et événement spécial ciblé sur une salle', () => {
+  // Création d'un second espace pour vérifier l'isolation par salle
+  const otherSpaceId = Number(db.prepare(
+    `INSERT INTO spaces (name, kind, capacity, exclusive, credits_per_hour, price_per_hour_cents, active, online_bookable)
+     VALUES ('Open Space Test', 'zone', 10, 0, 0, 1000, 1, 1)`
+  ).run().lastInsertRowid);
+
+  // Demi-journée matin (08:30 - 14:00) le 2027-02-10
+  const halfDay = createClosure({
+    startDate: '2027-02-10',
+    kind: 'closure',
+    startTime: '08:30',
+    endTime: '14:00',
+    reason: 'Fermé le matin',
+    createdBy: ADMIN_ID,
+  });
+  const morningStart = parisLocalToUtcIso(2027, 2, 10, 9 * 60);
+  const morningEnd = parisLocalToUtcIso(2027, 2, 10, 11 * 60);
+  const afternoonStart = parisLocalToUtcIso(2027, 2, 10, 14 * 60 + 30);
+  const afternoonEnd = parisLocalToUtcIso(2027, 2, 10, 16 * 60 + 30);
+
+  assert.equal(withinOpeningHours(morningStart, morningEnd, SPACE_ID), false);
+  assert.equal(withinOpeningHours(afternoonStart, afternoonEnd, SPACE_ID), true);
+
+  const availMatin = monthAvailability(SPACE_ID, '2027-02', {
+    tarifType: 'demi_journee',
+    slot: 'matin',
+    now: new Date('2027-02-01T10:00:00.000Z'),
+  });
+  const availAprem = monthAvailability(SPACE_ID, '2027-02', {
+    tarifType: 'demi_journee',
+    slot: 'aprem',
+    now: new Date('2027-02-01T10:00:00.000Z'),
+  });
+  assert.equal(availMatin.days.find((d) => d.date === '2027-02-10').status, 'closed');
+  assert.equal(availAprem.days.find((d) => d.date === '2027-02-10').status, 'open');
+
+  // Événement spécial uniquement sur SPACE_ID le 2027-02-12 après-midi
+  const special = createClosure({
+    startDate: '2027-02-12',
+    kind: 'special_event',
+    startTime: '14:00',
+    endTime: '19:30',
+    spaceId: SPACE_ID,
+    reason: 'Rencontre pro',
+    createdBy: ADMIN_ID,
+  });
+  const evStart = parisLocalToUtcIso(2027, 2, 12, 15 * 60);
+  const evEnd = parisLocalToUtcIso(2027, 2, 12, 17 * 60);
+  assert.equal(withinOpeningHours(evStart, evEnd, SPACE_ID), false);
+  assert.equal(withinOpeningHours(evStart, evEnd, otherSpaceId), true);
+
+  deleteClosure(halfDay.closure.id);
+  deleteClosure(special.closure.id);
+});
+
 test('routes API fermetures : contrôle d’accès admin, planning et route publique', async () => {
   // Un membre ne peut pas gérer les fermetures
   const deniedList = await req('GET', '/api/admin/closures', { uid: MEMBER_ID });

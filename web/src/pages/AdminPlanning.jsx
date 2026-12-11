@@ -1,4 +1,5 @@
 import { useEffect, useState, useCallback, useMemo } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { api } from '../api.js';
 import { parisLocalToUtcIso, addDaysStr, startOfWeekStr, todayStr, dayNumLabel } from '../time.js';
 import ReservationDetail from '../components/ReservationDetail.jsx';
@@ -6,6 +7,7 @@ import WeekGrid from '../components/WeekGrid.jsx';
 import BookingModal from '../components/BookingModal.jsx';
 import AdminCartModal from '../components/AdminCartModal.jsx';
 import ClosuresModal from '../components/ClosuresModal.jsx';
+import DatePicker from '../components/DatePicker.jsx';
 import {
   IconCalendar,
   IconCalendarOff,
@@ -15,7 +17,9 @@ import {
 } from '../components/Icons.jsx';
 
 export default function AdminPlanning() {
-  const [weekStart, setWeekStart] = useState(() => startOfWeekStr(todayStr()));
+  const [searchParams] = useSearchParams();
+  const initialDate = searchParams.get('date');
+  const [weekStart, setWeekStart] = useState(() => startOfWeekStr(initialDate || todayStr()));
   const [reservations, setReservations] = useState([]);
   const [closures, setClosures] = useState([]);
   const [selected, setSelected] = useState(null);   // réservation ouverte (détail)
@@ -34,14 +38,6 @@ export default function AdminPlanning() {
 
   const days = useMemo(() => Array.from({ length: 7 }, (_, i) => addDaysStr(weekStart, i)), [weekStart]);
   const today = todayStr();
-  const closedDays = useMemo(() => {
-    const map = {};
-    for (const d of days) {
-      const c = closures.find((x) => x.start_date <= d && d <= x.end_date);
-      if (c) map[d] = c.reason || 'Fermeture exceptionnelle';
-    }
-    return map;
-  }, [days, closures]);
 
   const goToday = () => setWeekStart(startOfWeekStr(todayStr()));
   const prev = () => setWeekStart((w) => addDaysStr(w, -7));
@@ -88,6 +84,14 @@ export default function AdminPlanning() {
           <button type="button" className="outline small" onClick={goToday}>
             <IconCalendar size={14} /> Aujourd'hui
           </button>
+          <DatePicker
+            weekSelect
+            permissive
+            min=""
+            value={weekStart}
+            triggerLabel="Semaine…"
+            onChange={(d) => { if (d) setWeekStart(startOfWeekStr(d)); }}
+          />
           <button type="button" className="outline small" onClick={next} aria-label="Semaine suivante">›</button>
         </div>
       </div>
@@ -96,7 +100,7 @@ export default function AdminPlanning() {
         days={days}
         today={today}
         events={reservations}
-        closedDays={closedDays}
+        closures={closures}
         allowClosedSelect
         renderEvent={renderEvent}
         onEventClick={setSelected}

@@ -83,7 +83,7 @@ const ICON_CAL = (
   <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="3" /><path d="M3.5 10h17M8 3v4M16 3v4" /></svg>
 );
 
-export default function DatePicker({ value = '', onChange, min, max, disabled = false, label, id, availability, permissive = false }) {
+export default function DatePicker({ value = '', onChange, min, max, disabled = false, label, id, availability, permissive = false, weekSelect = false, triggerLabel = '' }) {
   const autoId = useId().replace(/:/g, '');
   const inputId = id || `dp-${autoId}`;
   const hintId = `${inputId}-hint`;
@@ -651,10 +651,13 @@ export default function DatePicker({ value = '', onChange, min, max, disabled = 
           </td>
         );
       }
-      rows.push(<tr key={r} role="row">{cells}</tr>);
+      const rowStart = addDaysStr(start, r * 7);
+      const rowEnd = addDaysStr(rowStart, 6);
+      const rowActive = weekSelect && shown && shown >= rowStart && shown <= rowEnd;
+      rows.push(<tr key={r} role="row" className={rowActive ? 'is-week-active' : undefined}>{cells}</tr>);
     }
     return (
-      <table className="dp-grid" role="grid" aria-label={`${MONTHS[view.m]} ${view.y}`} aria-busy={viewState === 'loading' ? 'true' : undefined}>
+      <table className={`dp-grid ${weekSelect ? 'is-week' : ''}`} role="grid" aria-label={`${MONTHS[view.m]} ${view.y}`} aria-busy={viewState === 'loading' ? 'true' : undefined}>
         <thead>
           <tr role="row">
             {WEEK_HEAD.map((h, i) => (
@@ -746,6 +749,37 @@ export default function DatePicker({ value = '', onChange, min, max, disabled = 
     </div>
   );
 
+  const portal = open && createPortal(
+    mode === 'sheet' ? (
+      <div className="dp-overlay"
+        onPointerDown={(e) => { if (e.target === e.currentTarget) closeCal(true); }}
+        onClick={(e) => e.stopPropagation()}>
+        {calendar}
+      </div>
+    ) : calendar,
+    document.body,
+  );
+
+  if (triggerLabel) {
+    return (
+      <>
+        <button
+          ref={boxRef}
+          type="button"
+          className="outline small"
+          aria-haspopup="dialog"
+          aria-expanded={open}
+          disabled={disabled}
+          onClick={() => (open ? closeCal(true) : openCal(true))}
+        >
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="3" /><path d="M3.5 10h17M8 3v4M16 3v4" /></svg>
+          {triggerLabel}
+        </button>
+        {portal}
+      </>
+    );
+  }
+
   return (
     <div className="field dp-field">
       {label ? <label htmlFor={inputId}>{label}</label> : null}
@@ -784,16 +818,7 @@ export default function DatePicker({ value = '', onChange, min, max, disabled = 
       <div className="dp-hint" id={hintId} role="status" aria-live="polite">
         {hint ? <span className="badge red">{hint}</span> : null}
       </div>
-      {open && createPortal(
-        mode === 'sheet' ? (
-          <div className="dp-overlay"
-            onPointerDown={(e) => { if (e.target === e.currentTarget) closeCal(true); }}
-            onClick={(e) => e.stopPropagation()}>
-            {calendar}
-          </div>
-        ) : calendar,
-        document.body,
-      )}
+      {portal}
     </div>
   );
 }

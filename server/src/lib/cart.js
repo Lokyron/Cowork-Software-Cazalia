@@ -124,7 +124,7 @@ export function addHold(userId, spaceId, startRaw, endRaw, seatsRaw = 1, opts = 
   const { startIso, endIso } = validateSlot(startRaw, endRaw);
   const o = opts || {};
   const tarifType = o.tarifType || 'heure';
-  if (!o.ignoreHours && !withinOpeningHours(startIso, endIso)) throw fail('HORS_HORAIRES');
+  if (!o.ignoreHours && !withinOpeningHours(startIso, endIso, spaceId)) throw fail('HORS_HORAIRES');
   const nowStr = new Date().toISOString();
   const existing = (!o.allowOverbooking && o.customCostCents == null)
     ? findSameHold.get(userId, spaceId, startIso, endIso, tarifType, nowStr)
@@ -220,7 +220,7 @@ export function checkout(userId) {
     const total = holds.reduce((s, h) => s + h.cost, 0);
     const created = [];
     for (const h of holds) {
-      if (!h.ignore_hours && !withinOpeningHours(h.start_at, h.end_at)) throw fail('HORS_HORAIRES');
+      if (!h.ignore_hours && !withinOpeningHours(h.start_at, h.end_at, h.space_id)) throw fail('HORS_HORAIRES');
       if (!h.allow_overbooking && availableSeats(h.space_id, h.start_at, h.end_at, { excludeHoldId: h.id }) < h.seats) throw fail('COMPLET');
       const reservationId = insertReservation({
         userId, spaceId: h.space_id, startIso: h.start_at, endIso: h.end_at, seats: h.seats,
@@ -251,7 +251,7 @@ const checkoutCoveredTx = db.transaction((userId, holds, promo = null, perItemDi
   let totalDiscount = 0;
   for (let i = 0; i < holds.length; i += 1) {
     const h = holds[i];
-    if (!withinOpeningHours(h.start_at, h.end_at)) throw fail('HORS_HORAIRES');
+    if (!withinOpeningHours(h.start_at, h.end_at, h.space_id)) throw fail('HORS_HORAIRES');
     if (availableSeats(h.space_id, h.start_at, h.end_at, { excludeHoldId: h.id }) < h.seats) throw fail('COMPLET');
     const rawDiscount = Number(perItemDiscounts[i] || 0);
     const itemDiscount = promo ? Math.min(h.cost, Math.max(0, Math.round(rawDiscount))) : 0;
@@ -362,7 +362,7 @@ export async function startBookingCheckout(userId, baseUrl, { promoCode = null }
 
   // Re-vérifie horaires + disponibilité avant d'engager le paiement.
   for (const h of holds) {
-    if (!withinOpeningHours(h.start_at, h.end_at)) throw fail('HORS_HORAIRES');
+    if (!withinOpeningHours(h.start_at, h.end_at, h.space_id)) throw fail('HORS_HORAIRES');
     if (availableSeats(h.space_id, h.start_at, h.end_at, { excludeHoldId: h.id }) < h.seats) throw fail('COMPLET');
   }
 
