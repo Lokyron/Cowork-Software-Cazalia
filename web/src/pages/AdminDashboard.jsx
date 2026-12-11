@@ -1,7 +1,7 @@
 import { useEffect, useState, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { api, msg } from '../api.js';
-import { fmtDateTime, fmtTime, toDate } from '../time.js';
+import { fmtDateTime, fmtTime, toDate, todayStr } from '../time.js';
 import ReservationDetail from '../components/ReservationDetail.jsx';
 import {
   getAdminPushStatus,
@@ -44,7 +44,7 @@ export default function AdminDashboard() {
   // paiement n'a pas été mené à son terme. Elles sont annoncées au membre comme
   // « paiement en cours de traitement », d'où la nécessité de pouvoir trancher.
   const [pending, setPending] = useState([]);
-  const [tasks, setTasks] = useState({ unqualified_refunds: [], missing_codes: [], open_claims: [] });
+  const [tasks, setTasks] = useState({ unqualified_refunds: [], missing_codes: [], open_claims: [], upcoming_closures: [] });
   const [selectedTaskRes, setSelectedTaskRes] = useState(null);
   const [busyClaim, setBusyClaim] = useState(null);
   const [busyOrder, setBusyOrder] = useState(null);
@@ -60,6 +60,7 @@ export default function AdminDashboard() {
       unqualified_refunds: r.unqualified_refunds || [],
       missing_codes: r.missing_codes || [],
       open_claims: r.open_claims || [],
+      upcoming_closures: r.upcoming_closures || [],
     })).catch(() => {}),
     [],
   );
@@ -232,110 +233,191 @@ export default function AdminDashboard() {
           <div className="crm-kpi-sub">{k.orders_month} paiement{k.orders_month > 1 ? 's' : ''} · net des remboursements</div>
         </div>
       </div>
-      {/* Tâches à effectuer */}
+      {/* Tâches à effectuer + Événements du planning */}
       {(() => {
         const totalTasks =
           tasks.unqualified_refunds.length +
           tasks.missing_codes.length +
           tasks.open_claims.length;
+        const upcomingClosures = tasks.upcoming_closures || [];
+        const today = todayStr();
+        const fmtShortDate = (iso) => {
+          if (!iso) return '';
+          const [y, m, day] = iso.split('-').map(Number);
+          return new Date(Date.UTC(y, m - 1, day)).toLocaleDateString('fr-FR', {
+            weekday: 'short',
+            day: 'numeric',
+            month: 'short',
+            timeZone: 'UTC',
+          });
+        };
         return (
-          <div className="card" style={{ marginTop: 16 }}>
-            <div className="flex-between" style={{ marginBottom: totalTasks > 0 ? 10 : 0 }}>
-              <h2 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
-                {totalTasks > 0
-                  ? <IconAlertTriangle size={18} style={{ color: 'var(--amber)' }} />
-                  : <IconCheckCircle size={18} style={{ color: 'var(--green)' }} />}
-                <span>Tâches à effectuer</span>
-                {totalTasks > 0 && <span className="badge" style={{ background: 'rgba(180,83,9,0.14)', color: 'var(--amber)' }}>{totalTasks}</span>}
-              </h2>
-            </div>
-            {totalTasks === 0 ? (
-              <p className="muted" style={{ margin: '6px 0 0', fontSize: 13 }}>
-                Aucune tâche en attente. Tout est à jour !
-              </p>
-            ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                {tasks.unqualified_refunds.map((r) => (
-                  <div
-                    key={`refund-${r.id}`}
-                    style={{
-                      display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12,
-                      padding: '10px 12px', borderRadius: 10, border: '1px solid var(--line)',
-                      background: 'rgba(180, 83, 9, 0.06)', flexWrap: 'wrap',
-                    }}
-                  >
-                    <div>
-                      <div style={{ fontWeight: 600, fontSize: 13.5 }}>
-                        Remboursement à qualifier · <span style={{ fontFamily: 'ui-monospace, monospace' }}>{r.ref || `#${r.id}`}</span>
-                      </div>
-                      <div className="muted" style={{ fontSize: 12.5 }}>
-                        {r.member_name} · {r.space_name} · {fmtDateTime(r.start_at)} · {eur((r.refunded_cents || r.paid_cents || r.price_cents || 0) / 100)}
-                      </div>
-                    </div>
-                    <button type="button" className="small" onClick={() => openTaskReservation(r.id)}>
-                      Qualifier
-                    </button>
-                  </div>
-                ))}
-
-                {tasks.missing_codes.map((r) => (
-                  <div
-                    key={`codes-${r.id}`}
-                    style={{
-                      display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12,
-                      padding: '10px 12px', borderRadius: 10, border: '1px solid var(--line)',
-                      background: 'rgba(180, 83, 9, 0.06)', flexWrap: 'wrap',
-                    }}
-                  >
-                    <div>
-                      <div style={{ fontWeight: 600, fontSize: 13.5 }}>
-                        Codes d'accès manquants · <span style={{ fontFamily: 'ui-monospace, monospace' }}>{r.ref || `#${r.id}`}</span>
-                      </div>
-                      <div className="muted" style={{ fontSize: 12.5 }}>
-                        {r.member_name} · {r.space_name} · {fmtDateTime(r.start_at)}
-                        {!r.access_pin ? ' · PIN porte manquant' : ''}
-                        {!r.voucher_code ? ' · Code Wi-Fi manquant' : ''}
-                      </div>
-                    </div>
-                    <button type="button" className="outline small" onClick={() => openTaskReservation(r.id)}>
-                      Ouvrir
-                    </button>
-                  </div>
-                ))}
-
-                {tasks.open_claims.map((c) => (
-                  <div
-                    key={`claim-${c.id}`}
-                    style={{
-                      display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12,
-                      padding: '10px 12px', borderRadius: 10, border: '1px solid var(--line)',
-                      background: 'rgba(64, 86, 106, 0.05)', flexWrap: 'wrap',
-                    }}
-                  >
-                    <div style={{ minWidth: 0, flex: 1 }}>
-                      <div style={{ fontWeight: 600, fontSize: 13.5 }}>
-                        Réclamation ({c.kind}) · {c.first_name} {c.last_name}
-                        {c.reservation_ref ? ` · Réf. ${c.reservation_ref}` : ''}
-                      </div>
-                      <div className="muted" style={{ fontSize: 12.5 }}>
-                        {c.email}{c.phone ? ` · ${c.phone}` : ''} · Pensez à vérifier votre boîte mail
-                      </div>
-                      <div className="muted" style={{ fontSize: 12, marginTop: 2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                        « {c.message} »
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      className="outline small"
-                      disabled={busyClaim === c.id}
-                      onClick={() => resolveClaim(c.id)}
-                    >
-                      <IconCheckCircle size={14} /> Marquer traité
-                    </button>
-                  </div>
-                ))}
+          <div className="grid cols-2" style={{ marginTop: 16, alignItems: 'start' }}>
+            <div className="card">
+              <div className="flex-between" style={{ marginBottom: totalTasks > 0 ? 10 : 0 }}>
+                <h2 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
+                  {totalTasks > 0
+                    ? <IconAlertTriangle size={18} style={{ color: 'var(--amber)' }} />
+                    : <IconCheckCircle size={18} style={{ color: 'var(--green)' }} />}
+                  <span>Tâches à effectuer</span>
+                  {totalTasks > 0 && <span className="badge" style={{ background: 'rgba(180,83,9,0.14)', color: 'var(--amber)' }}>{totalTasks}</span>}
+                </h2>
               </div>
-            )}
+              {totalTasks === 0 ? (
+                <p className="muted" style={{ margin: '6px 0 0', fontSize: 13 }}>
+                  Aucune tâche en attente. Tout est à jour !
+                </p>
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                  {tasks.unqualified_refunds.map((r) => (
+                    <div
+                      key={`refund-${r.id}`}
+                      style={{
+                        display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12,
+                        padding: '10px 12px', borderRadius: 10, border: '1px solid var(--line)',
+                        background: 'rgba(180, 83, 9, 0.06)', flexWrap: 'wrap',
+                      }}
+                    >
+                      <div>
+                        <div style={{ fontWeight: 600, fontSize: 13.5 }}>
+                          Remboursement à qualifier · <span style={{ fontFamily: 'ui-monospace, monospace' }}>{r.ref || `#${r.id}`}</span>
+                        </div>
+                        <div className="muted" style={{ fontSize: 12.5 }}>
+                          {r.member_name} · {r.space_name} · {fmtDateTime(r.start_at)} · {eur((r.refunded_cents || r.paid_cents || r.price_cents || 0) / 100)}
+                        </div>
+                      </div>
+                      <button type="button" className="small" onClick={() => openTaskReservation(r.id)}>
+                        Qualifier
+                      </button>
+                    </div>
+                  ))}
+
+                  {tasks.missing_codes.map((r) => (
+                    <div
+                      key={`codes-${r.id}`}
+                      style={{
+                        display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12,
+                        padding: '10px 12px', borderRadius: 10, border: '1px solid var(--line)',
+                        background: 'rgba(180, 83, 9, 0.06)', flexWrap: 'wrap',
+                      }}
+                    >
+                      <div>
+                        <div style={{ fontWeight: 600, fontSize: 13.5 }}>
+                          Codes d&apos;accès manquants · <span style={{ fontFamily: 'ui-monospace, monospace' }}>{r.ref || `#${r.id}`}</span>
+                        </div>
+                        <div className="muted" style={{ fontSize: 12.5 }}>
+                          {r.member_name} · {r.space_name} · {fmtDateTime(r.start_at)}
+                          {!r.access_pin ? ' · PIN porte manquant' : ''}
+                          {!r.voucher_code ? ' · Code Wi-Fi manquant' : ''}
+                        </div>
+                      </div>
+                      <button type="button" className="outline small" onClick={() => openTaskReservation(r.id)}>
+                        Ouvrir
+                      </button>
+                    </div>
+                  ))}
+
+                  {tasks.open_claims.map((c) => (
+                    <div
+                      key={`claim-${c.id}`}
+                      style={{
+                        display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12,
+                        padding: '10px 12px', borderRadius: 10, border: '1px solid var(--line)',
+                        background: 'rgba(64, 86, 106, 0.05)', flexWrap: 'wrap',
+                      }}
+                    >
+                      <div style={{ minWidth: 0, flex: 1 }}>
+                        <div style={{ fontWeight: 600, fontSize: 13.5 }}>
+                          Réclamation ({c.kind}) · {c.first_name} {c.last_name}
+                          {c.reservation_ref ? ` · Réf. ${c.reservation_ref}` : ''}
+                        </div>
+                        <div className="muted" style={{ fontSize: 12.5 }}>
+                          {c.email}{c.phone ? ` · ${c.phone}` : ''} · Pensez à vérifier votre boîte mail
+                        </div>
+                        <div className="muted" style={{ fontSize: 12, marginTop: 2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                          « {c.message} »
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        className="outline small"
+                        disabled={busyClaim === c.id}
+                        onClick={() => resolveClaim(c.id)}
+                      >
+                        <IconCheckCircle size={14} /> Marquer traité
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="card">
+              <div className="flex-between" style={{ marginBottom: upcomingClosures.length > 0 ? 10 : 0 }}>
+                <h2 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <IconCalendar size={18} />
+                  <span>Événements du planning</span>
+                  {upcomingClosures.length > 0 && (
+                    <span className="badge">{upcomingClosures.length}</span>
+                  )}
+                </h2>
+                <Link className="outline small" to="/admin/planning" style={{ textDecoration: 'none', fontSize: 12.5, padding: '4px 10px' }}>
+                  Planning
+                </Link>
+              </div>
+              {upcomingClosures.length === 0 ? (
+                <p className="muted" style={{ margin: '6px 0 0', fontSize: 13 }}>
+                  Aucune fermeture ni événement spécial à venir.
+                </p>
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                  {upcomingClosures.map((c) => {
+                    const isEvent = c.kind === 'special_event';
+                    const sameDay = c.start_date === c.end_date;
+                    const ongoing = c.start_date <= today && today <= c.end_date;
+                    return (
+                      <Link
+                        key={`closure-${c.id}`}
+                        to={`/admin/planning?date=${encodeURIComponent(c.start_date)}`}
+                        style={{
+                          display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12,
+                          padding: '10px 12px', borderRadius: 10, border: '1px solid var(--line)',
+                          background: isEvent ? 'rgba(64, 86, 106, 0.05)' : 'rgba(184, 95, 62, 0.06)',
+                          textDecoration: 'none', color: 'inherit', flexWrap: 'wrap',
+                        }}
+                      >
+                        <div style={{ minWidth: 0, flex: 1 }}>
+                          <div style={{ fontWeight: 600, fontSize: 13.5, display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                            <span className="badge" style={{
+                              fontSize: 10.5,
+                              background: isEvent ? 'rgba(64, 86, 106, 0.14)' : 'rgba(184, 95, 62, 0.16)',
+                              color: isEvent ? 'var(--navy-2)' : 'var(--accent)',
+                            }}>
+                              {isEvent ? 'Événement spécial' : 'Fermeture'}
+                            </span>
+                            <span>
+                              {sameDay
+                                ? fmtShortDate(c.start_date)
+                                : `Du ${fmtShortDate(c.start_date)} au ${fmtShortDate(c.end_date)}`}
+                            </span>
+                            {ongoing && (
+                              <span className="badge" style={{ fontSize: 10, background: 'rgba(180,83,9,0.14)', color: 'var(--amber)' }}>
+                                En cours
+                              </span>
+                            )}
+                          </div>
+                          <div className="muted" style={{ fontSize: 12.5, marginTop: 2 }}>
+                            {c.start_time && c.end_time ? `${c.start_time} – ${c.end_time}` : 'Journée complète'}
+                            {c.space_name ? ` · ${c.space_name}` : ''}
+                            {c.reason ? ` · ${c.reason}` : ''}
+                          </div>
+                        </div>
+                      </Link>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
           </div>
         );
       })()}

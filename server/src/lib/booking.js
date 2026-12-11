@@ -4,7 +4,7 @@ import { fail } from './errors.js';
 import {
   billedHours, toUtcIso, isBeforeRefundWindow, parisWeekday, parisMinutes, parisDateKey, parisLocalToUtcIso,
 } from './time.js';
-import { isDateClosed, listClosuresOverlapping } from './closures.js';
+import { isSlotClosed, listClosuresOverlapping, timeToMinutes } from './closures.js';
 
 /**
  * Indique si un créneau tient entièrement dans les horaires d'ouverture.
@@ -16,12 +16,12 @@ import { isDateClosed, listClosuresOverlapping } from './closures.js';
  * @param {string} endIso Fin du créneau (ISO/UTC).
  * @returns {boolean} `true` si le créneau est intégralement dans une plage d'ouverture.
  */
-export function withinOpeningHours(startIso, endIso) {
-  if (isDateClosed(parisDateKey(startIso))) return false;
-  const ranges = config.openingHours?.[parisWeekday(startIso)] || [];
+export function withinOpeningHours(startIso, endIso, spaceId = null) {
   const s = parisMinutes(startIso);
   let e = parisMinutes(endIso);
   if (e === 0) e = 24 * 60; // fin à minuit
+  if (isSlotClosed(parisDateKey(startIso), s, e, spaceId)) return false;
+  const ranges = config.openingHours?.[parisWeekday(startIso)] || [];
   return ranges.some(([a, b]) => s >= a && e <= b);
 }
 
@@ -256,15 +256,22 @@ export function monthAvailability(spaceId, monthRaw, opts = {}) {
   const monthClosures = listClosuresOverlapping(
     `${year}-${mm}-01`,
     `${year}-${mm}-${String(daysInMonth).padStart(2, '0')}`
-  );
-  const isDayClosed = (dateKey) => monthClosures.some((c) => c.start_date <= dateKey && dateKey <= c.end_date);
+  ).filter((c) => c.space_id === null || c.space_id === undefined || Number(c.space_id) === Number(space.id));
+  const closuresOn = (dateKey) => monthClosures.filter((c) => c.start_date <= dateKey && dateKey <= c.end_date);
   const days = [];
   for (let d = 1; d <= daysInMonth; d += 1) {
     const date = `${year}-${mm}-${String(d).padStart(2, '0')}`;
     if (date < todayKey) { days.push({ date, status: 'past', seats_left: null }); continue; }
-    if (isDayClosed(date)) { days.push({ date, status: 'closed', seats_left: null }); continue; }
+    const dayClosures = closuresOn(date);
+    if (dayClosures.some((c) => !c.start_time || !c.end_time)) {
+      days.push({ date, status: 'closed', seats_left: null });
+      continue;
+    }
     const weekday = new Date(Date.UTC(year, month - 1, d)).getUTCDay();
-    const results = windowsFor(weekday, tarifType, slot).map(([a, b]) =>
+    const openWindows = windowsFor(weekday, tarifType, slot).filter(([a, b]) =>
+      !dayClosures.some((c) => a < timeToMinutes(c.end_time) && b > timeToMinutes(c.start_time))
+    );
+    const results = openWindows.map(([a, b]) =>
       evaluate(Date.parse(parisLocalToUtcIso(year, month, d, a)), Date.parse(parisLocalToUtcIso(year, month, d, b))));
     if (!results.length) { days.push({ date, status: 'closed', seats_left: null }); continue; }
     // Un seul chiffre n'est honnête que si toutes les fenêtres du jour sont d'accord.
@@ -495,7 +502,7 @@ const reserveTx = db.transaction((userId, spaceId, startIso, endIso, seatsRaw, o
   const space = spaceStmt.get(spaceId);
   if (!space) throw fail('ESPACE_INTROUVABLE');
   const o = opts || {};
-  if (!o.ignoreHours && !withinOpeningHours(startIso, endIso)) throw fail('HORS_HORAIRES');
+  if (!o.ignoreHours && !withinOpeningHours(startIso, endIso, spaceId)) throw fail('HORS_HORAIRES');
   const seats = resolveSeats(space, seatsRaw);
   if (!o.allowOverbooking && availableSeats(spaceId, startIso, endIso) < seats) throw fail('COMPLET');
   const tarifType = o.tarifType || 'heure';
@@ -567,7 +574,7 @@ export function reserveBatch(userId, spaceId, rawSlots, opts = {}) {
 
   const tx = db.transaction(() => {
     for (const sl of slots) {
-      if (!o.ignoreHours && !withinOpeningHours(sl.startIso, sl.endIso)) throw fail('HORS_HORAIRES', { slotIndex: sl.i });
+      if (!o.ignoreHours && !withinOpeningHours(sl.startIso, sl.endIso, spaceId)) throw fail('HORS_HORAIRES', { slotIndex: sl.i });
       sl.seats = resolveSeats(space, sl.seatsRaw);
       sl.cost = priceCents(space, sl.startIso, sl.endIso, sl.seats, sl.tarifType);
     }

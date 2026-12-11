@@ -15,7 +15,7 @@ import {
   getReservationHistoryDetail,
 } from '../lib/booking.js';
 import { toUtcIso, parisDateKey } from '../lib/time.js';
-import { listClosures, listClosuresOverlapping, createClosure, deleteClosure } from '../lib/closures.js';
+import { listClosures, listClosuresOverlapping, listUpcomingClosures, createClosure, deleteClosure } from '../lib/closures.js';
 import { ensureVoucherForReservation, revokeVoucherForReservation } from '../lib/unifi.js';
 import { ensureAccessPinForReservation, revokeAccessForReservation } from '../lib/unifiAccess.js';
 import {
@@ -231,6 +231,10 @@ adminRouter.post('/closures', (req, res) => {
     const { closure, conflicting_reservations } = createClosure({
       startDate: req.body?.start_date,
       endDate: req.body?.end_date ?? null,
+      kind: req.body?.kind ?? 'closure',
+      startTime: req.body?.start_time ?? null,
+      endTime: req.body?.end_time ?? null,
+      spaceId: req.body?.space_id ?? null,
       reason: req.body?.reason ?? null,
       createdBy: req.user.id,
     });
@@ -819,7 +823,8 @@ adminRouter.get('/tasks', (_req, res) => {
         WHERE status IN ('nouveau', 'en_cours')
         ORDER BY created_at DESC`
     ).all();
-    res.json({ unqualified_refunds, missing_codes, open_claims });
+    const upcoming_closures = listUpcomingClosures(parisDateKey(new Date()));
+    res.json({ unqualified_refunds, missing_codes, open_claims, upcoming_closures });
   } catch (err) {
     sendBusinessError(res, err, 500);
   }

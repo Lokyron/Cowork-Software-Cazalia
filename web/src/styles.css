@@ -540,6 +540,41 @@ a.kpi:hover { transform: translateY(-2px); }
   background: rgba(184, 95, 62, 0.16);
   color: var(--accent);
 }
+.cal-closed-tag.is-event {
+  background: rgba(64, 86, 106, 0.16);
+  color: var(--navy-2);
+}
+.cal-closure-block {
+  position: absolute;
+  left: 2px;
+  right: 2px;
+  z-index: 2;
+  border-radius: 7px;
+  padding: 4px 6px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  font-size: 10.5px;
+  line-height: 1.25;
+  pointer-events: none;
+  border: 1px dashed rgba(184, 95, 62, 0.55);
+  background: repeating-linear-gradient(
+    -45deg,
+    rgba(184, 95, 62, 0.08),
+    rgba(184, 95, 62, 0.08) 6px,
+    rgba(184, 95, 62, 0.16) 6px,
+    rgba(184, 95, 62, 0.16) 12px
+  );
+  color: var(--accent);
+}
+.cal-closure-block.is-event {
+  border-color: rgba(64, 86, 106, 0.45);
+  background: rgba(64, 86, 106, 0.12);
+  color: var(--navy-2);
+}
+.cal-closure-title { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cal-closure-sub { opacity: 0.88; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 .cal-body {
   display: grid;
@@ -1592,6 +1627,12 @@ html.dp-lock { overflow: hidden; }
 .dp .dp-day.is-today { box-shadow: inset 0 0 0 1.5px var(--accent); color: var(--accent); font-weight: 700; }
 .dp .dp-day.is-selected, .dp .dp-day.is-selected:hover {
   background: var(--dp-grad); color: #fff; font-weight: 600; box-shadow: var(--dp-day-shadow); opacity: 1;
+}
+.dp .dp-grid.is-week tbody tr:hover .dp-day:not(.is-selected) {
+  background: var(--dp-hover);
+}
+.dp .dp-grid.is-week tbody tr.is-week-active .dp-day:not(.is-selected) {
+  background: rgba(184, 95, 62, 0.14);
 }
 .dp .dp-grid td[data-day]:focus-visible > .dp-day { outline: 2px solid var(--navy); outline-offset: 1px; z-index: 1; }
 .dp .dp-dot { position: absolute; bottom: 5px; left: 50%; width: 5px; height: 5px; margin-left: -2.5px; border-radius: 50%; }
