@@ -576,6 +576,89 @@ a.kpi:hover { transform: translateY(-2px); }
 .cal-closure-title { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cal-closure-sub { opacity: 0.88; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
+/* Modale fermetures & événements spéciaux */
+.closure-modal-grid {
+  display: grid;
+  grid-template-columns: 1fr 1.15fr;
+  gap: 18px;
+  align-items: start;
+}
+@media (max-width: 760px) {
+  .closure-modal-grid { grid-template-columns: 1fr; }
+}
+.closure-label {
+  display: block;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--navy-2);
+  margin-bottom: 6px;
+}
+.closure-seg {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 11px;
+  background: rgba(64, 86, 106, 0.08);
+}
+.closure-seg-btn {
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  font-weight: 600;
+  font-size: 13px;
+  cursor: pointer;
+  box-shadow: none;
+}
+.closure-seg-btn.active {
+  background: #fff;
+  color: var(--navy-2);
+  box-shadow: 0 2px 6px rgba(38, 28, 20, 0.08);
+}
+.closure-email-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: rgba(64, 86, 106, 0.04);
+  font-weight: 600;
+  font-size: 13px;
+  cursor: pointer;
+  margin: 0;
+}
+.closure-email-panel {
+  padding: 14px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: rgba(64, 86, 106, 0.04);
+}
+.closure-recipient-list {
+  max-height: 220px;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fff;
+  padding: 4px;
+}
+.closure-recipient-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 7px;
+  font-size: 12.5px;
+  cursor: pointer;
+  margin: 0;
+}
+.closure-recipient-row:hover {
+  background: rgba(64, 86, 106, 0.05);
+}
+
 .cal-body {
   display: grid;
   grid-template-columns: 56px repeat(7, 1fr);
