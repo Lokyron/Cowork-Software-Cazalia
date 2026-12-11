@@ -618,17 +618,89 @@ a.kpi:hover { transform: translateY(-2px); }
   box-shadow: 0 2px 6px rgba(38, 28, 20, 0.08);
 }
 .closure-email-toggle {
+  width: 100%;
   display: flex;
   align-items: center;
-  gap: 8px;
+  justify-content: space-between;
+  gap: 12px;
   padding: 10px 12px;
-  border-radius: 10px;
+  border-radius: 12px;
   border: 1px solid var(--line);
   background: rgba(64, 86, 106, 0.04);
-  font-weight: 600;
-  font-size: 13px;
+  color: var(--navy-2);
+  text-align: left;
   cursor: pointer;
   margin: 0;
+  box-shadow: none;
+  transition: background 0.15s, border-color 0.15s;
+}
+.closure-email-toggle:hover {
+  background: rgba(64, 86, 106, 0.08);
+  transform: none;
+  filter: none;
+}
+.closure-email-toggle.is-active {
+  background: rgba(184, 95, 62, 0.08);
+  border-color: rgba(184, 95, 62, 0.35);
+}
+.closure-email-toggle-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.closure-email-toggle-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  background: rgba(64, 86, 106, 0.10);
+  color: var(--navy-2);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.closure-email-toggle.is-active .closure-email-toggle-icon {
+  background: rgba(184, 95, 62, 0.16);
+  color: var(--accent);
+}
+.closure-email-toggle-title {
+  display: block;
+  font-weight: 600;
+  font-size: 13px;
+  line-height: 1.25;
+}
+.closure-email-toggle-sub {
+  display: block;
+  font-size: 11.5px;
+  font-weight: 400;
+  color: var(--muted);
+  margin-top: 1px;
+}
+.closure-switch {
+  width: 38px;
+  height: 22px;
+  border-radius: 999px;
+  background: rgba(64, 86, 106, 0.24);
+  padding: 2px;
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  transition: background 0.16s ease;
+}
+.closure-switch.is-on {
+  background: var(--accent);
+}
+.closure-switch-thumb {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.22);
+  transition: transform 0.16s ease;
+}
+.closure-switch.is-on .closure-switch-thumb {
+  transform: translateX(16px);
 }
 .closure-email-panel {
   padding: 14px;

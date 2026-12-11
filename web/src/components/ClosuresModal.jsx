@@ -474,15 +474,30 @@ export default function ClosuresModal({ onClose, onChanged }) {
 
                 {/* Toggle e-mail pour événement spécial */}
                 {isSpecial && (
-                  <label className="closure-email-toggle">
-                    <input
-                      type="checkbox"
-                      checked={sendEmail}
-                      onChange={(e) => toggleSendEmail(e.target.checked)}
-                    />
-                    <IconMail size={16} />
-                    <span>Inviter / prévenir des membres par e-mail</span>
-                  </label>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={sendEmail}
+                    className={`closure-email-toggle ${sendEmail ? 'is-active' : ''}`}
+                    onClick={() => toggleSendEmail(!sendEmail)}
+                  >
+                    <span className="closure-email-toggle-left">
+                      <span className="closure-email-toggle-icon">
+                        <IconMail size={16} />
+                      </span>
+                      <span>
+                        <span className="closure-email-toggle-title">Inviter / prévenir par e-mail</span>
+                        <span className="closure-email-toggle-sub">
+                          {sendEmail
+                            ? `${selectedIds.size} destinataire${selectedIds.size > 1 ? 's' : ''} sélectionné${selectedIds.size > 1 ? 's' : ''}`
+                            : 'Envoyer un message ciblé aux membres'}
+                        </span>
+                      </span>
+                    </span>
+                    <span className={`closure-switch ${sendEmail ? 'is-on' : ''}`} aria-hidden="true">
+                      <span className="closure-switch-thumb" />
+                    </span>
+                  </button>
                 )}
               </div>
 
