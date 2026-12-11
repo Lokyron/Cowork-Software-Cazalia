@@ -1,7 +1,8 @@
 import { useEffect, useState, useCallback, useMemo } from 'react';
 import { api, msg } from '../api.js';
 import { todayStr } from '../time.js';
-import { IconCalendarOff, IconMail, IconTrash, IconX } from './Icons.jsx';
+import DatePicker from './DatePicker.jsx';
+import { IconCalendarOff, IconMail, IconSearch, IconTrash, IconX } from './Icons.jsx';
 
 const fmtDate = (iso) => {
   if (!iso) return '';
@@ -15,20 +16,20 @@ const fmtDate = (iso) => {
   });
 };
 
-const TIME_PRESETS = {
-  full: { label: 'Journée complète', start: null, end: null },
-  morning: { label: 'Matin (08h30 – 14h00)', start: '08:30', end: '14:00' },
-  afternoon: { label: 'Après-midi (14h00 – 19h30)', start: '14:00', end: '19:30' },
-  custom: { label: 'Horaires personnalisés', start: '09:00', end: '12:00' },
-};
+const TIME_PRESETS = [
+  { key: 'full', label: 'Journée entière', start: null, end: null },
+  { key: 'morning', label: 'Matin (08h30–14h)', start: '08:30', end: '14:00' },
+  { key: 'afternoon', label: 'Après-midi (14h–19h30)', start: '14:00', end: '19:30' },
+  { key: 'custom', label: 'Horaires précis', start: '09:00', end: '12:00' },
+];
 
 const SUB_FILTERS = [
-  { value: 'all', label: 'Tous les membres' },
-  { value: 'subscribed', label: 'Abonnés actifs' },
+  { value: 'all', label: 'Tous' },
+  { value: 'subscribed', label: 'Abonnés' },
   { value: 'essentiel', label: 'Essentiel' },
   { value: 'confort', label: 'Confort' },
   { value: 'premium', label: 'Premium' },
-  { value: 'none', label: 'Sans abonnement' },
+  { value: 'none', label: 'Sans abo' },
 ];
 
 const escHtml = (s) => String(s)
@@ -43,6 +44,7 @@ const textToHtml = (txt) => txt
 
 export default function ClosuresModal({ onClose, onChanged }) {
   const today = todayStr();
+  const [tab, setTab] = useState('create'); // 'create' | 'list'
   const [kind, setKind] = useState('closure'); // 'closure' | 'special_event'
   const [mode, setMode] = useState('single'); // 'single' | 'range'
   const [startDate, setStartDate] = useState(today);
@@ -131,9 +133,27 @@ export default function ClosuresModal({ onClose, onChanged }) {
 
   const effectiveTimes = () => {
     if (timeMode === 'full') return { start_time: null, end_time: null };
-    if (timeMode === 'morning') return { start_time: TIME_PRESETS.morning.start, end_time: TIME_PRESETS.morning.end };
-    if (timeMode === 'afternoon') return { start_time: TIME_PRESETS.afternoon.start, end_time: TIME_PRESETS.afternoon.end };
+    const preset = TIME_PRESETS.find((p) => p.key === timeMode);
+    if (timeMode !== 'custom' && preset) return { start_time: preset.start, end_time: preset.end };
     return { start_time: startTime || null, end_time: endTime || null };
+  };
+
+  const toggleSendEmail = (checked) => {
+    setSendEmail(checked);
+    if (checked && !emailSubject.trim() && !emailBody.trim()) {
+      const title = reason.trim() || 'Événement spécial chez Cazalia';
+      const dateStr = mode === 'range' && endDate > startDate
+        ? `du ${fmtDate(startDate)} au ${fmtDate(endDate)}`
+        : `le ${fmtDate(startDate)}`;
+      const { start_time, end_time } = effectiveTimes();
+      const timeStr = start_time && end_time ? ` de ${start_time} à ${end_time}` : '';
+      const sp = spaces.find((s) => String(s.id) === String(spaceId));
+      const spaceStr = sp ? ` (${sp.name})` : '';
+      setEmailSubject(title);
+      setEmailBody(
+        `Bonjour {{first_name}},\n\nNous avons le plaisir de vous convier à : ${title}, prévu ${dateStr}${timeStr}${spaceStr}.\n\nÀ très bientôt chez Cazalia !`
+      );
+    }
   };
 
   const submit = async (e) => {
@@ -235,10 +255,23 @@ export default function ClosuresModal({ onClose, onChanged }) {
     return { label: 'À venir', cls: 'ok' };
   };
 
+  const isSpecial = kind === 'special_event';
+  const wideModal = tab === 'create' && isSpecial && sendEmail;
+
   return (
     <div className="modal-overlay" onClick={() => !busy && onClose()}>
-      <div className="modal" style={{ maxWidth: 620, maxHeight: '90vh', overflowY: 'auto' }} onClick={(e) => e.stopPropagation()}>
-        <div className="flex-between" style={{ marginBottom: 12 }}>
+      <div
+        className="modal"
+        style={{
+          maxWidth: wideModal ? 880 : 600,
+          width: '94vw',
+          maxHeight: '90vh',
+          overflowY: 'auto',
+          transition: 'max-width 0.18s ease',
+        }}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex-between" style={{ marginBottom: 8 }}>
           <h2 style={{ margin: 0, display: 'inline-flex', alignItems: 'center', gap: 8 }}>
             <IconCalendarOff size={20} /> Fermetures & événements spéciaux
           </h2>
@@ -247,140 +280,201 @@ export default function ClosuresModal({ onClose, onChanged }) {
           </button>
         </div>
 
-        <p className="subtitle" style={{ marginTop: 0 }}>
-          Bloquez une journée, une demi-journée ou un créneau horaire pour fermer le coworking ou organiser un événement spécial.
-        </p>
+        {/* Onglets Créer / Enregistrés */}
+        <div className="crm-tabs" role="tablist" style={{ marginBottom: 14 }}>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === 'create'}
+            className={`crm-tab-btn ${tab === 'create' ? 'active' : ''}`}
+            onClick={() => setTab('create')}
+          >
+            Nouvelle entrée
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === 'list'}
+            className={`crm-tab-btn ${tab === 'list' ? 'active' : ''}`}
+            onClick={() => setTab('list')}
+          >
+            Enregistrés ({closures.length})
+          </button>
+        </div>
 
-        <form onSubmit={submit} style={{ marginBottom: 18 }}>
-          {/* Type : Fermeture vs Événement spécial */}
-          <div style={{ display: 'flex', gap: 8, marginBottom: 12, flexWrap: 'wrap' }}>
-            <button
-              type="button"
-              className={`small ${kind === 'closure' ? '' : 'outline'}`}
-              onClick={() => { setKind('closure'); setSpaceId(''); setSendEmail(false); }}
-            >
-              Fermeture
-            </button>
-            <button
-              type="button"
-              className={`small ${kind === 'special_event' ? '' : 'outline'}`}
-              onClick={() => setKind('special_event')}
-            >
-              Événement spécial
-            </button>
+        {feedback && (
+          <div
+            className={`alert ${feedback.type === 'ok' ? 'ok' : feedback.type === 'warn' ? 'warn' : 'error'}`}
+            style={{ marginBottom: 14 }}
+          >
+            {feedback.text}
           </div>
+        )}
 
-          {/* Dates : Jour ponctuel vs Période */}
-          <div style={{ display: 'flex', gap: 8, marginBottom: 10, flexWrap: 'wrap' }}>
-            <button
-              type="button"
-              className={`small ${mode === 'single' ? '' : 'outline'}`}
-              onClick={() => { setMode('single'); setEndDate(startDate); }}
-            >
-              Jour ponctuel
-            </button>
-            <button
-              type="button"
-              className={`small ${mode === 'range' ? '' : 'outline'}`}
-              onClick={() => { setMode('range'); if (endDate < startDate) setEndDate(startDate); }}
-            >
-              Période définie
-            </button>
-          </div>
+        {tab === 'create' ? (
+          <form onSubmit={submit}>
+            <div className={wideModal ? 'closure-modal-grid' : undefined}>
+              {/* Colonne paramètres */}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                {/* Type */}
+                <div>
+                  <span className="closure-label">Nature</span>
+                  <div className="closure-seg">
+                    <button
+                      type="button"
+                      className={`closure-seg-btn ${!isSpecial ? 'active' : ''}`}
+                      onClick={() => { setKind('closure'); setSpaceId(''); setSendEmail(false); }}
+                    >
+                      Fermeture
+                    </button>
+                    <button
+                      type="button"
+                      className={`closure-seg-btn ${isSpecial ? 'active' : ''}`}
+                      onClick={() => setKind('special_event')}
+                    >
+                      Événement spécial
+                    </button>
+                  </div>
+                </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: mode === 'range' ? '1fr 1fr' : '1fr', gap: 10, marginBottom: 10 }}>
-            <label>
-              <span>{mode === 'range' ? 'Du' : 'Date'}</span>
-              <input
-                type="date"
-                value={startDate}
-                onChange={(e) => {
-                  const v = e.target.value;
-                  setStartDate(v);
-                  if (mode === 'single' || endDate < v) setEndDate(v);
-                }}
-                required
-              />
-            </label>
-            {mode === 'range' && (
-              <label>
-                <span>Au (inclus)</span>
-                <input
-                  type="date"
-                  value={endDate}
-                  min={startDate}
-                  onChange={(e) => setEndDate(e.target.value)}
-                  required
-                />
-              </label>
-            )}
-          </div>
+                {/* Dates */}
+                <div>
+                  <div className="flex-between" style={{ marginBottom: 6 }}>
+                    <span className="closure-label" style={{ margin: 0 }}>Date(s)</span>
+                    <div style={{ display: 'flex', gap: 6 }}>
+                      <button
+                        type="button"
+                        className={`crm-pill ${mode === 'single' ? 'active' : ''}`}
+                        onClick={() => { setMode('single'); setEndDate(startDate); }}
+                      >
+                        Jour ponctuel
+                      </button>
+                      <button
+                        type="button"
+                        className={`crm-pill ${mode === 'range' ? 'active' : ''}`}
+                        onClick={() => { setMode('range'); if (endDate < startDate) setEndDate(startDate); }}
+                      >
+                        Période
+                      </button>
+                    </div>
+                  </div>
+                  <div style={{ display: 'grid', gridTemplateColumns: mode === 'range' ? '1fr 1fr' : '1fr', gap: 10 }}>
+                    <DatePicker
+                      label={mode === 'range' ? 'Du' : undefined}
+                      permissive
+                      min=""
+                      value={startDate}
+                      onChange={(v) => {
+                        if (!v) return;
+                        setStartDate(v);
+                        if (mode === 'single' || endDate < v) setEndDate(v);
+                      }}
+                    />
+                    {mode === 'range' && (
+                      <DatePicker
+                        label="Au (inclus)"
+                        permissive
+                        min={startDate}
+                        value={endDate}
+                        onChange={(v) => { if (v) setEndDate(v); }}
+                      />
+                    )}
+                  </div>
+                </div>
 
-          {/* Créneau horaire / demi-journée */}
-          <div style={{ display: 'grid', gridTemplateColumns: timeMode === 'custom' ? '1.3fr 1fr 1fr' : '1fr', gap: 10, marginBottom: 10 }}>
-            <label>
-              <span>Plage horaire</span>
-              <select value={timeMode} onChange={(e) => setTimeMode(e.target.value)}>
-                {Object.entries(TIME_PRESETS).map(([k, p]) => (
-                  <option key={k} value={k}>{p.label}</option>
-                ))}
-              </select>
-            </label>
-            {timeMode === 'custom' && (
-              <>
-                <label>
-                  <span>De</span>
-                  <input type="time" value={startTime} onChange={(e) => setStartTime(e.target.value)} required />
+                {/* Plage horaire en pills */}
+                <div>
+                  <span className="closure-label">Plage horaire</span>
+                  <div className="crm-pills">
+                    {TIME_PRESETS.map((p) => (
+                      <button
+                        key={p.key}
+                        type="button"
+                        className={`crm-pill ${timeMode === p.key ? 'active' : ''}`}
+                        onClick={() => setTimeMode(p.key)}
+                      >
+                        {p.label}
+                      </button>
+                    ))}
+                  </div>
+                  {timeMode === 'custom' && (
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginTop: 8 }}>
+                      <label>
+                        <span>De</span>
+                        <input type="time" value={startTime} onChange={(e) => setStartTime(e.target.value)} required />
+                      </label>
+                      <label>
+                        <span>À</span>
+                        <input type="time" value={endTime} onChange={(e) => setEndTime(e.target.value)} required />
+                      </label>
+                    </div>
+                  )}
+                </div>
+
+                {/* Salle concernée (événement spécial) */}
+                {isSpecial && (
+                  <div>
+                    <span className="closure-label">Espace bloqué pour l&apos;événement</span>
+                    <div className="crm-pills">
+                      <button
+                        type="button"
+                        className={`crm-pill ${spaceId === '' ? 'active' : ''}`}
+                        onClick={() => setSpaceId('')}
+                      >
+                        Tout le coworking
+                      </button>
+                      {spaces.map((s) => (
+                        <button
+                          key={s.id}
+                          type="button"
+                          className={`crm-pill ${String(spaceId) === String(s.id) ? 'active' : ''}`}
+                          onClick={() => setSpaceId(String(s.id))}
+                        >
+                          {s.name}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Motif / nom */}
+                <label style={{ display: 'block', margin: 0 }}>
+                  <span>{isSpecial ? 'Titre de l’événement' : 'Motif (optionnel)'}</span>
+                  <input
+                    type="text"
+                    maxLength={120}
+                    placeholder={isSpecial ? 'Ex. : Rencontre professionnelle, atelier…' : 'Ex. : Congés, impératif personnel…'}
+                    value={reason}
+                    onChange={(e) => setReason(e.target.value)}
+                  />
                 </label>
-                <label>
-                  <span>À</span>
-                  <input type="time" value={endTime} onChange={(e) => setEndTime(e.target.value)} required />
-                </label>
-              </>
-            )}
-          </div>
 
-          {/* Salle concernée (pour événement spécial) */}
-          {kind === 'special_event' && (
-            <label style={{ display: 'block', marginBottom: 10 }}>
-              <span>Espace concerné</span>
-              <select value={spaceId} onChange={(e) => setSpaceId(e.target.value)}>
-                <option value="">Tout le coworking</option>
-                {spaces.map((s) => (
-                  <option key={s.id} value={s.id}>{s.name}</option>
-                ))}
-              </select>
-            </label>
-          )}
+                {/* Toggle e-mail pour événement spécial */}
+                {isSpecial && (
+                  <label className="closure-email-toggle">
+                    <input
+                      type="checkbox"
+                      checked={sendEmail}
+                      onChange={(e) => toggleSendEmail(e.target.checked)}
+                    />
+                    <IconMail size={16} />
+                    <span>Inviter / prévenir des membres par e-mail</span>
+                  </label>
+                )}
+              </div>
 
-          <label style={{ display: 'block', marginBottom: 12 }}>
-            <span>{kind === 'special_event' ? 'Nom / motif de l’événement' : 'Motif (optionnel)'}</span>
-            <input
-              type="text"
-              maxLength={120}
-              placeholder={kind === 'special_event' ? 'Ex. : Rencontre professionnelle, atelier…' : 'Ex. : Congés, impératif personnel…'}
-              value={reason}
-              onChange={(e) => setReason(e.target.value)}
-            />
-          </label>
+              {/* Colonne e-mail (affichée uniquement si événement spécial + e-mail activé) */}
+              {wideModal && (
+                <div className="closure-email-panel">
+                  <div className="flex-between" style={{ marginBottom: 8 }}>
+                    <strong style={{ fontSize: 13.5, color: 'var(--navy-2)' }}>E-mail aux membres</strong>
+                    <span className="badge" style={{ background: 'rgba(184, 95, 62, 0.14)', color: 'var(--accent)' }}>
+                      {selectedIds.size} destinataire{selectedIds.size > 1 ? 's' : ''}
+                    </span>
+                  </div>
 
-          {/* Envoi d'e-mail pour événement spécial */}
-          {kind === 'special_event' && (
-            <div className="card" style={{ padding: 12, marginBottom: 12, background: 'rgba(64, 86, 106, 0.04)' }}>
-              <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', fontWeight: 600, margin: 0 }}>
-                <input
-                  type="checkbox"
-                  checked={sendEmail}
-                  onChange={(e) => setSendEmail(e.target.checked)}
-                />
-                <IconMail size={15} />
-                <span>Envoyer un e-mail aux membres concernés</span>
-              </label>
-
-              {sendEmail && (
-                <div style={{ marginTop: 12, display: 'flex', flexDirection: 'column', gap: 10 }}>
-                  <label>
-                    <span>Objet de l’e-mail</span>
+                  <label style={{ marginBottom: 8 }}>
+                    <span>Objet</span>
                     <input
                       type="text"
                       placeholder="Ex. : Rencontre professionnelle chez Cazalia"
@@ -388,66 +482,63 @@ export default function ClosuresModal({ onClose, onChanged }) {
                       onChange={(e) => setEmailSubject(e.target.value)}
                     />
                   </label>
-                  <label>
-                    <span>Message (vous pouvez utiliser {'{{first_name}}'})</span>
+
+                  <label style={{ marginBottom: 10 }}>
+                    <span>Message <span className="muted" style={{ fontWeight: 400 }}>(variable {'{{first_name}}'} disponible)</span></span>
                     <textarea
-                      rows={3}
+                      rows={4}
                       placeholder="Bonjour {{first_name}}, nous organisons…"
                       value={emailBody}
                       onChange={(e) => setEmailBody(e.target.value)}
                     />
                   </label>
 
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-                    <label>
-                      <span>Filtrer par abonnement</span>
-                      <select value={subFilter} onChange={(e) => setSubFilter(e.target.value)}>
-                        {SUB_FILTERS.map((f) => (
-                          <option key={f.value} value={f.value}>{f.label}</option>
-                        ))}
-                      </select>
-                    </label>
-                    <label>
-                      <span>Rechercher un membre</span>
-                      <input
-                        type="text"
-                        placeholder="Nom ou e-mail…"
-                        value={memberSearch}
-                        onChange={(e) => setMemberSearch(e.target.value)}
-                      />
-                    </label>
-                  </div>
-
-                  <div className="flex-between" style={{ fontSize: 12 }}>
-                    <span className="muted">
-                      {selectedIds.size} destinataire(s) sélectionné(s) · {filteredMembers.length} affiché(s)
-                    </span>
-                    <div style={{ display: 'flex', gap: 6 }}>
-                      <button type="button" className="outline small" onClick={selectAllFiltered}>Tout cocher</button>
-                      <button type="button" className="outline small" onClick={clearAllFiltered}>Tout décocher</button>
+                  <div style={{ marginBottom: 8 }}>
+                    <span className="closure-label">Filtrer par abonnement</span>
+                    <div className="crm-pills">
+                      {SUB_FILTERS.map((f) => (
+                        <button
+                          key={f.value}
+                          type="button"
+                          className={`crm-pill ${subFilter === f.value ? 'active' : ''}`}
+                          onClick={() => setSubFilter(f.value)}
+                        >
+                          {f.label}
+                        </button>
+                      ))}
                     </div>
                   </div>
 
-                  <div style={{ maxHeight: 150, overflowY: 'auto', border: '1px solid var(--line)', borderRadius: 8, padding: 6, background: '#fff' }}>
+                  <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 8, flexWrap: 'wrap' }}>
+                    <div className="crm-search-box" style={{ minWidth: 160 }}>
+                      <IconSearch size={14} className="crm-search-icon" />
+                      <input
+                        type="text"
+                        placeholder="Rechercher un membre…"
+                        value={memberSearch}
+                        onChange={(e) => setMemberSearch(e.target.value)}
+                        style={{ paddingTop: 6, paddingBottom: 6, fontSize: 12.5 }}
+                      />
+                    </div>
+                    <button type="button" className="outline small" onClick={selectAllFiltered}>Tout cocher</button>
+                    <button type="button" className="outline small" onClick={clearAllFiltered}>Tout décocher</button>
+                  </div>
+
+                  <div className="closure-recipient-list">
                     {filteredMembers.length === 0 ? (
-                      <p className="muted" style={{ margin: 6, fontSize: 12 }}>Aucun membre correspondant.</p>
+                      <p className="muted" style={{ margin: 8, fontSize: 12.5 }}>Aucun membre correspondant.</p>
                     ) : (
                       filteredMembers.map((m) => (
-                        <label
-                          key={m.id}
-                          style={{
-                            display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8,
-                            padding: '4px 6px', fontSize: 12.5, cursor: 'pointer', margin: 0,
-                          }}
-                        >
-                          <span style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
+                        <label key={m.id} className="closure-recipient-row">
+                          <span style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
                             <input
                               type="checkbox"
                               checked={selectedIds.has(m.id)}
                               onChange={() => toggleMember(m.id)}
                             />
                             <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                              {m.display_name} <span className="muted">({m.email})</span>
+                              <strong>{m.display_name}</strong>{' '}
+                              <span className="muted">{m.email}</span>
                             </span>
                           </span>
                           {m.subscription_status === 'active' && m.subscription_tier && (
@@ -460,90 +551,85 @@ export default function ClosuresModal({ onClose, onChanged }) {
                 </div>
               )}
             </div>
-          )}
 
-          <button type="submit" disabled={busy}>
-            {busy
-              ? 'Enregistrement…'
-              : kind === 'special_event'
-                ? 'Enregistrer l’événement spécial'
-                : 'Enregistrer la fermeture'}
-          </button>
-        </form>
-
-        {feedback && (
-          <div
-            className={`alert ${feedback.type === 'ok' ? 'ok' : feedback.type === 'warn' ? 'warn' : 'error'}`}
-            style={{ marginBottom: 14 }}
-          >
-            {feedback.text}
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 16, paddingTop: 12, borderTop: '1px solid var(--line)' }}>
+              <button type="button" className="outline" onClick={onClose} disabled={busy}>
+                Annuler
+              </button>
+              <button type="submit" disabled={busy}>
+                {busy
+                  ? 'Enregistrement…'
+                  : isSpecial
+                    ? (sendEmail ? 'Enregistrer et envoyer l’e-mail' : 'Enregistrer l’événement spécial')
+                    : 'Enregistrer la fermeture'}
+              </button>
+            </div>
+          </form>
+        ) : (
+          <div>
+            {loading ? (
+              <p className="muted">Chargement…</p>
+            ) : closures.length === 0 ? (
+              <p className="muted">Aucune fermeture ni événement enregistré.</p>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxHeight: 400, overflowY: 'auto' }}>
+                {closures.map((c) => {
+                  const st = statusOf(c);
+                  const sameDay = c.start_date === c.end_date;
+                  const isEvent = c.kind === 'special_event';
+                  return (
+                    <div
+                      key={c.id}
+                      className="card"
+                      style={{
+                        padding: '10px 12px',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: 10,
+                      }}
+                    >
+                      <div style={{ minWidth: 0 }}>
+                        <div style={{ fontWeight: 600, fontSize: 13, display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                          <span className="badge" style={{
+                            fontSize: 10,
+                            background: isEvent ? 'rgba(64, 86, 106, 0.14)' : 'rgba(184, 95, 62, 0.14)',
+                            color: isEvent ? 'var(--navy-2)' : 'var(--accent)',
+                          }}>
+                            {isEvent ? 'Événement spécial' : 'Fermeture'}
+                          </span>
+                          <span>
+                            {sameDay ? fmtDate(c.start_date) : `Du ${fmtDate(c.start_date)} au ${fmtDate(c.end_date)}`}
+                          </span>
+                          {c.start_time && c.end_time && (
+                            <span className="muted" style={{ fontWeight: 500 }}>
+                              · {c.start_time}–{c.end_time}
+                            </span>
+                          )}
+                        </div>
+                        <div className="muted" style={{ fontSize: 12, display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 2 }}>
+                          <span>{st.label}</span>
+                          {c.space_name && <span>· {c.space_name}</span>}
+                          {c.reason && <span>· {c.reason}</span>}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        className="outline small"
+                        onClick={() => remove(c.id)}
+                        disabled={busy}
+                        title="Supprimer"
+                        aria-label="Supprimer"
+                      >
+                        <IconTrash size={14} />
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
         )}
-
-        <div>
-          <h3 style={{ margin: '0 0 8px', fontSize: 14 }}>Fermetures & événements enregistrés</h3>
-          {loading ? (
-            <p className="muted">Chargement…</p>
-          ) : closures.length === 0 ? (
-            <p className="muted">Aucune fermeture ni événement enregistré.</p>
-          ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxHeight: 240, overflowY: 'auto' }}>
-              {closures.map((c) => {
-                const st = statusOf(c);
-                const sameDay = c.start_date === c.end_date;
-                const isEvent = c.kind === 'special_event';
-                return (
-                  <div
-                    key={c.id}
-                    className="card"
-                    style={{
-                      padding: '10px 12px',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      gap: 10,
-                    }}
-                  >
-                    <div style={{ minWidth: 0 }}>
-                      <div style={{ fontWeight: 600, fontSize: 13, display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                        <span className="badge" style={{
-                          fontSize: 10,
-                          background: isEvent ? 'rgba(64, 86, 106, 0.14)' : 'rgba(184, 95, 62, 0.14)',
-                          color: isEvent ? 'var(--navy-2)' : 'var(--accent)',
-                        }}>
-                          {isEvent ? 'Événement' : 'Fermeture'}
-                        </span>
-                        <span>
-                          {sameDay ? fmtDate(c.start_date) : `Du ${fmtDate(c.start_date)} au ${fmtDate(c.end_date)}`}
-                        </span>
-                        {c.start_time && c.end_time && (
-                          <span className="muted" style={{ fontWeight: 500 }}>
-                            · {c.start_time}–{c.end_time}
-                          </span>
-                        )}
-                      </div>
-                      <div className="muted" style={{ fontSize: 12, display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 2 }}>
-                        <span>{st.label}</span>
-                        {c.space_name && <span>· {c.space_name}</span>}
-                        {c.reason && <span>· {c.reason}</span>}
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      className="outline small"
-                      onClick={() => remove(c.id)}
-                      disabled={busy}
-                      title="Supprimer"
-                      aria-label="Supprimer"
-                    >
-                      <IconTrash size={14} />
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
       </div>
     </div>
   );
