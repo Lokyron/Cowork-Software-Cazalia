@@ -636,27 +636,109 @@ a.kpi:hover { transform: translateY(-2px); }
   border: 1px solid var(--line);
   background: rgba(64, 86, 106, 0.04);
 }
+.closure-recipient-toolbar {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 8px;
+  flex-wrap: wrap;
+}
 .closure-recipient-list {
-  max-height: 220px;
+  max-height: 260px;
   overflow-y: auto;
   border: 1px solid var(--line);
-  border-radius: 10px;
-  background: #fff;
-  padding: 4px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.85);
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
 }
-.closure-recipient-row {
+.closure-recipient-card {
+  width: 100%;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 6px 8px;
-  border-radius: 7px;
-  font-size: 12.5px;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  border: 1px solid transparent;
+  background: #fff;
+  color: var(--ink);
+  text-align: left;
   cursor: pointer;
-  margin: 0;
+  box-shadow: none;
+  transition: background 0.12s, border-color 0.12s;
 }
-.closure-recipient-row:hover {
+.closure-recipient-card:hover {
   background: rgba(64, 86, 106, 0.05);
+  border-color: var(--line);
+  transform: none;
+  filter: none;
+}
+.closure-recipient-card.is-selected {
+  background: rgba(184, 95, 62, 0.08);
+  border-color: rgba(184, 95, 62, 0.35);
+}
+.closure-check {
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  border: 1.5px solid var(--line);
+  background: #fff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: #fff;
+  transition: background 0.12s, border-color 0.12s;
+}
+.closure-check.is-checked {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.closure-avatar {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: rgba(64, 86, 106, 0.12);
+  color: var(--navy-2);
+  font-size: 11px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.closure-recipient-card.is-selected .closure-avatar {
+  background: rgba(184, 95, 62, 0.16);
+  color: var(--accent);
+}
+.closure-recipient-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.closure-recipient-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--navy-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.closure-recipient-email {
+  font-size: 11.5px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.closure-sub-badge {
+  font-size: 10px;
+  text-transform: capitalize;
+  flex-shrink: 0;
 }
 
 .cal-body {
