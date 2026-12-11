@@ -91,9 +91,32 @@ export default function ClosuresModal({ onClose, onChanged }) {
     }).catch(() => {});
   }, [load]);
 
+  const [onlySelected, setOnlySelected] = useState(false);
+
+  const initials = (name) => {
+    const parts = String(name || '?').trim().split(/\s+/);
+    if (parts.length >= 2) return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+    return String(name || '?').slice(0, 2).toUpperCase();
+  };
+
+  const subCounts = useMemo(() => {
+    const counts = { all: members.length, subscribed: 0, essentiel: 0, confort: 0, premium: 0, none: 0 };
+    for (const m of members) {
+      const activeSub = m.subscription_status === 'active' && m.subscription_tier;
+      if (activeSub) {
+        counts.subscribed += 1;
+        if (counts[m.subscription_tier] !== undefined) counts[m.subscription_tier] += 1;
+      } else {
+        counts.none += 1;
+      }
+    }
+    return counts;
+  }, [members]);
+
   const filteredMembers = useMemo(() => {
     const q = memberSearch.trim().toLowerCase();
     return members.filter((m) => {
+      if (onlySelected && !selectedIds.has(m.id)) return false;
       const activeSub = m.subscription_status === 'active' && m.subscription_tier;
       if (subFilter === 'subscribed' && !activeSub) return false;
       if (subFilter === 'none' && activeSub) return false;
@@ -104,7 +127,7 @@ export default function ClosuresModal({ onClose, onChanged }) {
       }
       return true;
     });
-  }, [members, subFilter, memberSearch]);
+  }, [members, subFilter, memberSearch, onlySelected, selectedIds]);
 
   const toggleMember = (id) => {
     setSelectedIds((prev) => {
@@ -493,8 +516,17 @@ export default function ClosuresModal({ onClose, onChanged }) {
                     />
                   </label>
 
-                  <div style={{ marginBottom: 8 }}>
-                    <span className="closure-label">Filtrer par abonnement</span>
+                  <div style={{ marginBottom: 10 }}>
+                    <div className="flex-between" style={{ marginBottom: 6 }}>
+                      <span className="closure-label" style={{ margin: 0 }}>Destinataires</span>
+                      <button
+                        type="button"
+                        className={`crm-pill ${onlySelected ? 'active' : ''}`}
+                        onClick={() => setOnlySelected((v) => !v)}
+                      >
+                        Sélectionnés ({selectedIds.size})
+                      </button>
+                    </div>
                     <div className="crm-pills">
                       {SUB_FILTERS.map((f) => (
                         <button
@@ -503,49 +535,68 @@ export default function ClosuresModal({ onClose, onChanged }) {
                           className={`crm-pill ${subFilter === f.value ? 'active' : ''}`}
                           onClick={() => setSubFilter(f.value)}
                         >
-                          {f.label}
+                          {f.label} <span style={{ opacity: 0.7 }}>({subCounts[f.value] ?? 0})</span>
                         </button>
                       ))}
                     </div>
                   </div>
 
-                  <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 8, flexWrap: 'wrap' }}>
+                  <div className="closure-recipient-toolbar">
                     <div className="crm-search-box" style={{ minWidth: 160 }}>
                       <IconSearch size={14} className="crm-search-icon" />
                       <input
                         type="text"
-                        placeholder="Rechercher un membre…"
+                        placeholder="Rechercher par nom ou e-mail…"
                         value={memberSearch}
                         onChange={(e) => setMemberSearch(e.target.value)}
-                        style={{ paddingTop: 6, paddingBottom: 6, fontSize: 12.5 }}
+                        style={{ paddingTop: 7, paddingBottom: 7, fontSize: 12.5 }}
                       />
                     </div>
-                    <button type="button" className="outline small" onClick={selectAllFiltered}>Tout cocher</button>
-                    <button type="button" className="outline small" onClick={clearAllFiltered}>Tout décocher</button>
+                    <div style={{ display: 'flex', gap: 6 }}>
+                      <button type="button" className="outline small" onClick={selectAllFiltered}>
+                        Tout cocher
+                      </button>
+                      <button type="button" className="outline small" onClick={clearAllFiltered}>
+                        Tout décocher
+                      </button>
+                    </div>
                   </div>
 
                   <div className="closure-recipient-list">
                     {filteredMembers.length === 0 ? (
-                      <p className="muted" style={{ margin: 8, fontSize: 12.5 }}>Aucun membre correspondant.</p>
+                      <p className="muted" style={{ margin: 16, fontSize: 12.5, textAlign: 'center' }}>
+                        {onlySelected ? 'Aucun membre sélectionné.' : 'Aucun membre correspondant.'}
+                      </p>
                     ) : (
-                      filteredMembers.map((m) => (
-                        <label key={m.id} className="closure-recipient-row">
-                          <span style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
-                            <input
-                              type="checkbox"
-                              checked={selectedIds.has(m.id)}
-                              onChange={() => toggleMember(m.id)}
-                            />
-                            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                              <strong>{m.display_name}</strong>{' '}
-                              <span className="muted">{m.email}</span>
+                      filteredMembers.map((m) => {
+                        const checked = selectedIds.has(m.id);
+                        const hasSub = m.subscription_status === 'active' && m.subscription_tier;
+                        return (
+                          <button
+                            key={m.id}
+                            type="button"
+                            className={`closure-recipient-card ${checked ? 'is-selected' : ''}`}
+                            onClick={() => toggleMember(m.id)}
+                            aria-pressed={checked}
+                          >
+                            <span className={`closure-check ${checked ? 'is-checked' : ''}`}>
+                              {checked && (
+                                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                  <path d="M5 13l4 4L19 7" />
+                                </svg>
+                              )}
                             </span>
-                          </span>
-                          {m.subscription_status === 'active' && m.subscription_tier && (
-                            <span className="badge" style={{ fontSize: 10 }}>{m.subscription_tier}</span>
-                          )}
-                        </label>
-                      ))
+                            <span className="closure-avatar">{initials(m.display_name || m.email)}</span>
+                            <span className="closure-recipient-info">
+                              <span className="closure-recipient-name">{m.display_name || m.email}</span>
+                              <span className="closure-recipient-email">{m.email}</span>
+                            </span>
+                            {hasSub && (
+                              <span className="badge closure-sub-badge">{m.subscription_tier}</span>
+                            )}
+                          </button>
+                        );
+                      })
                     )}
                   </div>
                 </div>
