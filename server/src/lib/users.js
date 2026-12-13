@@ -16,13 +16,15 @@ const insertStmt = db.prepare(
 );
 const updateStmt = db.prepare(
   `UPDATE users SET
-      first_name      = @first_name,
-      last_name       = @last_name,
-      email           = @email,
-      phone           = @phone,
-      billing_address = @billing_address,
-      role            = @role,
-      display_name    = @display_name
+      first_name       = @first_name,
+      last_name        = @last_name,
+      email            = @email,
+      phone            = @phone,
+      billing_address  = @billing_address,
+      role             = @role,
+      display_name     = @display_name,
+      notify_booking   = @notify_booking,
+      notify_marketing = @notify_marketing
     WHERE id = @id`
 );
 
@@ -152,6 +154,8 @@ export function publicUser(u) {
     role: u.role,
     must_change_password: !!u.must_change_password,
     email_verified: !!u.email_verified,
+    notify_booking: !!u.notify_booking,
+    notify_marketing: !!u.notify_marketing,
     subscription_pending_tier: u.subscription_pending_tier || null,
     subscription_pending_at: u.subscription_pending_at || null,
   };
@@ -244,7 +248,21 @@ export function adminCreateUser(body) {
 }
 
 /**
- * Édition complète d'un compte par un administrateur, rôle compris.
+ * Normalise un drapeau de notification (booléen ou 0/1) ; conserve la valeur
+ * actuelle lorsqu'il est absent (`undefined`) ou hors format attendu.
+ *
+ * @param {unknown} value Valeur reçue dans le corps de requête.
+ * @param {number|boolean} current Valeur actuelle en base.
+ * @returns {0|1}
+ */
+function parseNotifyFlag(value, current) {
+  if (typeof value === 'boolean') return value ? 1 : 0;
+  if (value === 0 || value === 1) return value;
+  return current ? 1 : 0;
+}
+
+/**
+ * Édition complète d'un compte par un administrateur, rôle et préférences compris.
  *
  * @param {number} id Compte visé.
  * @param {Record<string, unknown>} body Champs soumis (les absents sont conservés).
@@ -264,6 +282,8 @@ export function adminUpdateUser(id, body) {
     ? (String(body.billing_address || '').trim().slice(0, 300) || null)
     : (user.billing_address ?? null);
   const role = body?.role === 'admin' ? 'admin' : body?.role === 'member' ? 'member' : user.role;
+  const notifyBooking = parseNotifyFlag(body?.notify_booking, user.notify_booking);
+  const notifyMarketing = parseNotifyFlag(body?.notify_marketing, user.notify_marketing);
 
   if (!firstName || !lastName || !email || !phone) throw fail('CHAMPS_INVALIDES');
   if (emailTaken.get(email, id)) throw fail('EMAIL_DEJA_PRIS');
@@ -281,6 +301,8 @@ export function adminUpdateUser(id, body) {
     billing_address: billingAddress,
     role,
     display_name: displayName,
+    notify_booking: notifyBooking,
+    notify_marketing: notifyMarketing,
   });
   return publicUser(getById.get(id));
 }
