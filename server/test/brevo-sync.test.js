@@ -452,3 +452,107 @@ test('admin GET /members, GET /members/:id exposent notify_marketing et notify_b
     f.restore();
   }
 });
+
+test('PUT /api/admin/users/:id met à jour notify_marketing et notify_booking en base et déclenche la synchro Brevo (opt-out et opt-in)', async () => {
+  resetUsersAndSettings();
+  settings.setBrevo({ api_key: 'xkeysib-test', contacts_list_id: 2, newsletter_list_id: 5 });
+
+  const adminId = insertUser({ email: 'admin@exemple.test', first: 'Admin', last: 'Chef', role: 'admin', notifyMarketing: 0, notifyBooking: 1 });
+  const memberId = insertUser({ email: 'claire@exemple.test', first: 'Claire', last: 'Martin', role: 'member', notifyMarketing: 1, notifyBooking: 1 });
+  const admin = { id: adminId, role: 'admin', email: 'admin@exemple.test' };
+
+  const selectPrefs = db.prepare(`SELECT notify_booking, notify_marketing FROM users WHERE id = ?`);
+
+  const f = stubFetch();
+  try {
+    // 1. Opt-out via booléens : conserve le contact dans contacts_list_id (2) mais retire de newsletter_list_id (5).
+    const optOutRes = await dispatch(adminRouter, {
+      method: 'PUT',
+      url: `/users/${memberId}`,
+      user: admin,
+      body: { notify_marketing: false, notify_booking: false },
+    });
+    assert.equal(optOutRes.status, 200);
+    assert.equal(optOutRes.body.user.notify_marketing, false);
+    assert.equal(optOutRes.body.user.notify_booking, false);
+    assert.deepEqual(selectPrefs.get(memberId), { notify_booking: 0, notify_marketing: 0 });
+
+    await waitBackground();
+    assert.equal(f.calls.length, 2);
+    assert.equal(f.calls[0].url, 'https://api.brevo.com/v3/contacts');
+    assert.equal(f.calls[0].body.email, 'claire@exemple.test');
+    assert.deepEqual(f.calls[0].body.listIds, [2]);
+    assert.equal(f.calls[1].url, 'https://api.brevo.com/v3/contacts/lists/5/contacts/remove');
+    assert.deepEqual(f.calls[1].body, { emails: ['claire@exemple.test'] });
+
+    // 2. Champs absents (undefined) : les préférences existantes (0/0) sont préservées.
+    const preserveRes = await dispatch(adminRouter, {
+      method: 'PUT',
+      url: `/users/${memberId}`,
+      user: admin,
+      body: { first_name: 'Clairette' },
+    });
+    assert.equal(preserveRes.status, 200);
+    assert.equal(preserveRes.body.user.notify_marketing, false);
+    assert.equal(preserveRes.body.user.notify_booking, false);
+    assert.deepEqual(selectPrefs.get(memberId), { notify_booking: 0, notify_marketing: 0 });
+
+    await waitBackground();
+    assert.equal(f.calls.length, 4);
+    assert.deepEqual(f.calls[2].body.attributes, { PRENOM: 'Clairette', NOM: 'Martin' });
+    assert.deepEqual(f.calls[2].body.listIds, [2]);
+    assert.equal(f.calls[3].url, 'https://api.brevo.com/v3/contacts/lists/5/contacts/remove');
+
+    // 3. Opt-in via booléens : ré-ajoute dans newsletter_list_id (5) en plus de contacts_list_id (2).
+    const optInRes = await dispatch(adminRouter, {
+      method: 'PUT',
+      url: `/users/${memberId}`,
+      user: admin,
+      body: { notify_marketing: true, notify_booking: true },
+    });
+    assert.equal(optInRes.status, 200);
+    assert.equal(optInRes.body.user.notify_marketing, true);
+    assert.equal(optInRes.body.user.notify_booking, true);
+    assert.deepEqual(selectPrefs.get(memberId), { notify_booking: 1, notify_marketing: 1 });
+
+    await waitBackground();
+    assert.equal(f.calls.length, 5);
+    assert.equal(f.calls[4].url, 'https://api.brevo.com/v3/contacts');
+    assert.equal(f.calls[4].body.email, 'claire@exemple.test');
+    assert.deepEqual(f.calls[4].body.listIds, [2, 5]);
+
+    // 4. Support des valeurs entières 0 / 1 (opt-out avec 0 puis opt-in avec 1).
+    const zeroRes = await dispatch(adminRouter, {
+      method: 'PUT',
+      url: `/users/${memberId}`,
+      user: admin,
+      body: { notify_marketing: 0, notify_booking: 0 },
+    });
+    assert.equal(zeroRes.status, 200);
+    assert.equal(zeroRes.body.user.notify_marketing, false);
+    assert.equal(zeroRes.body.user.notify_booking, false);
+    assert.deepEqual(selectPrefs.get(memberId), { notify_booking: 0, notify_marketing: 0 });
+
+    await waitBackground();
+    assert.equal(f.calls.length, 7);
+    assert.deepEqual(f.calls[5].body.listIds, [2]);
+    assert.equal(f.calls[6].url, 'https://api.brevo.com/v3/contacts/lists/5/contacts/remove');
+
+    const oneRes = await dispatch(adminRouter, {
+      method: 'PUT',
+      url: `/users/${memberId}`,
+      user: admin,
+      body: { notify_marketing: 1, notify_booking: 1 },
+    });
+    assert.equal(oneRes.status, 200);
+    assert.equal(oneRes.body.user.notify_marketing, true);
+    assert.equal(oneRes.body.user.notify_booking, true);
+    assert.deepEqual(selectPrefs.get(memberId), { notify_booking: 1, notify_marketing: 1 });
+
+    await waitBackground();
+    assert.equal(f.calls.length, 8);
+    assert.deepEqual(f.calls[7].body.listIds, [2, 5]);
+  } finally {
+    f.restore();
+  }
+});

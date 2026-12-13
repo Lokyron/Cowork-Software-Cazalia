@@ -113,6 +113,8 @@ export default function AdminMemberDetail() {
       phone: r.member.phone || '',
       billing_address: r.member.billing_address || '',
       role: r.member.role || 'member',
+      notify_booking: Boolean(r.member.notify_booking),
+      notify_marketing: Boolean(r.member.notify_marketing),
     });
     setCrmNote(r.member.subscription_admin_note || '');
     const isAdminSub = r.member.subscription_source === 'admin' && r.member.subscription_status === 'active';
@@ -249,6 +251,7 @@ export default function AdminMemberDetail() {
 
   const m = data.member;
   const setI = (k) => (e) => setInfo((f) => ({ ...f, [k]: e.target.value }));
+  const setIBool = (k) => (e) => setInfo((f) => ({ ...f, [k]: e.target.checked }));
   const subActive = m.subscription_status === 'active' || m.subscription_status === 'past_due';
   const isStripeSub = subActive && m.subscription_source === 'stripe';
   const isAdminSub = subActive && m.subscription_source === 'admin';
@@ -543,6 +546,29 @@ export default function AdminMemberDetail() {
                 <option value="member">Membre</option>
                 <option value="admin">Administrateur</option>
               </select>
+            </div>
+            <div style={{ marginTop: 16, paddingTop: 14, borderTop: '1px solid var(--border, #e5e7eb)' }}>
+              <label style={{ display: 'block', marginBottom: 8, fontWeight: 600 }}>
+                Préférences d’e-mails (avec l’accord du membre)
+              </label>
+              <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontWeight: 400 }}>
+                <input
+                  type="checkbox"
+                  style={{ width: 'auto' }}
+                  checked={!!info.notify_booking}
+                  onChange={setIBool('notify_booking')}
+                />
+                Recevoir les e-mails liés aux réservations
+              </label>
+              <label style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 8, fontWeight: 400 }}>
+                <input
+                  type="checkbox"
+                  style={{ width: 'auto' }}
+                  checked={!!info.notify_marketing}
+                  onChange={setIBool('notify_marketing')}
+                />
+                Recevoir la newsletter Cazalia (actualités, offres…)
+              </label>
             </div>
             <button type="submit" style={{ marginTop: 16 }}>Enregistrer les informations</button>
           </form>
