@@ -5,6 +5,8 @@ import { api, msg } from '../api.js';
 import PasswordInput from '../components/PasswordInput.jsx';
 import BackLink from '../components/BackLink.jsx';
 import { checkPassword, PASSWORD_RULE } from '../password.js';
+import { useToast } from '../components/Toast.jsx';
+import ActionButton, { useActionState } from '../components/ActionButton.jsx';
 
 const DISCOVERY_OPTIONS = [
   'Réseaux sociaux',
@@ -20,6 +22,8 @@ const Req = () => <span className="req-star" aria-hidden="true">*</span>;
 export default function Login() {
   const { login, register } = useAuth();
   const navigate = useNavigate();
+  const { toast } = useToast();
+  const act = useActionState();
   const [searchParams] = useSearchParams();
   const [googleEnabled, setGoogleEnabled] = useState(false);
   // Arrivée avec une intention d'abonnement (cf. Pricing : sessionStorage
@@ -35,15 +39,13 @@ export default function Login() {
   const [discoveryChoice, setDiscoveryChoice] = useState('');
   const [discoveryOther, setDiscoveryOther] = useState('');
   const [cguAccepted, setCguAccepted] = useState(false);
-  const [error, setError] = useState(null);
-  const [busy, setBusy] = useState(false);
   const [mfa, setMfa] = useState(false); // étape code 2FA
   const [code, setCode] = useState('');
 
   useEffect(() => {
     const oauthError = searchParams.get('oauth_error');
-    if (oauthError) setError(msg(oauthError));
-  }, [searchParams]);
+    if (oauthError) toast.error('Connexion Google impossible', msg(oauthError));
+  }, [searchParams, toast]);
 
   useEffect(() => {
     let active = true;
@@ -57,35 +59,40 @@ export default function Login() {
 
   const submit = async (e) => {
     e.preventDefault();
-    setError(null);
-    setBusy(true);
-    try {
-      if (mode === 'login') {
-        const res = await login(form.email, form.password, mfa ? code : undefined);
-        if (res?.mfa_required) { setMfa(true); return; } // demande le code
-        navigate(res?.user?.role === 'admin' ? '/admin' : '/mon-espace');
-        return;
-      }
+    if (mode !== 'login') {
       // Contrôle local avant l'appel réseau : le serveur applique la même
       // politique (`assertStrongPassword`) et reste seul juge.
       const faiblesse = checkPassword(form.password);
-      if (faiblesse) { setError(faiblesse); return; }
-      if (form.password !== form.password2) { setError('Les deux mots de passe ne correspondent pas.'); return; }
-      if (!cguAccepted) { setError(msg('CGU_NON_ACCEPTEES')); return; }
-      const { password2: _ignore, ...payload } = form;
-      const discovery_source = discoveryChoice === 'Autre'
-        ? (discoveryOther.trim() ? `Autre : ${discoveryOther.trim()}` : 'Autre')
-        : (discoveryChoice || null);
-      await register({ ...payload, discovery_source, cgu_accepted: true });
-      navigate('/mon-espace');
+      if (faiblesse) { toast.error('Mot de passe invalide', faiblesse); return; }
+      if (form.password !== form.password2) { toast.error('Erreur', 'Les deux mots de passe ne correspondent pas.'); return; }
+      if (!cguAccepted) { toast.error('CGU requises', msg('CGU_NON_ACCEPTEES')); return; }
+    }
+    try {
+      await act.run(async () => {
+        if (mode === 'login') {
+          const res = await login(form.email, form.password, mfa ? code : undefined);
+          if (res?.mfa_required) {
+            setMfa(true);
+            toast.info('Vérification requise', "Saisissez le code de votre application d'authentification.");
+            return;
+          }
+          navigate(res?.user?.role === 'admin' ? '/admin' : '/mon-espace');
+          return;
+        }
+        const { password2: _ignore, ...payload } = form;
+        const discovery_source = discoveryChoice === 'Autre'
+          ? (discoveryOther.trim() ? `Autre : ${discoveryOther.trim()}` : 'Autre')
+          : (discoveryChoice || null);
+        await register({ ...payload, discovery_source, cgu_accepted: true });
+        toast.celebrate('Bienvenue chez Cazalia !', 'Votre compte a été créé.');
+        navigate('/mon-espace');
+      }, { celebrate: mode !== 'login' });
     } catch (err) {
-      setError(msg(err.code));
-    } finally {
-      setBusy(false);
+      toast.error('Erreur', msg(err.code));
     }
   };
 
-  const cancelMfa = () => { setMfa(false); setCode(''); setError(null); };
+  const cancelMfa = () => { setMfa(false); setCode(''); act.reset(); };
 
   return (
     <div className="auth-wrap">
@@ -117,10 +124,9 @@ export default function Login() {
                 style={{ letterSpacing: '4px', textAlign: 'center', fontSize: 20 }}
               />
             </div>
-            {error && <div className="alert error">{error}</div>}
-            <button type="submit" disabled={busy} style={{ width: '100%' }}>
-              {busy ? '…' : 'Vérifier'}
-            </button>
+            <ActionButton type="submit" actionState={act.state} loadingLabel="Vérification…" successLabel="Vérifié !" style={{ width: '100%' }}>
+              Vérifier
+            </ActionButton>
             <p className="muted" style={{ marginTop: 14, fontSize: 14, textAlign: 'center' }}>
               <a href="#" onClick={(e) => { e.preventDefault(); cancelMfa(); }}>← Revenir à la connexion</a>
             </p>
@@ -213,10 +219,16 @@ export default function Login() {
               </span>
             </label>
           )}
-          {error && <div className="alert error">{error}</div>}
-          <button type="submit" disabled={busy} style={{ width: '100%' }}>
-            {busy ? '…' : mode === 'login' ? 'Se connecter' : 'Créer le compte'}
-          </button>
+          <ActionButton
+            type="submit"
+            actionState={act.state}
+            celebrate={mode !== 'login'}
+            loadingLabel={mode === 'login' ? 'Connexion…' : 'Création…'}
+            successLabel={mode === 'login' ? 'Connecté !' : 'Compte créé !'}
+            style={{ width: '100%' }}
+          >
+            {mode === 'login' ? 'Se connecter' : 'Créer le compte'}
+          </ActionButton>
         </form>
         {googleEnabled && (
           <>
@@ -245,7 +257,7 @@ export default function Login() {
             href="#"
             onClick={(e) => {
               e.preventDefault();
-              setError(null);
+              act.reset();
               setMode(mode === 'login' ? 'register' : 'login');
             }}
           >

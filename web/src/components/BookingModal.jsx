@@ -6,6 +6,8 @@ import DatePicker from './DatePicker.jsx';
 import { seatsBadge, seatsHeading } from '../seatsLabel.js';
 import CreateMemberModal from './CreateMemberModal.jsx';
 import { spaceModes } from '../price.js';
+import { useToast } from './Toast.jsx';
+import ActionButton, { useActionState } from './ActionButton.jsx';
 
 // Modale de réservation depuis le planning.
 //  - mode 'admin'  : choix du client (autocomplete + création rapide) + droits bypass.
@@ -14,6 +16,8 @@ import { spaceModes } from '../price.js';
 // verrouille l'espace (réservation depuis un espace précis).
 export default function BookingModal({ mode, presetSpaceId, initial, onClose, onCreated }) {
   const isAdmin = mode === 'admin';
+  const { toast } = useToast();
+  const act = useActionState();
   const [spaces, setSpaces] = useState([]);
   const [spaceId, setSpaceId] = useState(presetSpaceId ? String(presetSpaceId) : '');
   const [date, setDate] = useState(initial?.date || '');
@@ -21,8 +25,6 @@ export default function BookingModal({ mode, presetSpaceId, initial, onClose, on
   const [end, setEnd] = useState(initial?.endHM || '10:00');
   const [seats, setSeats] = useState(1);
   const [avail, setAvail] = useState(null);
-  const [feedback, setFeedback] = useState(null);
-  const [busy, setBusy] = useState(false);
 
   // Admin : client + bypass
   const [members, setMembers] = useState([]);
@@ -79,7 +81,7 @@ export default function BookingModal({ mode, presetSpaceId, initial, onClose, on
   const openSpaceBlocked = !isAdmin && (space?.category === 'OPEN_SPACE' || space?.category === 'PRIVATE_OFFICE');
 
   const canSubmit = () => {
-    if (!space || !iso || !iso.valid || busy) return false;
+    if (!space || !iso || !iso.valid || act.state === 'loading') return false;
     if (isAdmin && !client) return false;
     if (!isAdmin && (full || closedSlot)) return false; // règles strictes côté client
     if (openSpaceBlocked) return false;
@@ -88,26 +90,30 @@ export default function BookingModal({ mode, presetSpaceId, initial, onClose, on
   };
 
   const submit = async () => {
-    setFeedback(null); setBusy(true);
     try {
-      if (isAdmin) {
-        await api.post('/admin/reservations', {
-          user_id: client.id, space_id: space.id, start_at: iso.s, end_at: iso.e, seats,
-          ignore_hours: ignoreHours, allow_overbooking: overbook,
-          custom_cost: customCost === '' ? undefined : Number(customCost),
-        });
-        onCreated?.(`Réservation créée pour ${client.display_name}.`);
-      } else {
-        // Membre : si un paiement est dû → redirection Stripe (résa créée au
-        // webhook). Si l'abonnement couvre le créneau (0 €) → {free:true} et la
-        // réservation est déjà confirmée.
-        const r = await api.post('/reservations', { space_id: space.id, start_at: iso.s, end_at: iso.e, seats, tarif_type: 'heure' });
-        if (r?.url) { window.location.assign(r.url); return; }
-        onCreated?.(r?.free ? 'Réservation confirmée (incluse dans votre abonnement).' : 'Réservation confirmée.');
-      }
+      await act.run(async () => {
+        if (isAdmin) {
+          await api.post('/admin/reservations', {
+            user_id: client.id, space_id: space.id, start_at: iso.s, end_at: iso.e, seats,
+            ignore_hours: ignoreHours, allow_overbooking: overbook,
+            custom_cost: customCost === '' ? undefined : Number(customCost),
+          });
+          const text = `Réservation créée pour ${client.display_name}.`;
+          toast.ok('Réservation créée', text);
+          onCreated?.(text);
+        } else {
+          // Membre : si un paiement est dû → redirection Stripe (résa créée au
+          // webhook). Si l'abonnement couvre le créneau (0 €) → {free:true} et la
+          // réservation est déjà confirmée.
+          const r = await api.post('/reservations', { space_id: space.id, start_at: iso.s, end_at: iso.e, seats, tarif_type: 'heure' });
+          if (r?.url) { window.location.assign(r.url); return; }
+          const text = r?.free ? 'Réservation confirmée (incluse dans votre abonnement).' : 'Réservation confirmée.';
+          toast.celebrate('Réservation confirmée !', text);
+          onCreated?.(text);
+        }
+      }, { celebrate: !isAdmin });
     } catch (err) {
-      setFeedback({ type: 'error', text: msg(err.code) });
-      setBusy(false);
+      toast.error('Réservation impossible', msg(err.code));
     }
   };
 
@@ -120,7 +126,6 @@ export default function BookingModal({ mode, presetSpaceId, initial, onClose, on
             <button className="ghost" style={{ color: 'var(--ink)', border: '1px solid var(--line)' }} onClick={onClose}>✕</button>
           </div>
 
-          {feedback && <div className="alert error">{feedback.text}</div>}
           {closedSlot && <div className="alert error">La plateforme est fermée sur ce créneau.</div>}
 
           <div className="field">
@@ -232,7 +237,16 @@ export default function BookingModal({ mode, presetSpaceId, initial, onClose, on
             <div className="muted seats">
               {isAdmin ? 'Montant' : 'À payer'} : <strong>{effectiveCents != null ? eur(effectiveCents) : '-'}</strong>
             </div>
-            <button disabled={!canSubmit()} onClick={submit}>{isAdmin ? 'Réserver' : 'Payer et réserver'}</button>
+            <ActionButton
+              actionState={act.state}
+              celebrate={!isAdmin}
+              disabled={!canSubmit()}
+              onClick={submit}
+              loadingLabel="Validation…"
+              successLabel="Confirmée !"
+            >
+              {isAdmin ? 'Réserver' : 'Payer et réserver'}
+            </ActionButton>
           </div>
         </div>
       </div>

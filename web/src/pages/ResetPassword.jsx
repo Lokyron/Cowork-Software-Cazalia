@@ -4,17 +4,19 @@ import { api, msg } from '../api.js';
 import PasswordInput from '../components/PasswordInput.jsx';
 import BackLink from '../components/BackLink.jsx';
 import { checkPassword, PASSWORD_RULE } from '../password.js';
+import { useToast } from '../components/Toast.jsx';
+import ActionButton, { useActionState } from '../components/ActionButton.jsx';
 
 export default function ResetPassword() {
   const [params] = useSearchParams();
   const navigate = useNavigate();
+  const { toast } = useToast();
+  const act = useActionState();
   const token = params.get('token') || '';
 
   const [state, setState] = useState('checking'); // checking | valid | invalid | done
   const [email, setEmail] = useState('');
   const [form, setForm] = useState({ next: '', confirm: '' });
-  const [error, setError] = useState(null);
-  const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     if (!token) { setState('invalid'); return; }
@@ -27,18 +29,17 @@ export default function ResetPassword() {
 
   const submit = async (e) => {
     e.preventDefault();
-    setError(null);
     const faiblesse = checkPassword(form.next);
-    if (faiblesse) return setError(faiblesse);
-    if (form.next !== form.confirm) return setError('La confirmation ne correspond pas.');
-    setBusy(true);
+    if (faiblesse) { toast.error('Mot de passe invalide', faiblesse); return; }
+    if (form.next !== form.confirm) { toast.error('Erreur', 'La confirmation ne correspond pas.'); return; }
     try {
-      await api.post('/auth/reset-password', { token, new_password: form.next });
+      await act.run(async () => {
+        await api.post('/auth/reset-password', { token, new_password: form.next });
+      });
+      toast.ok('Mot de passe mis à jour', 'Vous pouvez maintenant vous connecter.');
       setState('done');
     } catch (err) {
-      setError(msg(err.code));
-    } finally {
-      setBusy(false);
+      toast.error('Erreur', msg(err.code));
     }
   };
 
@@ -72,10 +73,9 @@ export default function ResetPassword() {
                 <label>Confirmer</label>
                 <PasswordInput value={form.confirm} onChange={set('confirm')} autoComplete="new-password" required />
               </div>
-              {error && <div className="alert error">{error}</div>}
-              <button type="submit" disabled={busy} style={{ width: '100%' }}>
-                {busy ? '…' : 'Définir le mot de passe'}
-              </button>
+              <ActionButton type="submit" actionState={act.state} loadingLabel="Mise à jour…" successLabel="Mis à jour !" style={{ width: '100%' }}>
+                Définir le mot de passe
+              </ActionButton>
             </form>
           </>
         )}

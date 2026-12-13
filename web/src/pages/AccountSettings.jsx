@@ -6,13 +6,14 @@ import Avatar from '../components/Avatar.jsx';
 import ChangePassword from '../components/ChangePassword.jsx';
 import TwoFactor from '../components/TwoFactor.jsx';
 import DangerDelete from '../components/DangerDelete.jsx';
+import { useToast } from '../components/Toast.jsx';
+import ActionButton from '../components/ActionButton.jsx';
 
 export default function AccountSettings() {
   const { refresh } = useAuth();
   const navigate = useNavigate();
+  const { toast } = useToast();
   const [p, setP] = useState(null);
-  const [feedback, setFeedback] = useState(null);
-  const [busy, setBusy] = useState(false);
 
   useEffect(() => { api.get('/auth/profile').then((r) => setP(r.profile)).catch(() => {}); }, []);
 
@@ -20,7 +21,6 @@ export default function AccountSettings() {
   const setBool = (k) => (e) => setP((cur) => ({ ...cur, [k]: e.target.checked }));
 
   const save = async () => {
-    setBusy(true); setFeedback(null);
     try {
       const r = await api.patch('/auth/me', {
         first_name: p.first_name, last_name: p.last_name, email: p.email, phone: p.phone,
@@ -29,9 +29,11 @@ export default function AccountSettings() {
       });
       setP(r.profile);
       await refresh();
-      setFeedback({ type: 'ok', text: 'Modifications enregistrées.' });
-    } catch (err) { setFeedback({ type: 'error', text: msg(err.code) }); }
-    finally { setBusy(false); }
+      toast.ok('Modifications enregistrées');
+    } catch (err) {
+      toast.error('Erreur', msg(err.code));
+      throw err;
+    }
   };
 
   if (!p) return <p className="muted">Chargement…</p>;
@@ -48,8 +50,6 @@ export default function AccountSettings() {
           </div>
         </div>
       </div>
-
-      {feedback && <div className={`alert ${feedback.type === 'ok' ? 'ok' : 'error'}`}>{feedback.text}</div>}
 
       {/* INFOS PERSONNELLES */}
       <div className="card" style={{ marginTop: 16 }}>
@@ -91,7 +91,9 @@ export default function AccountSettings() {
       </div>
 
       <div style={{ marginTop: 16 }}>
-        <button onClick={save} disabled={busy}>{busy ? 'Enregistrement…' : 'Enregistrer les modifications'}</button>
+        <ActionButton onClick={save} loadingLabel="Enregistrement…" successLabel="Enregistré !">
+          Enregistrer les modifications
+        </ActionButton>
       </div>
 
       {/* SÉCURITÉ */}

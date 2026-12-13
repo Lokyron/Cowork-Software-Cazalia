@@ -1,7 +1,8 @@
 import { useEffect, useState, useCallback, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { api } from '../api.js';
+import { api, msg } from '../api.js';
 import { parisLocalToUtcIso, addDaysStr, startOfWeekStr, todayStr, dayNumLabel } from '../time.js';
+import { useToast } from '../components/Toast.jsx';
 import ReservationDetail from '../components/ReservationDetail.jsx';
 import WeekGrid from '../components/WeekGrid.jsx';
 import BookingModal from '../components/BookingModal.jsx';
@@ -17,6 +18,7 @@ import {
 } from '../components/Icons.jsx';
 
 export default function AdminPlanning() {
+  const { toast } = useToast();
   const [searchParams] = useSearchParams();
   const initialDate = searchParams.get('date');
   const [weekStart, setWeekStart] = useState(() => startOfWeekStr(initialDate || todayStr()));
@@ -28,12 +30,16 @@ export default function AdminPlanning() {
   const [showClosures, setShowClosures] = useState(false);
 
   const load = useCallback(async () => {
-    const from = parisLocalToUtcIso(weekStart, '00:00');
-    const to = parisLocalToUtcIso(addDaysStr(weekStart, 7), '00:00');
-    const r = await api.get(`/admin/planning?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`);
-    setReservations(r.reservations);
-    setClosures(r.closures || []);
-  }, [weekStart]);
+    try {
+      const from = parisLocalToUtcIso(weekStart, '00:00');
+      const to = parisLocalToUtcIso(addDaysStr(weekStart, 7), '00:00');
+      const r = await api.get(`/admin/planning?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`);
+      setReservations(r.reservations);
+      setClosures(r.closures || []);
+    } catch (err) {
+      toast.error('Chargement impossible', msg(err.code));
+    }
+  }, [weekStart, toast]);
   useEffect(() => { load(); }, [load]);
 
   const days = useMemo(() => Array.from({ length: 7 }, (_, i) => addDaysStr(weekStart, i)), [weekStart]);

@@ -1,6 +1,8 @@
 import { useEffect, useState, useCallback, useMemo } from 'react';
 import { api, msg } from '../api.js';
 import { toDate, parisDateKey, parisMinutes } from '../time.js';
+import ActionButton, { useActionState } from '../components/ActionButton.jsx';
+import { useToast } from '../components/Toast.jsx';
 import {
   IconTag,
   IconBarChart,
@@ -105,10 +107,10 @@ function formFromPromo(p) {
 }
 
 export default function AdminPromos() {
+  const { toast } = useToast();
   const [promos, setPromos] = useState([]);
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState('catalog');
-  const [feedback, setFeedback] = useState(null);
   const [togglingId, setTogglingId] = useState(null);
   const [deletingId, setDeletingId] = useState(null);
 
@@ -117,6 +119,7 @@ export default function AdminPromos() {
   const [form, setForm] = useState(EMPTY_FORM);
   const [formError, setFormError] = useState(null);
   const [saving, setSaving] = useState(false);
+  const saveAct = useActionState();
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -124,13 +127,14 @@ export default function AdminPromos() {
       const r = await api.get('/admin/promos');
       setPromos(r.promos || []);
     } catch (err) {
-      setFeedback({ type: 'error', text: err.serverMessage || msg(err.code) });
+      toast.error('Chargement impossible', err.serverMessage || msg(err.code));
+      throw err;
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [toast]);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { load().catch(() => {}); }, [load]);
 
   const closeModal = useCallback(() => {
     if (saving) return;
@@ -172,33 +176,35 @@ export default function AdminPromos() {
 
   const handleToggleActive = async (p) => {
     setTogglingId(p.id);
-    setFeedback(null);
     try {
       const res = await api.patch(`/admin/promos/${p.id}`, { is_active: !p.is_active });
       const updated = res?.promo;
       setPromos((list) => list.map((item) => (
         item.id === p.id ? (updated || { ...item, is_active: !p.is_active }) : item
       )));
+      toast.ok(!p.is_active ? 'Code activé' : 'Code désactivé', p.code);
     } catch (err) {
-      setFeedback({ type: 'error', text: err.serverMessage || msg(err.code) });
+      toast.error('Mise à jour impossible', err.serverMessage || msg(err.code));
     } finally {
       setTogglingId(null);
     }
   };
 
-  const handleDelete = async (p) => {
+  const handleDelete = (p) => {
     if (!window.confirm(`Supprimer définitivement le code promo « ${p.code} » ?`)) return;
-    setDeletingId(p.id);
-    setFeedback(null);
-    try {
-      await api.del(`/admin/promos/${p.id}`);
-      setPromos((list) => list.filter((item) => item.id !== p.id));
-      setFeedback({ type: 'ok', text: `Code promo « ${p.code} » supprimé.` });
-    } catch (err) {
-      setFeedback({ type: 'error', text: err.serverMessage || msg(err.code) });
-    } finally {
-      setDeletingId(null);
-    }
+    return (async () => {
+      setDeletingId(p.id);
+      try {
+        await api.del(`/admin/promos/${p.id}`);
+        setPromos((list) => list.filter((item) => item.id !== p.id));
+        toast.ok('Code promo supprimé', p.code);
+      } catch (err) {
+        toast.error('Suppression impossible', err.serverMessage || msg(err.code));
+        throw err;
+      } finally {
+        setDeletingId(null);
+      }
+    })();
   };
 
   const handleSubmit = async (e) => {
@@ -258,18 +264,22 @@ export default function AdminPromos() {
 
     setSaving(true);
     try {
-      if (editingPromo) {
-        await api.patch(`/admin/promos/${editingPromo.id}`, payload);
-        setFeedback({ type: 'ok', text: `Code promo « ${code} » mis à jour.` });
-      } else {
-        await api.post('/admin/promos', payload);
-        setFeedback({ type: 'ok', text: `Code promo « ${code} » créé.` });
-      }
-      setModalOpen(false);
-      setEditingPromo(null);
-      await load();
+      await saveAct.run(async () => {
+        if (editingPromo) {
+          await api.patch(`/admin/promos/${editingPromo.id}`, payload);
+          toast.ok('Code promo mis à jour', code);
+        } else {
+          await api.post('/admin/promos', payload);
+          toast.ok('Code promo créé', code);
+        }
+        setModalOpen(false);
+        setEditingPromo(null);
+        await load();
+      });
     } catch (err) {
-      setFormError(err.serverMessage || msg(err.code));
+      const text = err.serverMessage || msg(err.code);
+      setFormError(text);
+      toast.error('Enregistrement impossible', text);
     } finally {
       setSaving(false);
     }
@@ -297,20 +307,14 @@ export default function AdminPromos() {
           </p>
         </div>
         <div className="crm-header-actions">
-          <button type="button" className="btn outline" onClick={load} disabled={loading}>
+          <ActionButton className="btn outline" onClick={load} disabled={loading} loadingLabel="Actualisation…" successLabel="Actualisé">
             <IconRefresh size={15} /> Actualiser
-          </button>
+          </ActionButton>
           <button type="button" className="btn" onClick={openCreate}>
             <IconPlus size={15} /> Nouveau code promo
           </button>
         </div>
       </div>
-
-      {feedback && (
-        <div className={`alert ${feedback.type === 'ok' ? 'ok' : 'error'}`} style={{ marginBottom: 16 }}>
-          {feedback.text}
-        </div>
-      )}
 
       <div className="crm-tabs" role="tablist">
         <button
@@ -443,15 +447,16 @@ export default function AdminPromos() {
                             >
                               <IconEdit size={13} /> Modifier
                             </button>
-                            <button
-                              type="button"
+                            <ActionButton
                               className="btn ghost small"
                               style={{ color: 'var(--red)', border: '1px solid rgba(190, 18, 60, 0.25)' }}
                               onClick={() => handleDelete(p)}
                               disabled={deletingId === p.id}
+                              loadingLabel="…"
+                              successLabel="Supprimé"
                             >
-                              <IconTrash size={13} /> {deletingId === p.id ? '…' : 'Supprimer'}
-                            </button>
+                              <IconTrash size={13} /> Supprimer
+                            </ActionButton>
                           </div>
                         </td>
                       </tr>
@@ -717,9 +722,9 @@ export default function AdminPromos() {
               </div>
 
               <div style={{ display: 'flex', gap: 8, marginTop: 18 }}>
-                <button type="submit" className="btn" disabled={saving}>
-                  {saving ? 'Enregistrement…' : editingPromo ? 'Enregistrer les modifications' : 'Créer le code promo'}
-                </button>
+                <ActionButton type="submit" className="btn" actionState={saveAct.state} disabled={saving} successLabel="Enregistré !">
+                  {editingPromo ? 'Enregistrer les modifications' : 'Créer le code promo'}
+                </ActionButton>
                 <button type="button" className="btn outline" onClick={closeModal} disabled={saving}>
                   Annuler
                 </button>

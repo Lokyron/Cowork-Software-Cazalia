@@ -1,18 +1,23 @@
 import { useState } from 'react';
 import { api } from '../api.js';
 import BackLink from '../components/BackLink.jsx';
+import { useToast } from '../components/Toast.jsx';
+import ActionButton, { useActionState } from '../components/ActionButton.jsx';
 
 export default function ForgotPassword() {
+  const { toast } = useToast();
+  const act = useActionState();
   const [email, setEmail] = useState('');
   const [sent, setSent] = useState(false);
-  const [busy, setBusy] = useState(false);
 
   const submit = async (e) => {
     e.preventDefault();
-    setBusy(true);
-    // Réponse volontairement identique quel que soit le compte (anti-énumération).
-    try { await api.post('/auth/forgot-password', { email }); } catch { /* ignore */ }
-    setSent(true); setBusy(false);
+    await act.run(async () => {
+      // Réponse volontairement identique quel que soit le compte (anti-énumération).
+      try { await api.post('/auth/forgot-password', { email }); } catch { /* ignore */ }
+    });
+    toast.ok('E-mail envoyé', 'Si un compte est associé à cette adresse, un lien de réinitialisation vient d’être envoyé.');
+    setSent(true);
   };
 
   return (
@@ -34,7 +39,9 @@ export default function ForgotPassword() {
               <label>Email</label>
               <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required autoFocus />
             </div>
-            <button type="submit" disabled={busy} style={{ width: '100%' }}>{busy ? '…' : 'Envoyer le lien'}</button>
+            <ActionButton type="submit" actionState={act.state} loadingLabel="Envoi…" successLabel="Envoyé !" style={{ width: '100%' }}>
+              Envoyer le lien
+            </ActionButton>
           </form>
         )}
       </div>

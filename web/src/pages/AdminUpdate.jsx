@@ -1,5 +1,7 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
 import { api, msg } from '../api.js';
+import ActionButton from '../components/ActionButton.jsx';
+import { useToast } from '../components/Toast.jsx';
 import {
   IconAlertTriangle,
   IconCheckCircle,
@@ -35,25 +37,23 @@ const fmt = (iso) => {
 };
 
 export default function AdminUpdate() {
+  const { toast } = useToast();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [checking, setChecking] = useState(false);
   const [busy, setBusy] = useState(false);      // changement de canal / démarrage
-  const [error, setError] = useState(null);
-  const [notice, setNotice] = useState(null);
   const pollRef = useRef(null);
 
   const load = useCallback(async ({ check = false } = {}) => {
     try {
       const d = await api.get(`/admin/update${check ? '?check=1' : ''}`);
       setData(d);
-      setError(null);
       return d;
     } catch (e) {
-      setError(msg(e));
+      toast.error('Erreur', msg(e));
       return null;
     }
-  }, []);
+  }, [toast]);
 
   useEffect(() => {
     (async () => { await load(); setLoading(false); })();
@@ -69,20 +69,19 @@ export default function AdminUpdate() {
       try {
         const d = await api.get('/admin/update');
         setData(d);
-        setError(null);
         const state = d?.status?.state;
         if (state !== 'running') {
           clearInterval(pollRef.current);
           pollRef.current = null;
-          if (state === 'done') setNotice('Mise à jour installée. L’interface a été rechargée.');
-          if (state === 'failed') setError(`Échec : ${d?.status?.message || 'raison inconnue'}. La version précédente a été remise en place.`);
+          if (state === 'done') toast.celebrate('Mise à jour installée', 'L’interface a été rechargée.');
+          if (state === 'failed') toast.error('Échec de la mise à jour', `${d?.status?.message || 'raison inconnue'}. La version précédente a été remise en place.`);
         }
       } catch (e) {
         if (e?.status === 502 || e?.status === 503 || e?.status === 504 || !e?.status) return;
-        setError(msg(e));
+        toast.error('Erreur', msg(e));
       }
     }, 3000);
-  }, []);
+  }, [toast]);
 
   useEffect(() => {
     if (data?.status?.state === 'running' && !pollRef.current) startPolling();
@@ -90,43 +89,49 @@ export default function AdminUpdate() {
 
   const onCheck = async () => {
     setChecking(true);
-    setNotice(null);
-    await load({ check: true });
-    setChecking(false);
+    try {
+      const d = await load({ check: true });
+      if (!d) throw new Error('check_failed');
+      toast.ok('Vérification terminée');
+    } finally {
+      setChecking(false);
+    }
   };
 
   const onChannel = async (channel) => {
     if (channel === data?.channel || busy) return;
     setBusy(true);
-    setError(null);
-    setNotice(null);
     try {
       const d = await api.post('/admin/update/channel', { channel });
       setData(d);
+      toast.ok('Canal modifié', CHANNEL_LABEL[channel] || channel);
     } catch (e) {
-      setError(msg(e));
+      toast.error('Changement impossible', msg(e));
     }
     setBusy(false);
   };
 
-  const onStart = async () => {
+  const onStart = () => {
     const label = CHANNEL_LABEL[data?.channel] || data?.channel;
     if (!window.confirm(
       `Installer la dernière version du canal « ${label} » ?\n\n`
       + 'Le service va redécoller le temps de la mise à jour (quelques dizaines de secondes). '
       + 'En cas de problème, la version précédente est automatiquement remise en place.',
     )) return;
-    setBusy(true);
-    setError(null);
-    setNotice(null);
-    try {
-      await api.post('/admin/update/start');
-      await load();
-      startPolling();
-    } catch (e) {
-      setError(msg(e));
-    }
-    setBusy(false);
+    return (async () => {
+      setBusy(true);
+      try {
+        await api.post('/admin/update/start');
+        await load();
+        startPolling();
+        toast.ok('Mise à jour lancée');
+      } catch (e) {
+        toast.error('Démarrage impossible', msg(e));
+        throw e;
+      } finally {
+        setBusy(false);
+      }
+    })();
   };
 
   if (loading) return <div className="center muted">Chargement…</div>;
@@ -196,19 +201,6 @@ export default function AdminUpdate() {
         </div>
       )}
 
-      {error && (
-        <div className="card" style={{ borderLeft: '4px solid #b85f3e', marginBottom: 16, display: 'flex', alignItems: 'center', gap: 8 }}>
-          <IconAlertTriangle size={16} style={{ color: '#b85f3e', flexShrink: 0 }} />
-          <span>{error}</span>
-        </div>
-      )}
-      {notice && (
-        <div className="card" style={{ borderLeft: '4px solid #648077', marginBottom: 16, display: 'flex', alignItems: 'center', gap: 8 }}>
-          <IconCheckCircle size={16} style={{ color: '#648077', flexShrink: 0 }} />
-          <span>{notice}</span>
-        </div>
-      )}
-
       {/* Canal */}
       <div className="card">
         <h2>Canal</h2>
@@ -263,17 +255,18 @@ export default function AdminUpdate() {
         </dl>
 
         <div className="update-actions">
-          <button type="button" className="outline" onClick={onCheck} disabled={checking || running}>
-            <IconRefresh size={15} /> {checking ? 'Vérification…' : 'Vérifier maintenant'}
-          </button>
-          <button
-            type="button"
+          <ActionButton className="outline" onClick={onCheck} disabled={checking || running} loadingLabel="Vérification…" successLabel="Vérifié !">
+            <IconRefresh size={15} /> Vérifier maintenant
+          </ActionButton>
+          <ActionButton
             className="primary"
             onClick={onStart}
             disabled={!data?.enabled || busy || running || !updateAvailable}
+            loadingLabel="Démarrage…"
+            successLabel="Lancée !"
           >
             <IconDownload size={15} /> {running ? 'Mise à jour en cours…' : 'Mettre à jour maintenant'}
-          </button>
+          </ActionButton>
         </div>
 
         {upToDate && !running && (

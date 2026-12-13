@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { api, msg } from '../api.js';
 import { prepareImage } from '../lib/image.js';
 import { frameStyle } from '../components/Photo.jsx';
+import ActionButton from '../components/ActionButton.jsx';
+import { useToast } from '../components/Toast.jsx';
 import {
   IconAlertTriangle,
   IconBuilding,
@@ -76,7 +78,8 @@ const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
  * curseur pour zoomer. Le fichier d'origine n'est jamais modifié ; seul le
  * cadrage de CET emplacement est enregistré.
  */
-function FrameEditor({ target, onClose, onSaved, flash }) {
+function FrameEditor({ target, onClose, onSaved }) {
+  const { toast } = useToast();
   const [frame, setFrame] = useState({ ...DEFAULT_FRAME, ...(target.frame || {}) });
   const [busy, setBusy] = useState(false);
   const box = useRef(null);
@@ -118,9 +121,13 @@ function FrameEditor({ target, onClose, onSaved, flash }) {
     try {
       await api.put('/admin/media/frame', { context: target.context, target: target.key, frame: value });
       await onSaved();
-      flash('ok', value ? 'Cadrage enregistré.' : 'Cadrage réinitialisé.');
+      toast.ok(value ? 'Cadrage enregistré' : 'Cadrage réinitialisé');
       onClose();
-    } catch (err) { flash('error', msg(err.code)); setBusy(false); }
+    } catch (err) {
+      toast.error('Erreur', msg(err.code));
+      setBusy(false);
+      throw err;
+    }
   };
 
   return (
@@ -147,14 +154,14 @@ function FrameEditor({ target, onClose, onSaved, flash }) {
           />
         </label>
         <div className="flex-between" style={{ marginTop: 14, gap: 8 }}>
-          <button type="button" className="outline" onClick={() => save(null)} disabled={busy}>
+          <ActionButton className="outline" onClick={() => save(null)} disabled={busy} loadingLabel="…" successLabel="Réinitialisé">
             <IconRefresh size={14} /> Réinitialiser
-          </button>
+          </ActionButton>
           <span style={{ display: 'flex', gap: 8 }}>
             <button type="button" className="outline" onClick={onClose} disabled={busy}>Annuler</button>
-            <button type="button" onClick={() => save({ zoom: frame.zoom, posX: frame.posX, posY: frame.posY })} disabled={busy}>
+            <ActionButton onClick={() => save({ zoom: frame.zoom, posX: frame.posX, posY: frame.posY })} disabled={busy} loadingLabel="…" successLabel="Enregistré !">
               <IconCheckCircle size={14} /> Enregistrer
-            </button>
+            </ActionButton>
           </span>
         </div>
       </div>
@@ -163,13 +170,12 @@ function FrameEditor({ target, onClose, onSaved, flash }) {
 }
 
 export default function AdminPhotos() {
+  const { toast } = useToast();
   const [data, setData] = useState(null);
   const [busy, setBusy] = useState(false);
-  const [feedback, setFeedback] = useState(null);
   const [drag, setDrag] = useState({ from: null, over: null });
   const [framing, setFraming] = useState(null); // photo en cours de cadrage
 
-  const flash = (type, text) => { setFeedback({ type, text }); setTimeout(() => setFeedback(null), 5000); };
   const load = async () => setData(await api.get('/admin/media'));
   useEffect(() => { load().catch(() => {}); }, []);
 
@@ -182,8 +188,8 @@ export default function AdminPhotos() {
         await api.upload(`/admin/media?slot=${slot}`, blob, name);
       }
       await load();
-      flash('ok', files.length > 1 ? `${files.length} photos ajoutées.` : 'Photo ajoutée.');
-    } catch (err) { flash('error', msg(err.code)); } finally { setBusy(false); }
+      toast.ok(files.length > 1 ? `${files.length} photos ajoutées` : 'Photo ajoutée');
+    } catch (err) { toast.error('Envoi impossible', msg(err.code)); } finally { setBusy(false); }
   };
 
   const remove = async (file) => {
@@ -191,8 +197,8 @@ export default function AdminPhotos() {
     try {
       await api.del(`/admin/media/${encodeURIComponent(file)}`);
       await load();
-      flash('ok', 'Photo supprimée.');
-    } catch (err) { flash('error', msg(err.code)); } finally { setBusy(false); }
+      toast.ok('Photo supprimée');
+    } catch (err) { toast.error('Suppression impossible', msg(err.code)); throw err; } finally { setBusy(false); }
   };
 
   const clearSlot = async (slot) => {
@@ -200,8 +206,8 @@ export default function AdminPhotos() {
     try {
       await api.put('/admin/media/slot', { slot, file: null });
       await load();
-      flash('ok', 'Photo retirée : la photo livrée avec l\'application reprend sa place.');
-    } catch (err) { flash('error', msg(err.code)); } finally { setBusy(false); }
+      toast.ok('Photo retirée', 'La photo livrée avec l\'application reprend sa place.');
+    } catch (err) { toast.error('Retrait impossible', msg(err.code)); throw err; } finally { setBusy(false); }
   };
 
   // ── Réordonnancement du carrousel (glisser-déposer natif) ─────────────────
@@ -217,7 +223,8 @@ export default function AdminPhotos() {
     try {
       const r = await api.put('/admin/media/carousel', { order });
       setData((c) => ({ ...c, carousel: r.carousel }));
-    } catch (err) { flash('error', msg(err.code)); await load(); }
+      toast.ok('Ordre du carrousel mis à jour');
+    } catch (err) { toast.error('Erreur', msg(err.code)); await load(); }
   };
 
   const setSpacePhoto = async (spaceId, file) => {
@@ -225,8 +232,8 @@ export default function AdminPhotos() {
     try {
       await api.put(`/admin/spaces/${spaceId}`, { photo: file });
       await load();
-      flash('ok', 'Photo de l\'espace mise à jour.');
-    } catch (err) { flash('error', msg(err.code)); } finally { setBusy(false); }
+      toast.ok('Photo de l\'espace mise à jour');
+    } catch (err) { toast.error('Erreur', msg(err.code)); throw err; } finally { setBusy(false); }
   };
 
   if (!data) return <p className="muted">Chargement…</p>;
@@ -249,7 +256,6 @@ export default function AdminPhotos() {
         </div>
       </div>
 
-      {feedback && <div className={`alert ${feedback.type === 'ok' ? 'ok' : 'error'}`}>{feedback.text}</div>}
       {data.writable === false && (
         <div className="alert error" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           <IconAlertTriangle size={18} />
@@ -326,9 +332,9 @@ export default function AdminPhotos() {
         return (
           <Section key={slot} title={title} hint={hint}
             aside={current ? (
-              <button type="button" className="outline" onClick={() => clearSlot(slot)} disabled={busy}>
+              <ActionButton className="outline" onClick={() => clearSlot(slot)} disabled={busy} loadingLabel="…" successLabel="Retirée">
                 <IconTrash size={14} /> Retirer
-              </button>
+              </ActionButton>
             ) : <span className="badge grey">photo d&apos;origine</span>}
           >
             {current ? (
@@ -378,20 +384,21 @@ export default function AdminPhotos() {
                   </button>
                 )}
               </figcaption>
-              <SpaceUpload spaceId={s.id} onDone={load} flash={flash} />
+              <SpaceUpload spaceId={s.id} onDone={load} />
             </figure>
           ))}
           {data.spaces.length === 0 && <p className="muted">Aucun espace actif.</p>}
         </div>
       </Section>
 
-      {framing && <FrameEditor target={framing} onClose={() => setFraming(null)} onSaved={load} flash={flash} />}
+      {framing && <FrameEditor target={framing} onClose={() => setFraming(null)} onSaved={load} />}
     </div>
   );
 }
 
 /** Bouton d'envoi d'une photo pour un espace : envoi puis rattachement à la salle. */
-function SpaceUpload({ spaceId, onDone, flash }) {
+function SpaceUpload({ spaceId, onDone }) {
+  const { toast } = useToast();
   const [busy, setBusy] = useState(false);
   const input = useRef(null);
 
@@ -404,8 +411,8 @@ function SpaceUpload({ spaceId, onDone, flash }) {
       const up = await api.upload('/admin/media', blob, name);
       await api.put(`/admin/spaces/${spaceId}`, { photo: up.file });
       await onDone();
-      flash('ok', 'Photo de l\'espace mise à jour.');
-    } catch (err) { flash('error', msg(err.code)); } finally { setBusy(false); }
+      toast.ok('Photo de l\'espace mise à jour');
+    } catch (err) { toast.error('Envoi impossible', msg(err.code)); } finally { setBusy(false); }
   };
 
   return (

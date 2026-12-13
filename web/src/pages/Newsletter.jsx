@@ -1,34 +1,41 @@
 import { useState } from 'react';
 import { api, msg } from '../api.js';
 import BackLink from '../components/BackLink.jsx';
+import { useToast } from '../components/Toast.jsx';
+import ActionButton, { useActionState } from '../components/ActionButton.jsx';
 
 // Inscription publique à la newsletter. Le contact est ajouté à la liste Brevo
 // configurée en admin. Les membres connectés gèrent plutôt leur abonnement
 // depuis « Mon compte » (case à cocher), mais cette page reste accessible à tous.
 export default function Newsletter() {
+  const { toast } = useToast();
+  const act = useActionState();
   const [form, setForm] = useState({ email: '', first_name: '', consent: false, website: '' });
   const [sent, setSent] = useState(false);
-  const [error, setError] = useState(null);
-  const [busy, setBusy] = useState(false);
 
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value }));
 
   const submit = async (e) => {
     e.preventDefault();
-    setError(null);
-    if (!form.consent) { setError('Merci de confirmer votre consentement.'); return; }
-    setBusy(true);
+    if (!form.consent) {
+      toast.warn('Consentement requis', 'Merci de confirmer votre consentement.');
+      return;
+    }
     try {
-      await api.post('/newsletter/subscribe', {
-        email: form.email.trim(), first_name: form.first_name.trim(), consent: true, website: form.website,
+      await act.run(async () => {
+        await api.post('/newsletter/subscribe', {
+          email: form.email.trim(), first_name: form.first_name.trim(), consent: true, website: form.website,
+        });
       });
+      toast.ok('Inscription confirmée !', 'Votre inscription à la newsletter Cazalia est prise en compte.');
       setSent(true);
     } catch (err) {
-      setError(err.code === 'NEWSLETTER_INDISPONIBLE'
-        ? "L'inscription à la newsletter est momentanément indisponible. Merci de réessayer plus tard."
-        : msg(err.code));
-    } finally {
-      setBusy(false);
+      toast.error(
+        'Erreur',
+        err.code === 'NEWSLETTER_INDISPONIBLE'
+          ? "L'inscription à la newsletter est momentanément indisponible. Merci de réessayer plus tard."
+          : msg(err.code),
+      );
     }
   };
 
@@ -65,8 +72,9 @@ export default function Newsletter() {
                 J'accepte de recevoir la newsletter de Cazalia et le traitement de mon e-mail à cette fin.
               </span>
             </label>
-            {error && <div className="alert error">{error}</div>}
-            <button type="submit" disabled={busy} style={{ width: '100%' }}>{busy ? '…' : "S'inscrire"}</button>
+            <ActionButton type="submit" actionState={act.state} loadingLabel="Inscription…" successLabel="Inscrit !" style={{ width: '100%' }}>
+              S'inscrire
+            </ActionButton>
           </form>
         )}
       </div>

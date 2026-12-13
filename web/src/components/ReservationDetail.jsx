@@ -7,11 +7,14 @@ import { formuleOf } from '../datePickerCore.js';
 import VoucherBlock from './VoucherBlock.jsx';
 import AccessPinBlock from './AccessPinBlock.jsx';
 import ReservationTimeline from './ReservationTimeline.jsx';
+import { useToast } from './Toast.jsx';
+import ActionButton from './ActionButton.jsx';
 
 // Panneau (modale) de détail d'une réservation côté admin.
 // onChanged(reload) est appelé après chaque action réussie ; onClose ferme.
 // Si `events` est fourni (depuis l'Historique), affiche un sélecteur « Détails & codes » / « Historique ».
 export default function ReservationDetail({ reservation, events = null, initialTab = 'detail', onClose, onChanged }) {
+  const { toast } = useToast();
   const [currentRes, setCurrentRes] = useState(reservation);
   const [tab, setTab] = useState(initialTab);
   const r = currentRes;
@@ -25,7 +28,6 @@ export default function ReservationDetail({ reservation, events = null, initialT
   const [voucherCode, setVoucherCode] = useState(r.voucher_code || '');
   const [preview, setPreview] = useState(null);
   const [notify, setNotify] = useState(false);
-  const [feedback, setFeedback] = useState(null);
   const [busy, setBusy] = useState(false);
 
   const notifySuffix = (res) => {
@@ -35,68 +37,89 @@ export default function ReservationDetail({ reservation, events = null, initialT
   };
 
   const saveNote = async () => {
-    setBusy(true); setFeedback(null);
+    setBusy(true);
     try {
       const out = await api.patch(`/admin/reservations/${r.id}`, { note, notify });
-      setFeedback({ type: 'ok', text: 'Note enregistrée.' + notifySuffix(out) });
+      toast.ok('Note enregistrée', notifySuffix(out).trim());
       onChanged?.();
-    } catch (err) { setFeedback({ type: 'error', text: msg(err.code) }); }
-    finally { setBusy(false); }
+    } catch (err) {
+      toast.error('Erreur', msg(err.code));
+      throw err;
+    } finally {
+      setBusy(false);
+    }
   };
 
   const move = async () => {
-    setBusy(true); setFeedback(null);
+    setBusy(true);
     try {
       const start_at = parisLocalToUtcIso(date, start);
       const end_at = parisLocalToUtcIso(date, end);
       const out = await api.patch(`/admin/reservations/${r.id}`, { start_at, end_at, notify });
-      setFeedback({ type: 'ok', text: 'Réservation déplacée.' + notifySuffix(out) });
+      toast.ok('Réservation déplacée', notifySuffix(out).trim());
       onChanged?.();
-    } catch (err) { setFeedback({ type: 'error', text: msg(err.code) }); }
-    finally { setBusy(false); }
+    } catch (err) {
+      toast.error('Erreur', msg(err.code));
+      throw err;
+    } finally {
+      setBusy(false);
+    }
   };
 
   const cancel = async () => {
     if (!window.confirm('Annuler cette réservation ? Elle restera visible comme annulée dans le planning et l’historique, le créneau sera libéré et les codes d’accès révoqués.')) return;
-    setBusy(true); setFeedback(null);
+    setBusy(true);
     try {
       const out = await api.post(`/admin/reservations/${r.id}/cancel`, { notify });
-      setFeedback({ type: 'ok', text: 'Réservation annulée.' + notifySuffix(out) });
+      toast.ok('Réservation annulée', notifySuffix(out).trim());
       onChanged?.();
       onClose?.();
-    } catch (err) { setFeedback({ type: 'error', text: msg(err.code) }); }
-    finally { setBusy(false); }
+    } catch (err) {
+      toast.error('Erreur', msg(err.code));
+      throw err;
+    } finally {
+      setBusy(false);
+    }
   };
 
   const remove = async () => {
     if (!window.confirm('Supprimer définitivement cette réservation ? Elle disparaîtra totalement du planning et de l’historique (action rare, préférer « Annuler »).')) return;
-    setBusy(true); setFeedback(null);
+    setBusy(true);
     try {
       await api.del(`/admin/reservations/${r.id}`);
+      toast.ok('Réservation supprimée');
       onChanged?.();
       onClose?.();
-    } catch (err) { setFeedback({ type: 'error', text: msg(err.code) }); }
-    finally { setBusy(false); }
+    } catch (err) {
+      toast.error('Erreur', msg(err.code));
+      throw err;
+    } finally {
+      setBusy(false);
+    }
   };
 
   const qualifyRefund = async (resolution) => {
-    setBusy(true); setFeedback(null);
+    setBusy(true);
     try {
       const out = await api.post(`/admin/reservations/${r.id}/refund-resolution`, { resolution });
       if (out.reservation) setCurrentRes(out.reservation);
-      setFeedback({
-        type: 'ok',
-        text: resolution === 'cancelled'
+      toast.ok(
+        'Remboursement qualifié',
+        resolution === 'cancelled'
           ? 'Réservation marquée comme annulée et remboursée.'
           : 'Remboursement qualifié en geste commercial (réservation maintenue confirmée).',
-      });
+      );
       onChanged?.({ keepOpen: true });
-    } catch (err) { setFeedback({ type: 'error', text: msg(err.code) }); }
-    finally { setBusy(false); }
+    } catch (err) {
+      toast.error('Erreur', msg(err.code));
+      throw err;
+    } finally {
+      setBusy(false);
+    }
   };
 
   const regenerateCodes = async () => {
-    setBusy(true); setFeedback(null);
+    setBusy(true);
     try {
       const out = await api.post(`/admin/reservations/${r.id}/codes/regenerate`, {});
       if (out.reservation) setCurrentRes(out.reservation);
@@ -104,46 +127,56 @@ export default function ReservationDetail({ reservation, events = null, initialT
       if (out.voucher_code != null) setVoucherCode(out.voucher_code);
       setPreview(null);
       const ok = Boolean(out.access_pin && out.voucher_code);
-      setFeedback({
-        type: ok ? 'ok' : 'error',
-        text: ok
-          ? 'Codes régénérés. Prévisualisez l’e-mail avant d’envoyer.'
-          : 'Régénération partielle ou impossible : complétez manuellement ci-dessous.',
-      });
+      if (ok) {
+        toast.ok('Codes régénérés', 'Prévisualisez l’e-mail avant d’envoyer.');
+      } else {
+        toast.warn('Régénération partielle', 'Complétez manuellement ci-dessous.');
+      }
       onChanged?.({ keepOpen: true });
-    } catch (err) { setFeedback({ type: 'error', text: msg(err.code, err.serverMessage) }); }
-    finally { setBusy(false); }
+    } catch (err) {
+      toast.error('Erreur', msg(err.code, err.serverMessage));
+      throw err;
+    } finally {
+      setBusy(false);
+    }
   };
 
   const previewEmail = async () => {
-    setBusy(true); setFeedback(null);
+    setBusy(true);
     try {
       const out = await api.post(`/admin/reservations/${r.id}/codes/preview`, {
         access_pin: accessPin,
         voucher_code: voucherCode,
       });
       setPreview(out);
-    } catch (err) { setFeedback({ type: 'error', text: msg(err.code, err.serverMessage) }); }
-    finally { setBusy(false); }
+    } catch (err) {
+      toast.error('Erreur', msg(err.code, err.serverMessage));
+      throw err;
+    } finally {
+      setBusy(false);
+    }
   };
 
   const saveAndSendCodes = async () => {
-    setBusy(true); setFeedback(null);
+    setBusy(true);
     try {
       const out = await api.post(`/admin/reservations/${r.id}/codes/send`, {
         access_pin: accessPin,
         voucher_code: voucherCode,
       });
       if (out.reservation) setCurrentRes(out.reservation);
-      setFeedback({
-        type: out.email?.sent ? 'ok' : 'error',
-        text: out.email?.sent
-          ? 'Codes enregistrés et e-mail de confirmation envoyé au membre.'
-          : 'Codes enregistrés, mais l’e-mail n’a pas pu être envoyé (vérifiez la configuration SMTP).',
-      });
+      if (out.email?.sent) {
+        toast.ok('Codes enregistrés et envoyés', 'L’e-mail de confirmation a été envoyé au membre.');
+      } else {
+        toast.warn('Codes enregistrés', 'L’e-mail n’a pas pu être envoyé (vérifiez la configuration SMTP).');
+      }
       onChanged?.({ keepOpen: true });
-    } catch (err) { setFeedback({ type: 'error', text: msg(err.code, err.serverMessage) }); }
-    finally { setBusy(false); }
+    } catch (err) {
+      toast.error('Erreur', msg(err.code, err.serverMessage));
+      throw err;
+    } finally {
+      setBusy(false);
+    }
   };
 
   const codesMissing = r.status === 'confirmed' && (!accessPin.trim() || !voucherCode.trim());
@@ -225,12 +258,12 @@ export default function ReservationDetail({ reservation, events = null, initialT
               Cette réservation a été remboursée sur Stripe. Précisez s'il s'agit d'une annulation ou d'un geste commercial (client présent) :
             </p>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-              <button type="button" className="small" onClick={() => qualifyRefund('cancelled')} disabled={busy}>
+              <ActionButton className="small" onClick={() => qualifyRefund('cancelled')} disabled={busy}>
                 Annulée et remboursée
-              </button>
-              <button type="button" className="outline small" onClick={() => qualifyRefund('goodwill')} disabled={busy}>
+              </ActionButton>
+              <ActionButton className="outline small" onClick={() => qualifyRefund('goodwill')} disabled={busy}>
                 Maintenir confirmée (geste commercial)
-              </button>
+              </ActionButton>
             </div>
           </div>
         )}
@@ -262,20 +295,21 @@ export default function ReservationDetail({ reservation, events = null, initialT
               </div>
             </div>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-              <button type="button" className="outline small" onClick={regenerateCodes} disabled={busy}>
+              <ActionButton className="outline small" onClick={regenerateCodes} disabled={busy} successLabel="Régénérés">
                 Régénérer auto
-              </button>
-              <button type="button" className="outline small" onClick={previewEmail} disabled={busy}>
+              </ActionButton>
+              <ActionButton className="outline small" onClick={previewEmail} disabled={busy} successLabel="Aperçu prêt">
                 Prévisualiser l'e-mail
-              </button>
-              <button
-                type="button"
+              </ActionButton>
+              <ActionButton
                 className="small"
                 onClick={saveAndSendCodes}
                 disabled={busy || !accessPin.trim() || !voucherCode.trim()}
+                loadingLabel="Envoi…"
+                successLabel="Envoyé !"
               >
                 Enregistrer &amp; envoyer l'e-mail
-              </button>
+              </ActionButton>
             </div>
             {preview && (
               <div style={{ marginTop: 12 }}>
@@ -293,8 +327,6 @@ export default function ReservationDetail({ reservation, events = null, initialT
           </div>
         )}
 
-        {feedback && <div className={`alert ${feedback.type === 'ok' ? 'ok' : 'error'}`}>{feedback.text}</div>}
-
         <div className="field">
           <label>Note</label>
           <textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Note interne / commentaire…" />
@@ -307,12 +339,12 @@ export default function ReservationDetail({ reservation, events = null, initialT
               Cette réservation a été remboursée sur Stripe. Précisez s'il s'agit d'une annulation ou d'un geste commercial (client présent) :
             </p>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-              <button type="button" className="small" onClick={() => qualifyRefund('cancelled')} disabled={busy}>
+              <ActionButton className="small" onClick={() => qualifyRefund('cancelled')} disabled={busy}>
                 Annulée et remboursée
-              </button>
-              <button type="button" className="outline small" onClick={() => qualifyRefund('goodwill')} disabled={busy}>
+              </ActionButton>
+              <ActionButton className="outline small" onClick={() => qualifyRefund('goodwill')} disabled={busy}>
                 Maintenir confirmée (geste commercial)
-              </button>
+              </ActionButton>
             </div>
           </div>
         )}
@@ -340,7 +372,7 @@ export default function ReservationDetail({ reservation, events = null, initialT
         </label>
 
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          <button onClick={saveNote} disabled={busy}>Enregistrer la note</button>
+          <ActionButton onClick={saveNote} disabled={busy}>Enregistrer la note</ActionButton>
           {r.payment_status === 'refunded' && r.status === 'confirmed' && !r.refund_resolution && (
           <div className="card" style={{ background: 'rgba(180, 83, 9, 0.08)', borderColor: 'rgba(180, 83, 9, 0.35)', padding: 14, marginBottom: 14 }}>
             <strong style={{ display: 'block', marginBottom: 6 }}>Remboursement à qualifier</strong>
@@ -348,25 +380,25 @@ export default function ReservationDetail({ reservation, events = null, initialT
               Cette réservation a été remboursée sur Stripe. Précisez s'il s'agit d'une annulation ou d'un geste commercial (client présent) :
             </p>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-              <button type="button" className="small" onClick={() => qualifyRefund('cancelled')} disabled={busy}>
+              <ActionButton className="small" onClick={() => qualifyRefund('cancelled')} disabled={busy}>
                 Annulée et remboursée
-              </button>
-              <button type="button" className="outline small" onClick={() => qualifyRefund('goodwill')} disabled={busy}>
+              </ActionButton>
+              <ActionButton className="outline small" onClick={() => qualifyRefund('goodwill')} disabled={busy}>
                 Maintenir confirmée (geste commercial)
-              </button>
+              </ActionButton>
             </div>
           </div>
         )}
 
         {r.status === 'confirmed' && (
             <>
-              <button className="outline" onClick={move} disabled={busy}>Déplacer</button>
-              <button className="outline" style={{ color: 'var(--red)', borderColor: 'var(--red)' }} onClick={cancel} disabled={busy}>
+              <ActionButton className="outline" onClick={move} disabled={busy} successLabel="Déplacée !">Déplacer</ActionButton>
+              <ActionButton className="outline" style={{ color: 'var(--red)', borderColor: 'var(--red)' }} onClick={cancel} disabled={busy} successLabel="Annulée">
                 Annuler la réservation
-              </button>
+              </ActionButton>
             </>
           )}
-          <button className="danger" onClick={remove} disabled={busy} style={{ marginLeft: 'auto' }}>Supprimer</button>
+          <ActionButton className="danger" onClick={remove} disabled={busy} style={{ marginLeft: 'auto' }} successLabel="Supprimée">Supprimer</ActionButton>
         </div>
           </>
         )}

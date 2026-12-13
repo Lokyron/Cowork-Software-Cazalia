@@ -6,6 +6,8 @@ import SubGiftEmailModal from '../components/SubGiftEmailModal.jsx';
 import PasswordInput from '../components/PasswordInput.jsx';
 import ReservationTimeline from '../components/ReservationTimeline.jsx';
 import AdminMemberBooking from '../components/AdminMemberBooking.jsx';
+import ActionButton, { useActionState } from '../components/ActionButton.jsx';
+import { useToast } from '../components/Toast.jsx';
 import { checkPassword, PASSWORD_MIN_LENGTH, PASSWORD_RULE } from '../password.js';
 import { addMonthsStr, fmtDateTime } from '../time.js';
 import {
@@ -86,6 +88,7 @@ function CopyableMeta({ Icon, value, fallback = 'Non renseigné', title }) {
 }
 
 export default function AdminMemberDetail() {
+  const { toast } = useToast();
   const { id } = useParams();
   const memberId = Number(id);
   const navigate = useNavigate();
@@ -101,7 +104,8 @@ export default function AdminMemberDetail() {
   const [resetLink, setResetLink] = useState(null);
   const [resaFilter, setResaFilter] = useState('all');
   const [bookingOpen, setBookingOpen] = useState(false);
-  const [feedback, setFeedback] = useState(null);
+  const infoAct = useActionState();
+  const subAct = useActionState();
 
   const load = useCallback(async () => {
     const r = await api.get(`/admin/members/${memberId}`);
@@ -128,102 +132,96 @@ export default function AdminMemberDetail() {
 
   useEffect(() => { load(); }, [load]);
 
-  const flash = (type, text) => setFeedback({ type, text });
-
   const saveInfo = async (e) => {
     e.preventDefault();
-    setFeedback(null);
     try {
-      await api.put(`/admin/users/${memberId}`, info);
-      flash('ok', 'Informations mises à jour.');
-      load();
-    } catch (err) { flash('error', msg(err.code)); }
+      await infoAct.run(async () => {
+        await api.put(`/admin/users/${memberId}`, info);
+        toast.ok('Informations mises à jour');
+        load();
+      });
+    } catch (err) { toast.error('Mise à jour impossible', msg(err.code)); }
   };
 
   const saveNote = async () => {
-    setFeedback(null);
     try {
       await api.patch(`/admin/users/${memberId}/note`, { note: crmNote });
-      flash('ok', 'Note interne enregistrée.');
+      toast.ok('Note interne enregistrée');
       load();
-    } catch (err) { flash('error', msg(err.code)); }
+    } catch (err) { toast.error('Enregistrement impossible', msg(err.code)); throw err; }
   };
 
   const setPassword = async () => {
-    setFeedback(null);
     const faiblesse = checkPassword(pwd);
-    if (faiblesse) return flash('error', faiblesse);
+    if (faiblesse) {
+      toast.error('Mot de passe invalide', faiblesse);
+      throw new Error('weak_password');
+    }
     try {
       await api.post(`/admin/users/${memberId}/password`, { new_password: pwd });
       setPwd('');
-      flash('ok', 'Mot de passe défini. Le membre a été déconnecté.');
-    } catch (err) { flash('error', msg(err.code)); }
+      toast.ok('Mot de passe défini', 'Le membre a été déconnecté.');
+    } catch (err) { toast.error('Erreur', msg(err.code)); throw err; }
   };
 
   const sendResetLink = async () => {
-    setFeedback(null);
     setResetLink(null);
     try {
       const res = await api.post(`/admin/users/${memberId}/reset-link`);
-      if (res.email_sent) flash('ok', `Email de réinitialisation envoyé à ${res.email}.`);
-      else { setResetLink(res.reset_url); flash('ok', 'Lien généré (SMTP non configuré — à transmettre manuellement).'); }
-    } catch (err) { flash('error', msg(err.code)); }
+      if (res.email_sent) toast.ok('Lien de réinitialisation envoyé', `Envoyé à ${res.email}.`);
+      else { setResetLink(res.reset_url); toast.ok('Lien généré', 'SMTP non configuré — à transmettre manuellement.'); }
+    } catch (err) { toast.error('Envoi impossible', msg(err.code)); throw err; }
   };
 
   const markVerified = async () => {
-    setFeedback(null);
     try {
       await api.post(`/admin/users/${memberId}/verify-email`);
-      flash('ok', 'Adresse marquée comme vérifiée : le membre peut réserver.');
+      toast.ok('Adresse vérifiée', 'Le membre peut désormais réserver.');
       load();
-    } catch (err) { flash('error', msg(err.code)); }
+    } catch (err) { toast.error('Erreur', msg(err.code)); throw err; }
   };
 
   const grantSub = async (e) => {
     e.preventDefault();
-    setFeedback(null);
     setSubBusy(true);
     try {
-      await api.put(`/admin/users/${memberId}/subscription`, {
-        tier: subForm.tier,
-        expires_at: subForm.limited ? subForm.expires_at : null,
-        note: subForm.note || null,
+      await subAct.run(async () => {
+        await api.put(`/admin/users/${memberId}/subscription`, {
+          tier: subForm.tier,
+          expires_at: subForm.limited ? subForm.expires_at : null,
+          note: subForm.note || null,
+        });
+        toast.ok('Abonnement offert enregistré');
+        load();
       });
-      flash('ok', 'Abonnement offert enregistré.');
-      load();
-    } catch (err) { flash('error', msg(err.code)); }
+    } catch (err) { toast.error('Erreur', msg(err.code)); }
     setSubBusy(false);
   };
 
   const revokeSub = async () => {
-    setFeedback(null);
     setSubBusy(true);
     try {
       await api.del(`/admin/users/${memberId}/subscription`);
-      flash('ok', 'Abonnement offert retiré.');
+      toast.ok('Abonnement offert retiré');
       load();
-    } catch (err) { flash('error', msg(err.code)); }
-    setSubBusy(false);
+    } catch (err) { toast.error('Erreur', msg(err.code)); throw err; } finally { setSubBusy(false); }
   };
 
   const openSubEmailPreview = async () => {
-    setFeedback(null);
     setSubBusy(true);
     try {
       const preview = await api.get(`/admin/users/${memberId}/subscription/preview`);
       setSubEmailPreview(preview);
-    } catch (err) { flash('error', msg(err.code)); }
-    setSubBusy(false);
+    } catch (err) { toast.error('Erreur', msg(err.code)); throw err; } finally { setSubBusy(false); }
   };
 
   const notifySub = async () => {
-    setFeedback(null);
     setSubBusy(true);
     try {
       await api.post(`/admin/users/${memberId}/subscription/notify`);
       setSubEmailPreview(null);
-      flash('ok', 'E-mail de confirmation envoyé au membre.');
-    } catch (err) { flash('error', msg(err.code)); }
+      toast.ok('E-mail envoyé', 'Confirmation envoyée au membre.');
+    } catch (err) { toast.error('Envoi impossible', msg(err.code)); }
     setSubBusy(false);
   };
 
@@ -293,8 +291,6 @@ export default function AdminMemberDetail() {
         </Link>
       </div>
 
-      {feedback && <div className={`alert ${feedback.type === 'ok' ? 'ok' : 'error'}`}>{feedback.text}</div>}
-
       {/* Bandeau d'alerte contextuel */}
       {m.role !== 'admin' && !m.email_verified && (
         <div className="crm-alert-banner warn">
@@ -302,9 +298,9 @@ export default function AdminMemberDetail() {
             <IconAlertTriangle size={18} />
             <span><strong>Adresse e-mail non confirmée :</strong> ce membre ne peut pas encore réserver en ligne.</span>
           </div>
-          <button type="button" className="outline small" onClick={markVerified}>
+          <ActionButton className="outline small" onClick={markVerified} successLabel="Vérifiée !">
             Marquer l’adresse comme vérifiée
-          </button>
+          </ActionButton>
         </div>
       )}
 
@@ -362,16 +358,16 @@ export default function AdminMemberDetail() {
             <button type="button" onClick={() => setBookingOpen(true)}>
               <IconPlus size={15} /> Réserver un créneau
             </button>
-            <button type="button" className="outline" onClick={sendResetLink}>
+            <ActionButton className="outline" onClick={sendResetLink} loadingLabel="Envoi…" successLabel="Envoyé !">
               <IconMail size={15} /> Lien reset
-            </button>
+            </ActionButton>
           </div>
         </div>
 
         {resetLink && (
           <div className="crm-reset-box">
             <input readOnly value={resetLink} onFocus={(e) => e.target.select()} />
-            <button type="button" className="small outline" onClick={() => navigator.clipboard?.writeText(resetLink)}>
+            <button type="button" className="small outline" onClick={() => { navigator.clipboard?.writeText(resetLink); toast.ok('Lien copié'); }}>
               <IconCopy size={13} /> Copier
             </button>
           </div>
@@ -502,7 +498,7 @@ export default function AdminMemberDetail() {
                 />
               </div>
               <div style={{ marginTop: 10, display: 'flex', justifyContent: 'flex-end' }}>
-                <button type="button" className="small" onClick={saveNote}>Enregistrer la note</button>
+                <ActionButton className="small" onClick={saveNote} successLabel="Note enregistrée !">Enregistrer la note</ActionButton>
               </div>
             </div>
 
@@ -570,7 +566,9 @@ export default function AdminMemberDetail() {
                 Recevoir la newsletter Cazalia (actualités, offres…)
               </label>
             </div>
-            <button type="submit" style={{ marginTop: 16 }}>Enregistrer les informations</button>
+            <ActionButton type="submit" actionState={infoAct.state} successLabel="Enregistré !" style={{ marginTop: 16 }}>
+              Enregistrer les informations
+            </ActionButton>
           </form>
 
           <div className="stack">
@@ -580,7 +578,9 @@ export default function AdminMemberDetail() {
                 <p className="muted" style={{ marginTop: 0 }}>
                   Cette adresse n’a pas encore été confirmée : le membre ne peut pas réserver.
                 </p>
-                <button type="button" className="outline" onClick={markVerified}>Marquer l’adresse comme vérifiée</button>
+                <ActionButton className="outline" onClick={markVerified} successLabel="Vérifiée !">
+                  Marquer l’adresse comme vérifiée
+                </ActionButton>
               </div>
             )}
 
@@ -596,10 +596,10 @@ export default function AdminMemberDetail() {
                 />
               </div>
               <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
-                <button type="button" onClick={setPassword}>Définir</button>
-                <button type="button" className="outline" onClick={sendResetLink}>
+                <ActionButton onClick={setPassword} successLabel="Défini !">Définir</ActionButton>
+                <ActionButton className="outline" onClick={sendResetLink} loadingLabel="Envoi…" successLabel="Envoyé !">
                   <IconMail size={14} /> Envoyer lien reset
-                </button>
+                </ActionButton>
               </div>
             </div>
 
@@ -699,17 +699,17 @@ export default function AdminMemberDetail() {
               </div>
 
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 14 }}>
-                <button type="submit" disabled={subBusy}>
+                <ActionButton type="submit" actionState={subAct.state} disabled={subBusy} successLabel="Enregistré !">
                   {isAdminSub ? 'Mettre à jour l’abonnement offert' : 'Attribuer l’abonnement offert'}
-                </button>
+                </ActionButton>
                 {isAdminSub && (
                   <>
-                    <button type="button" className="outline" onClick={openSubEmailPreview} disabled={subBusy}>
+                    <ActionButton className="outline" onClick={openSubEmailPreview} disabled={subBusy} loadingLabel="Chargement…" successLabel="Prêt">
                       ✉︎ Prévisualiser &amp; envoyer l’e-mail
-                    </button>
-                    <button type="button" className="danger outline" onClick={revokeSub} disabled={subBusy}>
+                    </ActionButton>
+                    <ActionButton className="danger outline" onClick={revokeSub} disabled={subBusy} loadingLabel="Retrait…" successLabel="Retiré">
                       Retirer l’abonnement offert
-                    </button>
+                    </ActionButton>
                   </>
                 )}
               </div>
@@ -804,7 +804,7 @@ export default function AdminMemberDetail() {
         <AdminMemberBooking
           member={m}
           onClose={() => setBookingOpen(false)}
-          onDone={(text) => { setBookingOpen(false); flash('ok', text); load(); }}
+          onDone={(text) => { setBookingOpen(false); toast.ok('Réservation créée', text); load(); }}
         />
       )}
       <SubGiftEmailModal

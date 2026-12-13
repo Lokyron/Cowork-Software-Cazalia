@@ -4,6 +4,8 @@ import { api, msg } from '../api.js';
 import { useAuth } from '../auth.jsx';
 import { addMonthsStr, todayStr } from '../time.js';
 import DatePicker from './DatePicker.jsx';
+import { useToast } from './Toast.jsx';
+import ActionButton, { useActionState } from './ActionButton.jsx';
 
 // Sujets proposés (liste fermée, obligatoire).
 // ⚠ Dupliquée côté serveur (`LEAD_SUBJECTS` dans server/src/lib/prospects.js), qui
@@ -59,6 +61,8 @@ export default function ContactModal({
   intro = 'Une question, un projet ? Écrivez-nous, nous vous répondons par e-mail.',
 }) {
   const { user } = useAuth();
+  const { toast } = useToast();
+  const act = useActionState();
   // Scinde "Prénom Nom" si disponible pour pré-remplir les deux champs.
   const [fn = '', ...rest] = (user?.display_name || '').trim().split(' ');
   const [form, setForm] = useState({
@@ -72,8 +76,6 @@ export default function ContactModal({
     consent: false,
     website: '', // honeypot
   });
-  const [busy, setBusy] = useState(false);
-  const [feedback, setFeedback] = useState(null);
   const [done, setDone] = useState(false);
   const [ackSent, setAckSent] = useState(false); // accusé réellement remis au fournisseur
 
@@ -104,21 +106,22 @@ export default function ContactModal({
 
   const submit = async (e) => {
     e.preventDefault();
-    setBusy(true); setFeedback(null);
     try {
-      const { office_seats, office_duration, office_start, office_asap, ...rest } = form;
-      const payload = { ...rest, source };
-      if (isOffice) {
-        payload.office_seats = Number(office_seats);
-        payload.office_duration = office_duration;
-        payload.office_start = office_asap ? OFFICE_START_ASAP : (office_start || '');
-      }
-      const r = await api.post('/leads', payload);
+      const r = await act.run(async () => {
+        const { office_seats, office_duration, office_start, office_asap, ...rest } = form;
+        const payload = { ...rest, source };
+        if (isOffice) {
+          payload.office_seats = Number(office_seats);
+          payload.office_duration = office_duration;
+          payload.office_start = office_asap ? OFFICE_START_ASAP : (office_start || '');
+        }
+        return api.post('/leads', payload);
+      });
       setAckSent(r?.ack_sent === true);
       setDone(true);
+      toast.ok('Message envoyé !', 'Nous vous répondrons dès que possible.');
     } catch (err) {
-      setFeedback(msg(err.code));
-      setBusy(false);
+      toast.error('Envoi impossible', msg(err.code));
     }
   };
 
@@ -143,7 +146,6 @@ export default function ContactModal({
             <p className="muted" style={{ marginTop: 0 }}>
               {lead}
             </p>
-            {feedback && <div className="alert error">{feedback}</div>}
             <div className="row">
               <div className="field"><label>Prénom</label><input value={form.first_name} onChange={set('first_name')} required /></div>
               <div className="field"><label>Nom</label><input value={form.last_name} onChange={set('last_name')} required /></div>
@@ -219,9 +221,9 @@ export default function ContactModal({
               <input type="checkbox" checked={form.consent} onChange={set('consent')} required />
               <span>J'accepte d'être recontacté(e) au sujet de ma demande.</span>
             </label>
-            <button type="submit" disabled={busy} style={{ marginTop: 12, width: '100%' }}>
-              {busy ? 'Envoi…' : (isOffice ? 'Envoyer ma demande' : 'Envoyer mon message')}
-            </button>
+            <ActionButton type="submit" actionState={act.state} loadingLabel="Envoi…" successLabel="Envoyé !" style={{ marginTop: 12, width: '100%' }}>
+              {isOffice ? 'Envoyer ma demande' : 'Envoyer mon message'}
+            </ActionButton>
           </form>
         )}
       </div>

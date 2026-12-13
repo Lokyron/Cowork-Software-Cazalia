@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api.js';
 import { fmtDateTime } from '../time.js';
+import { useToast } from '../components/Toast.jsx';
 
 const eur = (cents) => ((Number(cents) || 0) / 100).toLocaleString('fr-FR', { style: 'currency', currency: 'EUR' });
 
@@ -15,6 +16,7 @@ function StatusBadge({ status }) {
 // Les montants et statuts proviennent des commandes de réservation (source de
 // vérité des encaissements) ; le reçu renvoie vers le justificatif Stripe.
 export default function MemberPayments() {
+  const { toast } = useToast();
   const [transactions, setTransactions] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
@@ -22,9 +24,12 @@ export default function MemberPayments() {
   useEffect(() => {
     api.get('/transactions/me')
       .then((r) => setTransactions(r.transactions || []))
-      .catch(() => setError(true))
+      .catch(() => {
+        setError(true);
+        toast.error('Erreur', 'Impossible de charger vos paiements pour le moment.');
+      })
       .finally(() => setLoading(false));
-  }, []);
+  }, [toast]);
 
   return (
     <div>

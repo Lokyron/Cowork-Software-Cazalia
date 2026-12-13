@@ -9,14 +9,15 @@ import BookingModal from '../components/BookingModal.jsx';
 import VoucherBlock from '../components/VoucherBlock.jsx';
 import AccessPinBlock from '../components/AccessPinBlock.jsx';
 import CancelConfirm from '../components/CancelConfirm.jsx';
+import { useToast } from '../components/Toast.jsx';
 
 export default function MemberPlanning() {
+  const { toast } = useToast();
   const [weekStart, setWeekStart] = useState(() => startOfWeekStr(todayStr()));
   const [reservations, setReservations] = useState([]);
   const [closures, setClosures] = useState([]);
   const [selected, setSelected] = useState(null);
   const [booking, setBooking] = useState(null);
-  const [feedback, setFeedback] = useState(null);
   const [confirming, setConfirming] = useState(null); // id de la résa en attente de confirmation d'annulation
   const [cancelBusy, setCancelBusy] = useState(false);
 
@@ -59,18 +60,17 @@ export default function MemberPlanning() {
 
   const cancel = async (id) => {
     if (cancelBusy) return;
-    setFeedback(null);
     setCancelBusy(true);
     try {
       const r = await api.del(`/reservations/${id}`);
-      setFeedback({
-        type: 'ok',
-        text: r.refunded ? `Annulée. Un remboursement de ${eur(r.amount)} vous sera effectué sous quelques jours.` : 'Annulée. Hors délai, pas de remboursement.',
-      });
+      toast.ok(
+        'Réservation annulée',
+        r.refunded ? `Un remboursement de ${eur(r.amount)} vous sera effectué sous quelques jours.` : 'Hors délai, pas de remboursement.',
+      );
       setSelected(null);
       load();
     } catch (err) {
-      setFeedback({ type: 'error', text: msg(err.code) });
+      toast.error('Erreur', msg(err.code));
     } finally {
       setCancelBusy(false);
       setConfirming(null);
@@ -99,8 +99,6 @@ export default function MemberPlanning() {
           <button className="outline small" onClick={next} aria-label="Semaine suivante">›</button>
         </div>
       </div>
-
-      {feedback && <div className={`alert ${feedback.type === 'ok' ? 'ok' : 'error'}`}>{feedback.text}</div>}
 
       <WeekGrid
         days={days}

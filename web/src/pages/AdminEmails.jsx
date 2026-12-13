@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api, msg } from '../api.js';
+import ActionButton from '../components/ActionButton.jsx';
+import { useToast } from '../components/Toast.jsx';
 import {
   IconAlertTriangle,
   IconCheckCircle,
@@ -28,10 +30,7 @@ export default function AdminEmails() {
   const [variables, setVariables] = useState([]);
   const [templates, setTemplates] = useState([]);
   const [members, setMembers] = useState([]);
-  const [feedback, setFeedback] = useState(null);
   const [tab, setTab] = useState('templates'); // 'templates' | 'manual' | 'log' | 'settings'
-
-  const flash = (type, text) => { setFeedback({ type, text }); setTimeout(() => setFeedback(null), 6000); };
 
   const loadAll = async () => {
     const s = await api.get('/admin/email/settings');
@@ -62,8 +61,6 @@ export default function AdminEmails() {
           </span>
         </div>
       </div>
-
-      {feedback && <div className={`alert ${feedback.type === 'ok' ? 'ok' : 'error'}`}>{feedback.text}</div>}
 
       <div className="crm-kpi-grid">
         <button
@@ -156,11 +153,11 @@ export default function AdminEmails() {
       </div>
 
       {tab === 'templates' && (
-        <TemplatesSection templates={templates} variables={variables} flash={flash} onSaved={loadAll} />
+        <TemplatesSection templates={templates} variables={variables} onSaved={loadAll} />
       )}
 
       {tab === 'manual' && (
-        <ManualSection templates={templates} members={members} flash={flash} />
+        <ManualSection templates={templates} members={members} />
       )}
 
       {tab === 'log' && (
@@ -169,8 +166,8 @@ export default function AdminEmails() {
 
       {tab === 'settings' && (
         <>
-          <ProviderSection settings={settings} setSettings={setSettings} flash={flash} />
-          <ArrivalSection arrival={arrival} setArrival={setArrival} flash={flash} />
+          <ProviderSection settings={settings} setSettings={setSettings} />
+          <ArrivalSection arrival={arrival} setArrival={setArrival} />
         </>
       )}
     </div>
@@ -178,7 +175,8 @@ export default function AdminEmails() {
 }
 
 // ── Fournisseur d'envoi (SMTP ou Brevo) ──────────────────────────────────────
-function ProviderSection({ settings, setSettings, flash }) {
+function ProviderSection({ settings, setSettings }) {
+  const { toast } = useToast();
   const { smtp, brevo, mail, quota } = settings;
   const [f, setF] = useState({ ...smtp, pass: '' });
   const [m, setM] = useState({ ...mail });
@@ -212,25 +210,35 @@ function ProviderSection({ settings, setSettings, flash }) {
       brevoBody.contacts_list_id = contactsListId === '' ? null : Number(contactsListId);
       body.brevo = brevoBody;
       apply(await api.put('/admin/email/settings', body));
-      flash('ok', 'Configuration enregistrée.');
-    } catch (err) { flash('error', msg(err.code)); } finally { setBusy(false); }
+      toast.ok('Configuration enregistrée');
+    } catch (err) { toast.error('Enregistrement impossible', msg(err.code)); throw err; } finally { setBusy(false); }
   };
 
   const test = async () => {
     setBusy(true);
     try {
       const r = await api.post('/admin/email/test', {});
-      if (r.ok) flash('ok', `E-mail de test envoyé à ${r.to}${r.account ? ` (compte Brevo : ${r.account})` : ''}.`);
-      else flash('error', `Échec : ${r.error || msg(r.reason)}`);
-    } catch (err) { flash('error', msg(err.code)); } finally { setBusy(false); }
+      if (r.ok) {
+        toast.ok('E-mail de test envoyé', `Envoyé à ${r.to}${r.account ? ` (compte Brevo : ${r.account})` : ''}.`);
+      } else {
+        toast.error('Échec de l’envoi test', r.error || msg(r.reason));
+        throw new Error(r.error || r.reason || 'test_failed');
+      }
+    } catch (err) {
+      if (err?.code) toast.error('Échec de l’envoi test', msg(err.code));
+      throw err;
+    } finally { setBusy(false); }
   };
 
   const syncNewsletter = async () => {
     setBusy(true);
     try {
       const r = await api.post('/admin/email/newsletter/sync', {});
-      flash('ok', `Contacts & newsletter synchronisés : ${r.synced}/${r.total} membres traités (${r.subscribed} abonnés)${r.failed ? `, ${r.failed} en échec` : ''}.`);
-    } catch (err) { flash('error', msg(err.code)); } finally { setBusy(false); }
+      toast.ok(
+        'Contacts & newsletter synchronisés',
+        `${r.synced}/${r.total} membres traités (${r.subscribed} abonnés)${r.failed ? `, ${r.failed} en échec` : ''}.`
+      );
+    } catch (err) { toast.error('Synchronisation impossible', msg(err.code)); throw err; } finally { setBusy(false); }
   };
 
   const makeWebhook = async () => {
@@ -238,9 +246,9 @@ function ProviderSection({ settings, setSettings, flash }) {
     try {
       const r = await api.post('/admin/email/brevo/webhook', {});
       setWebhook(r);
-      if (r.declared) flash('ok', 'Webhook déclaré chez Brevo : le journal recevra les statuts de délivrabilité.');
-      else flash('error', msg(r.warning));
-    } catch (err) { flash('error', msg(err.code)); } finally { setBusy(false); }
+      if (r.declared) toast.ok('Webhook déclaré chez Brevo', 'Le journal recevra les statuts de délivrabilité.');
+      else toast.warn('Webhook généré', msg(r.warning));
+    } catch (err) { toast.error('Erreur webhook', msg(err.code)); throw err; } finally { setBusy(false); }
   };
 
   return (
@@ -273,9 +281,9 @@ function ProviderSection({ settings, setSettings, flash }) {
             sinon les envois sont refusés. L&apos;offre gratuite autorise 300 e-mails par jour.
           </p>
           <div style={{ marginTop: 8 }}>
-            <button type="button" className="outline" onClick={makeWebhook} disabled={busy || !brevo.has_api_key}>
+            <ActionButton className="outline" onClick={makeWebhook} disabled={busy || !brevo.has_api_key} loadingLabel="Configuration…" successLabel="Activé !">
               <IconRefresh size={14} /> {brevo.has_webhook_token ? "Régénérer l'URL de délivrabilité" : "Activer le suivi de délivrabilité"}
-            </button>
+            </ActionButton>
             {brevo.has_webhook_token && !webhook && (
               <span className="muted" style={{ fontSize: 12, marginLeft: 8 }}>Suivi actif. Régénérer invalide l&apos;URL précédente.</span>
             )}
@@ -312,9 +320,9 @@ function ProviderSection({ settings, setSettings, flash }) {
             sont ajoutés à cette liste. Les identifiants se trouvent dans Brevo → Contacts → Listes.
           </p>
           <div style={{ marginTop: 8 }}>
-            <button type="button" className="outline" onClick={syncNewsletter} disabled={busy || !brevo.has_api_key}>
+            <ActionButton className="outline" onClick={syncNewsletter} disabled={busy || !brevo.has_api_key} loadingLabel="Synchronisation…" successLabel="Synchronisé !" celebrate>
               <IconRefresh size={14} /> Synchroniser les contacts &amp; abonnés
-            </button>
+            </ActionButton>
           </div>
         </>
       ) : (
@@ -353,27 +361,28 @@ function ProviderSection({ settings, setSettings, flash }) {
       </p>
 
       <div style={{ display: 'flex', gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
-        <button type="button" onClick={save} disabled={busy}>
+        <ActionButton onClick={save} disabled={busy} loadingLabel="Enregistrement…" successLabel="Enregistré !">
           <IconCheckCircle size={15} /> Enregistrer
-        </button>
-        <button type="button" className="outline" onClick={test} disabled={busy}>
+        </ActionButton>
+        <ActionButton className="outline" onClick={test} disabled={busy} loadingLabel="Envoi…" successLabel="Envoyé !">
           <IconMail size={15} /> Envoyer un e-mail de test
-        </button>
+        </ActionButton>
       </div>
     </Section>
   );
 }
 
 // ── Consignes d'arrivée ──────────────────────────────────────────────────────
-function ArrivalSection({ arrival, setArrival, flash }) {
+function ArrivalSection({ arrival, setArrival }) {
+  const { toast } = useToast();
   const [f, setF] = useState(arrival);
   const [busy, setBusy] = useState(false);
   const save = async () => {
     setBusy(true);
     try {
       const r = await api.put('/admin/email/settings', { arrival: f });
-      setArrival(r.arrival); flash('ok', "Consignes enregistrées.");
-    } catch (err) { flash('error', msg(err.code)); } finally { setBusy(false); }
+      setArrival(r.arrival); toast.ok('Consignes enregistrées');
+    } catch (err) { toast.error('Enregistrement impossible', msg(err.code)); throw err; } finally { setBusy(false); }
   };
   return (
     <Section title="Consignes d'arrivée & réseau Wi-Fi" aside={<IconWifi size={18} className="muted" />}>
@@ -381,15 +390,16 @@ function ArrivalSection({ arrival, setArrival, flash }) {
         <input value={f.wifi_ssid || ''} onChange={(e) => setF((c) => ({ ...c, wifi_ssid: e.target.value }))} style={{ maxWidth: 320 }} /></div>
       <div className="field"><label>Consignes d&apos;arrivée (affichées sur l&apos;espace client et dans l&apos;e-mail de confirmation)</label>
         <textarea rows={3} value={f.instructions || ''} onChange={(e) => setF((c) => ({ ...c, instructions: e.target.value }))} /></div>
-      <button type="button" onClick={save} disabled={busy}>
+      <ActionButton onClick={save} disabled={busy} loadingLabel="Enregistrement…" successLabel="Enregistré !">
         <IconCheckCircle size={15} /> Enregistrer
-      </button>
+      </ActionButton>
     </Section>
   );
 }
 
 // ── Templates ────────────────────────────────────────────────────────────────
-function TemplatesSection({ templates, variables, flash, onSaved }) {
+function TemplatesSection({ templates, variables, onSaved }) {
+  const { toast } = useToast();
   const [code, setCode] = useState(templates[0]?.code || '');
   const [tpl, setTpl] = useState(null);
   const [preview, setPreview] = useState('');
@@ -399,12 +409,12 @@ function TemplatesSection({ templates, variables, flash, onSaved }) {
 
   const doPreview = async () => {
     try { const r = await api.post('/admin/email/preview', { subject: tpl.subject, body_html: tpl.body_html }); setPreview(r.html); }
-    catch (err) { flash('error', msg(err.code)); }
+    catch (err) { toast.error('Prévisualisation impossible', msg(err.code)); throw err; }
   };
   const save = async () => {
     setBusy(true);
-    try { await api.put(`/admin/email/templates/${code}`, { subject: tpl.subject, body_html: tpl.body_html }); flash('ok', 'Template enregistré.'); onSaved?.(); }
-    catch (err) { flash('error', msg(err.code)); } finally { setBusy(false); }
+    try { await api.put(`/admin/email/templates/${code}`, { subject: tpl.subject, body_html: tpl.body_html }); toast.ok('Template enregistré'); onSaved?.(); }
+    catch (err) { toast.error('Enregistrement impossible', msg(err.code)); throw err; } finally { setBusy(false); }
   };
 
   return (
@@ -424,12 +434,12 @@ function TemplatesSection({ templates, variables, flash, onSaved }) {
             {' '}· <code>{'{{wifi_block}}'}</code> (encart voucher)
           </div>
           <div style={{ display: 'flex', gap: 8, marginBottom: 12, flexWrap: 'wrap' }}>
-            <button type="button" onClick={save} disabled={busy}>
+            <ActionButton onClick={save} disabled={busy} loadingLabel="Enregistrement…" successLabel="Enregistré !">
               <IconCheckCircle size={15} /> Enregistrer
-            </button>
-            <button type="button" className="outline" onClick={doPreview}>
+            </ActionButton>
+            <ActionButton className="outline" onClick={doPreview} loadingLabel="Chargement…" successLabel="Aperçu prêt">
               <IconFileText size={15} /> Prévisualiser
-            </button>
+            </ActionButton>
           </div>
           {preview && <iframe title="preview" srcDoc={preview} style={{ width: '100%', height: 460, border: '1px solid var(--line)', borderRadius: 10, background: '#fff' }} />}
         </>
@@ -439,7 +449,8 @@ function TemplatesSection({ templates, variables, flash, onSaved }) {
 }
 
 // ── Envoi manuel ─────────────────────────────────────────────────────────────
-function ManualSection({ templates, members, flash }) {
+function ManualSection({ templates, members }) {
+  const { toast } = useToast();
   const [mode, setMode] = useState('user');       // 'user' | 'users' | 'all'
   const [selected, setSelected] = useState([]);    // [{id, display_name, email}]
   const [q, setQ] = useState('');
@@ -464,15 +475,15 @@ function ManualSection({ templates, members, flash }) {
       const target = mode === 'all' ? { type: 'all' } : mode === 'user' ? { type: 'user', user_id: selected[0]?.id } : { type: 'users', user_ids: selected.map((s) => s.id) };
       const payload = useTemplate ? { code, target } : { subject, body_html: body, target };
       const r = await api.post('/admin/email/send', payload);
-      const base = `Envoi terminé : ${r.sent} envoyé(s), ${r.skipped} exclu(s) (opt-out), ${r.failed} échec(s).`;
+      const base = `${r.sent} envoyé(s), ${r.skipped} exclu(s) (opt-out), ${r.failed} échec(s).`;
       if (r.blocked) {
         // Arrêt sur plafond : le reste n'est pas perdu, il est à relancer demain.
-        flash('error', `${base} ${r.blocked} non envoyé(s) : plafond du jour atteint (${r.quota?.sentToday}/${r.quota?.dailyLimit}). Relancez l'envoi demain.`);
+        toast.warn('Plafond du jour atteint', `${base} ${r.blocked} non envoyé(s) (${r.quota?.sentToday}/${r.quota?.dailyLimit}). Relancez l'envoi demain.`);
       } else {
-        flash('ok', base);
+        toast.ok('Envoi terminé', base);
       }
       setSelected([]);
-    } catch (err) { flash('error', msg(err.code)); } finally { setBusy(false); }
+    } catch (err) { toast.error('Envoi impossible', msg(err.code)); throw err; } finally { setBusy(false); }
   };
 
   const canSend = (mode === 'all' || selected.length > 0) && (useTemplate ? !!code : subject && body);
@@ -526,9 +537,9 @@ function ManualSection({ templates, members, flash }) {
       )}
 
       <p className="muted" style={{ fontSize: 12 }}>Les clients ayant refusé les communications (opt-out) sont automatiquement exclus.</p>
-      <button type="button" onClick={send} disabled={!canSend || busy}>
-        <IconMail size={15} /> {busy ? 'Envoi…' : 'Envoyer'}
-      </button>
+      <ActionButton onClick={send} disabled={!canSend || busy} loadingLabel="Envoi…" successLabel="Envoyé !" celebrate>
+        <IconMail size={15} /> Envoyer
+      </ActionButton>
     </Section>
   );
 }

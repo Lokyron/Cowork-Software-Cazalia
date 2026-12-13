@@ -1,8 +1,9 @@
 import { useEffect, useState, useCallback, useMemo } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { api } from '../api.js';
+import { api, msg } from '../api.js';
 import CreateMemberModal from '../components/CreateMemberModal.jsx';
 import AdminMemberBooking from '../components/AdminMemberBooking.jsx';
+import { useToast } from '../components/Toast.jsx';
 import {
   IconAlertTriangle,
   IconCreditCard,
@@ -31,6 +32,7 @@ const getInitials = (m) => {
 };
 
 export default function AdminMembers() {
+  const { toast } = useToast();
   const navigate = useNavigate();
   const [members, setMembers] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -40,7 +42,6 @@ export default function AdminMembers() {
   const [sortBy, setSortBy] = useState('name');
   const [creating, setCreating] = useState(false);
   const [booking, setBooking] = useState(null);
-  const [flash, setFlash] = useState(null);
   const [params, setParams] = useSearchParams();
 
   const load = useCallback(async () => {
@@ -48,10 +49,12 @@ export default function AdminMembers() {
     try {
       const r = await api.get('/admin/members');
       setMembers(r.members || []);
+    } catch (err) {
+      toast.error('Chargement impossible', msg(err.code));
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [toast]);
   useEffect(() => { load(); }, [load]);
 
   // Passerelles depuis le tableau de bord : ?open=<id> (fiche) ou ?new=1 (création).
@@ -129,6 +132,7 @@ export default function AdminMembers() {
     a.download = `cazalia-membres-${new Date().toISOString().slice(0, 10)}.csv`;
     a.click();
     URL.revokeObjectURL(url);
+    toast.ok('Export CSV téléchargé', `${filtered.length} membre(s) exporté(s).`);
   };
 
   return (
@@ -149,8 +153,6 @@ export default function AdminMembers() {
           </button>
         </div>
       </div>
-
-      {flash && <div className="alert ok">{flash}</div>}
 
       {/* KPIs cliquables */}
       <div className="crm-kpi-grid">
@@ -353,7 +355,7 @@ export default function AdminMembers() {
         <AdminMemberBooking
           member={booking}
           onClose={() => setBooking(null)}
-          onDone={(text) => { setBooking(null); setFlash(text); load(); }}
+          onDone={(text) => { setBooking(null); toast.ok('Réservation créée', text); load(); }}
         />
       )}
 

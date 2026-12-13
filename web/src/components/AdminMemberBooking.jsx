@@ -3,6 +3,8 @@ import { api, msg } from '../api.js';
 import { parisLocalToUtcIso, todayStr } from '../time.js';
 import TimeSelect from './TimeSelect.jsx';
 import DatePicker from './DatePicker.jsx';
+import ActionButton from './ActionButton.jsx';
+import { useToast } from './Toast.jsx';
 import { seatNoun, seatsHeading, seatsCount } from '../seatsLabel.js';
 
 let _id = 0;
@@ -10,13 +12,12 @@ const newSlot = (date) => ({ id: ++_id, date: date || todayStr(), start: '09:00'
 
 // Réservation d'un ou plusieurs créneaux POUR un membre, depuis l'admin.
 export default function AdminMemberBooking({ member, onClose, onDone }) {
+  const { toast } = useToast();
   const [spaces, setSpaces] = useState([]);
   const [spaceId, setSpaceId] = useState('');
   const [slots, setSlots] = useState([newSlot()]);
   const [avail, setAvail] = useState({});
-  const [feedback, setFeedback] = useState(null);
   const [badSlot, setBadSlot] = useState(null);
-  const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     api.get('/spaces').then((r) => { setSpaces(r.spaces); if (r.spaces[0]) setSpaceId(String(r.spaces[0].id)); }).catch(() => {});
@@ -57,7 +58,7 @@ export default function AdminMemberBooking({ member, onClose, onDone }) {
   const anyFull = slots.some((s) => { const a = avail[s.id]; return a && a !== 'invalid' && a.seats_left < s.seats; });
 
   const reserve = async () => {
-    setFeedback(null); setBadSlot(null); setBusy(true);
+    setBadSlot(null);
     const payload = {
       space_id: space.id,
       slots: slots.map((s) => { const { startIso, endIso } = slotIso(s); return { start_at: startIso, end_at: endIso, seats: s.seats }; }),
@@ -68,9 +69,8 @@ export default function AdminMemberBooking({ member, onClose, onDone }) {
     } catch (err) {
       const idx = err.data?.slot_index;
       if (idx != null) setBadSlot(idx);
-      setFeedback({ type: 'error', text: msg(err.code) + (idx != null ? ` (créneau n°${idx + 1})` : '') });
-    } finally {
-      setBusy(false);
+      toast.error('Réservation impossible', msg(err.code) + (idx != null ? ` (créneau n°${idx + 1})` : ''));
+      throw err;
     }
   };
 
@@ -82,8 +82,6 @@ export default function AdminMemberBooking({ member, onClose, onDone }) {
           <button className="ghost" style={{ color: 'var(--ink)', border: '1px solid var(--line)' }} onClick={onClose}>✕</button>
         </div>
         <p className="subtitle" style={{ marginBottom: 14 }}>Réservation enregistrée pour le membre (gratuite - paiement géré hors ligne).</p>
-
-        {feedback && <div className="alert error">{feedback.text}</div>}
 
         <div className="field">
           <label>Espace</label>
@@ -151,9 +149,16 @@ export default function AdminMemberBooking({ member, onClose, onDone }) {
             <div className="muted seats">Total indicatif</div>
             <div style={{ fontSize: 22, fontWeight: 800, color: 'var(--navy)' }}>{eur(total)}</div>
           </div>
-          <button onClick={reserve} disabled={busy || !allValid || anyFull}>
+          <ActionButton
+            onClick={reserve}
+            disabled={!allValid || anyFull}
+            loadingLabel="Réservation…"
+            successLabel="Réservé !"
+            errorLabel="Échec"
+            celebrate
+          >
             Réserver {slots.length} créneau{slots.length > 1 ? 'x' : ''}
-          </button>
+          </ActionButton>
         </div>
       </div>
     </div>

@@ -9,6 +9,8 @@ import GoogleCalendarLink from '../components/GoogleCalendarLink.jsx';
 import CartSidebar from '../components/CartSidebar.jsx';
 import ReservationNotice from '../components/ReservationNotice.jsx';
 import CancelConfirm from '../components/CancelConfirm.jsx';
+import { useToast } from '../components/Toast.jsx';
+import ActionButton from '../components/ActionButton.jsx';
 
 const dFmt = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', weekday: 'long', day: 'numeric', month: 'long' });
 const tFmt = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', hour: '2-digit', minute: '2-digit', hour12: false });
@@ -73,7 +75,9 @@ function SubscriptionCard({ sub, tarifs, onManage, onCancel, onResume, busy }) {
           )}
         </div>
         {!isGifted && (
-          <button className="outline" onClick={onManage} disabled={busy}>Gérer mon abonnement</button>
+          <ActionButton className="outline" onClick={onManage} disabled={busy} loadingLabel="Ouverture…" successLabel="Redirection…">
+            Gérer mon abonnement
+          </ActionButton>
         )}
       </div>
 
@@ -105,7 +109,9 @@ function SubscriptionCard({ sub, tarifs, onManage, onCancel, onResume, busy }) {
             Votre accès reste actif jusqu'au {sub.current_period_end ? periodFmt.format(new Date(sub.current_period_end)) : 'terme de la période en cours'}.
             Aucun prélèvement ne sera effectué ensuite.
           </div>
-          <button className="outline small" onClick={onResume} disabled={busy}>Reprendre mon abonnement</button>
+          <ActionButton className="outline small" onClick={onResume} disabled={busy} loadingLabel="Reprise…" successLabel="Repris !">
+            Reprendre mon abonnement
+          </ActionButton>
         </div>
       ) : confirming ? (
         <div className="alert error" style={{ marginTop: 14 }}>
@@ -117,7 +123,9 @@ function SubscriptionCard({ sub, tarifs, onManage, onCancel, onResume, busy }) {
             sur cette décision jusqu'à cette date.
           </p>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <button className="danger small" onClick={onCancel} disabled={busy}>Confirmer la résiliation</button>
+            <ActionButton className="danger small" onClick={onCancel} disabled={busy} loadingLabel="Résiliation…" successLabel="Résilié">
+              Confirmer la résiliation
+            </ActionButton>
             <button className="outline small" onClick={() => setConfirming(false)} disabled={busy}>Garder mon abonnement</button>
           </div>
         </div>
@@ -132,10 +140,10 @@ function SubscriptionCard({ sub, tarifs, onManage, onCancel, onResume, busy }) {
 
 export default function MemberDashboard() {
   const { user, refresh: refreshUser } = useAuth();
+  const { toast } = useToast();
   const [reservations, setReservations] = useState([]);
   const [processing, setProcessing] = useState([]);
   const [arrival, setArrival] = useState(null);
-  const [feedback, setFeedback] = useState(null);
   const [loading, setLoading] = useState(true);
   const [now, setNow] = useState(Date.now());
   const [sub, setSub] = useState(null);
@@ -178,22 +186,32 @@ export default function MemberDashboard() {
     try {
       await api.post(cancel ? '/subscriptions/cancel' : '/subscriptions/resume');
       await loadSub();
-      setFeedback({
-        type: 'ok',
-        text: cancel
-          ? 'Résiliation enregistrée. Votre accès reste actif jusqu\u2019au terme de la période en cours.'
-          : 'Abonnement repris : il se renouvellera normalement.',
-      });
-    } catch (err) { setFeedback({ type: 'error', text: msg(err.code) }); }
-    setSubBusy(false);
+      toast.ok(
+        cancel ? 'Résiliation enregistrée' : 'Abonnement repris',
+        cancel
+          ? 'Votre accès reste actif jusqu\u2019au terme de la période en cours.'
+          : 'Il se renouvellera normalement.',
+      );
+    } catch (err) {
+      toast.error('Erreur', msg(err.code));
+      throw err;
+    } finally {
+      setSubBusy(false);
+    }
   };
 
   // Ouvre le portail Stripe (gestion CB, factures, résiliation).
   const managePortal = async () => {
     setSubBusy(true);
-    try { const { url } = await api.post('/subscriptions/portal'); if (url) { window.location.assign(url); return; } }
-    catch (err) { setFeedback({ type: 'error', text: msg(err.code) }); }
-    setSubBusy(false);
+    try {
+      const { url } = await api.post('/subscriptions/portal');
+      if (url) { window.location.assign(url); return; }
+    } catch (err) {
+      toast.error('Erreur', msg(err.code));
+      throw err;
+    } finally {
+      setSubBusy(false);
+    }
   };
 
   // Horloge basse fréquence : garde le statut « en cours » à jour sans recharger.
@@ -218,25 +236,25 @@ export default function MemberDashboard() {
 
   // Retour depuis Stripe Checkout.
   useEffect(() => {
-    const status = searchParams.get('reservation');
+    const status = searchParams.get('reservation') || searchParams.get('payment');
     if (!status) return;
     if (status === 'success') {
-      setFeedback({ type: 'ok', text: 'Paiement reçu ! Votre réservation apparaît dès sa confirmation (quelques secondes).' });
+      toast.celebrate('Paiement reçu !', 'Votre réservation apparaît dès sa confirmation (quelques secondes).');
       load().catch(() => {});
-      searchParams.delete('reservation'); setSearchParams(searchParams, { replace: true });
+    } else if (status === 'cancel') {
+      toast.warn('Paiement annulé', 'Aucun montant n’a été débité et la réservation n’a pas été prise.');
     }
-    if (status === 'cancel') {
-      setFeedback({ type: 'error', text: 'Paiement annulé. Aucun montant n’a été débité et la réservation n’a pas été prise.' });
-      searchParams.delete('reservation'); setSearchParams(searchParams, { replace: true });
-    }
-  }, [searchParams, setSearchParams, load]);
+    searchParams.delete('reservation');
+    searchParams.delete('payment');
+    setSearchParams(searchParams, { replace: true });
+  }, [searchParams, setSearchParams, load, toast]);
 
   // Retour depuis le Checkout d'ABONNEMENT.
   useEffect(() => {
-    const status = searchParams.get('abonnement');
+    const status = searchParams.get('abonnement') || searchParams.get('sub');
     if (!status) return;
     if (status === 'success') {
-      setFeedback({ type: 'ok', text: 'Abonnement activé ! Il apparaît ici dès sa confirmation (quelques secondes).' });
+      toast.celebrate('Abonnement activé !', 'Il apparaît ici dès sa confirmation (quelques secondes).');
       // Recharge le profil (tier) + le résumé d'abonnement, à cadence décroissante
       // le temps que le webhook mette la base à jour.
       let tries = 0;
@@ -255,10 +273,13 @@ export default function MemberDashboard() {
       }
     }
     if (status === 'cancel') {
-      setFeedback({ type: 'error', text: "Souscription annulée - aucun montant n'a été prélevé." });
+      toast.warn('Souscription annulée', "Aucun montant n'a été prélevé.");
     }
-    searchParams.delete('abonnement'); searchParams.delete('session_id'); setSearchParams(searchParams, { replace: true });
-  }, [searchParams, setSearchParams, refreshUser, loadSub]);
+    searchParams.delete('abonnement');
+    searchParams.delete('sub');
+    searchParams.delete('session_id');
+    setSearchParams(searchParams, { replace: true });
+  }, [searchParams, setSearchParams, refreshUser, loadSub, toast]);
 
   const { current, next, upcoming, past } = useMemo(() => {
     const confirmed = reservations.filter((r) => r.status === 'confirmed');
@@ -279,19 +300,22 @@ export default function MemberDashboard() {
   const [cancelBusy, setCancelBusy] = useState(false);
   const cancel = async (id) => {
     if (cancelBusy) return;
-    setFeedback(null);
     setCancelBusy(true);
     try {
       const r = await api.del(`/reservations/${id}`);
-      setFeedback({
-        type: 'ok',
-        text: r.refunded
-          ? `Réservation annulée - un remboursement de ${eur(r.amount)} vous sera effectué sous quelques jours.`
-          : 'Réservation annulée - hors délai, pas de remboursement.',
-      });
+      toast.ok(
+        'Réservation annulée',
+        r.refunded
+          ? `Un remboursement de ${eur(r.amount)} vous sera effectué sous quelques jours.`
+          : 'Hors délai, pas de remboursement.',
+      );
       load().catch(() => {});
-    } catch (err) { setFeedback({ type: 'error', text: msg(err.code) }); }
-    finally { setCancelBusy(false); setConfirming(null); }
+    } catch (err) {
+      toast.error('Erreur', msg(err.code));
+    } finally {
+      setCancelBusy(false);
+      setConfirming(null);
+    }
   };
 
   if (loading) return <p className="muted">Chargement…</p>;
@@ -306,8 +330,6 @@ export default function MemberDashboard() {
         </div>
         <Link to="/reserver"><button>＋ Réserver un espace</button></Link>
       </div>
-
-      {feedback && <div className={`alert ${feedback.type === 'ok' ? 'ok' : 'error'}`}>{feedback.text}</div>}
 
       {/* Paiement en cours de traitement (webhook Stripe pas encore arrivé) */}
       {processing.length > 0 && (

@@ -1,5 +1,7 @@
 import { useEffect, useState, useCallback } from 'react';
 import { api, msg } from '../api.js';
+import ActionButton from '../components/ActionButton.jsx';
+import { useToast } from '../components/Toast.jsx';
 import { IconRefresh, IconSearch, IconTrash } from '../components/Icons.jsx';
 
 const TYPE_LABELS = {
@@ -31,12 +33,12 @@ function fmtDate(iso) {
 }
 
 export default function AdminTrash() {
+  const { toast } = useToast();
   const [items, setItems] = useState([]);
   const [type, setType] = useState('all');
   const [q, setQ] = useState('');
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState(null);
-  const [feedback, setFeedback] = useState(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -48,69 +50,72 @@ export default function AdminTrash() {
       const res = await api.get(`/admin/trash${qs ? `?${qs}` : ''}`);
       setItems(res.items || []);
     } catch (err) {
-      setFeedback({ type: 'error', text: msg(err.code, err.serverMessage) });
+      toast.error('Chargement impossible', msg(err.code, err.serverMessage));
+      throw err;
     } finally {
       setLoading(false);
     }
-  }, [type, q]);
+  }, [type, q, toast]);
 
   useEffect(() => {
-    load();
+    load().catch(() => {});
   }, [load]);
 
   const restore = async (item) => {
-    setFeedback(null);
     setBusyId(item.id);
     try {
       const res = await api.post(`/admin/trash/${item.id}/restore`);
-      let text = `« ${item.label} » restauré avec succès.`;
+      const details = [];
       if (res.entity_type === 'reservation' && res.codes) {
-        const parts = [];
-        if (res.codes.wifi) parts.push('Wi-Fi régénéré');
-        if (res.codes.access) parts.push('PIN porte régénéré');
-        if (parts.length) text += ` (${parts.join(', ')})`;
+        if (res.codes.wifi) details.push('Wi-Fi régénéré');
+        if (res.codes.access) details.push('PIN porte régénéré');
       }
+      toast.ok('Élément restauré', `« ${item.label} »${details.length ? ` (${details.join(', ')})` : ''}`);
       if (Array.isArray(res.warnings) && res.warnings.length > 0) {
-        text += ` Attention : ${res.warnings.join(' · ')}`;
+        toast.warn('Attention', res.warnings.join(' · '));
       }
-      setFeedback({ type: 'ok', text });
       setItems((prev) => prev.filter((x) => x.id !== item.id));
     } catch (err) {
-      setFeedback({ type: 'error', text: msg(err.code, err.details || err.serverMessage) });
+      toast.error('Restauration impossible', msg(err.code, err.details || err.serverMessage));
+      throw err;
     } finally {
       setBusyId(null);
     }
   };
 
-  const removeForever = async (item) => {
+  const removeForever = (item) => {
     if (!window.confirm(`Supprimer définitivement « ${item.label} » ? Cette action est irréversible.`)) return;
-    setFeedback(null);
-    setBusyId(item.id);
-    try {
-      await api.del(`/admin/trash/${item.id}`);
-      setItems((prev) => prev.filter((x) => x.id !== item.id));
-      setFeedback({ type: 'ok', text: `« ${item.label} » supprimé définitivement.` });
-    } catch (err) {
-      setFeedback({ type: 'error', text: msg(err.code, err.serverMessage) });
-    } finally {
-      setBusyId(null);
-    }
+    return (async () => {
+      setBusyId(item.id);
+      try {
+        await api.del(`/admin/trash/${item.id}`);
+        setItems((prev) => prev.filter((x) => x.id !== item.id));
+        toast.ok('Supprimé définitivement', `« ${item.label} » a été supprimé.`);
+      } catch (err) {
+        toast.error('Suppression impossible', msg(err.code, err.serverMessage));
+        throw err;
+      } finally {
+        setBusyId(null);
+      }
+    })();
   };
 
-  const emptyAll = async () => {
+  const emptyAll = () => {
     if (!items.length) return;
     if (!window.confirm(`Vider définitivement toute la corbeille (${items.length} élément(s)) ?`)) return;
-    setFeedback(null);
-    setLoading(true);
-    try {
-      await api.del('/admin/trash');
-      setItems([]);
-      setFeedback({ type: 'ok', text: 'La corbeille a été vidée.' });
-    } catch (err) {
-      setFeedback({ type: 'error', text: msg(err.code, err.serverMessage) });
-    } finally {
-      setLoading(false);
-    }
+    return (async () => {
+      setLoading(true);
+      try {
+        await api.del('/admin/trash');
+        setItems([]);
+        toast.ok('Corbeille vidée');
+      } catch (err) {
+        toast.error('Vidage impossible', msg(err.code, err.serverMessage));
+        throw err;
+      } finally {
+        setLoading(false);
+      }
+    })();
   };
 
   return (
@@ -123,22 +128,16 @@ export default function AdminTrash() {
           </p>
         </div>
         <div className="crm-header-actions">
-          <button type="button" className="outline" onClick={load} disabled={loading}>
+          <ActionButton className="outline" onClick={load} disabled={loading} loadingLabel="Actualisation…" successLabel="Actualisé">
             <IconRefresh size={15} /> Actualiser
-          </button>
+          </ActionButton>
           {items.length > 0 && (
-            <button type="button" className="danger" onClick={emptyAll} disabled={loading}>
+            <ActionButton className="danger" onClick={emptyAll} disabled={loading} loadingLabel="Vidage…" successLabel="Vidée !">
               <IconTrash size={15} /> Vider la corbeille
-            </button>
+            </ActionButton>
           )}
         </div>
       </div>
-
-      {feedback && (
-        <div className={`alert ${feedback.type === 'ok' ? 'ok' : 'error'}`} style={{ marginBottom: 16 }}>
-          {feedback.text}
-        </div>
-      )}
 
       <div className="card crm-toolbar">
         <div className="crm-toolbar-row">
@@ -215,23 +214,25 @@ export default function AdminTrash() {
                       </td>
                       <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
                         <div style={{ display: 'inline-flex', gap: 8 }}>
-                          <button
-                            type="button"
+                          <ActionButton
                             className="small"
                             onClick={() => restore(item)}
                             disabled={isBusy}
+                            loadingLabel="…"
+                            successLabel="Restauré !"
                           >
-                            {isBusy ? '…' : 'Restaurer'}
-                          </button>
-                          <button
-                            type="button"
+                            Restaurer
+                          </ActionButton>
+                          <ActionButton
                             className="ghost small"
                             style={{ color: 'var(--red)', border: '1px solid rgba(190, 18, 60, 0.25)' }}
                             onClick={() => removeForever(item)}
                             disabled={isBusy}
+                            loadingLabel="…"
+                            successLabel="Supprimé"
                           >
                             Supprimer
-                          </button>
+                          </ActionButton>
                         </div>
                       </td>
                     </tr>

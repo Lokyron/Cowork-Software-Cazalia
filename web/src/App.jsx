@@ -42,6 +42,7 @@ import AdminTrash from './pages/AdminTrash.jsx';
 import AdminUpdate from './pages/AdminUpdate.jsx';
 import NotFound from './pages/NotFound.jsx';
 import { RouteSeo } from './components/Seo.jsx';
+import { ToastProvider } from './components/Toast.jsx';
 
 // Barre de navigation de l'application (utilisateur connecté).
 function Nav() {
@@ -172,7 +173,7 @@ export default function App() {
   }
 
   return (
-    <>
+    <ToastProvider>
       <Background />
       {!isPublic && !isAdminRoute && <Nav />}
       {!isPublic && user && user.role !== 'admin' && user.email_verified === false && location.pathname !== '/verifier-email' && <EmailVerifyBanner />}
@@ -218,6 +219,6 @@ export default function App() {
       {user && user.profile_completed === false && !['/cgu', '/cgv'].includes(location.pathname) && <CompleteProfileModal />}
       <CookieBanner />
       <HelpBubble />
-    </>
+    </ToastProvider>
   );
 }

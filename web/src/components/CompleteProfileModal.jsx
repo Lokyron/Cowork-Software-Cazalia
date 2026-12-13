@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../auth.jsx';
 import { msg } from '../api.js';
+import { useToast } from './Toast.jsx';
+import ActionButton, { useActionState } from './ActionButton.jsx';
 
 const Req = () => <span className="req-star" aria-hidden="true">*</span>;
 
@@ -12,13 +14,13 @@ const Req = () => <span className="req-star" aria-hidden="true">*</span>;
  */
 export default function CompleteProfileModal() {
   const { user, completeProfile, logout } = useAuth();
+  const { toast } = useToast();
+  const act = useActionState();
   const [firstName, setFirstName] = useState(user?.first_name || '');
   const [lastName, setLastName] = useState(user?.last_name || '');
   const [phone, setPhone] = useState(user?.phone || '');
   const [billingAddress, setBillingAddress] = useState(user?.billing_address || '');
   const [cguAccepted, setCguAccepted] = useState(Boolean(user?.cgu_accepted));
-  const [error, setError] = useState(null);
-  const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     if (!user) return;
@@ -37,24 +39,23 @@ export default function CompleteProfileModal() {
 
   const submit = async (e) => {
     e.preventDefault();
-    setError(null);
     if (needsCgu && !cguAccepted) {
-      setError(msg('CGU_NON_ACCEPTEES'));
+      toast.error('CGU requises', msg('CGU_NON_ACCEPTEES'));
       return;
     }
-    setBusy(true);
     try {
-      await completeProfile({
-        first_name: firstName.trim(),
-        last_name: lastName.trim(),
-        phone: phone.trim(),
-        billing_address: billingAddress.trim(),
-        cgu_accepted: cguAccepted,
-      });
+      await act.run(async () => {
+        await completeProfile({
+          first_name: firstName.trim(),
+          last_name: lastName.trim(),
+          phone: phone.trim(),
+          billing_address: billingAddress.trim(),
+          cgu_accepted: cguAccepted,
+        });
+      }, { celebrate: true });
+      toast.celebrate('Profil complété !', 'Votre espace Cazalia est maintenant activé.');
     } catch (err) {
-      setError(msg(err.code, err.serverMessage));
-    } finally {
-      setBusy(false);
+      toast.error('Erreur', msg(err.code, err.serverMessage));
     }
   };
 
@@ -130,15 +131,13 @@ export default function CompleteProfileModal() {
             </label>
           )}
 
-          {error && <div className="alert error">{error}</div>}
-
           <div className="flex-between" style={{ marginTop: 16, gap: 12 }}>
-            <button type="button" className="ghost" onClick={logout} disabled={busy}>
+            <button type="button" className="ghost" onClick={logout} disabled={act.state === 'loading'}>
               Déconnexion
             </button>
-            <button type="submit" disabled={busy}>
-              {busy ? 'Enregistrement…' : 'Valider et accéder à mon espace'}
-            </button>
+            <ActionButton type="submit" actionState={act.state} celebrate loadingLabel="Enregistrement…" successLabel="Activé !">
+              Valider et accéder à mon espace
+            </ActionButton>
           </div>
         </form>
       </div>

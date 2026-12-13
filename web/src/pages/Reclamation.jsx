@@ -4,6 +4,8 @@ import { api, msg } from '../api.js';
 import { useAuth } from '../auth.jsx';
 import { fmtDateTime } from '../time.js';
 import BackLink from '../components/BackLink.jsx';
+import { useToast } from '../components/Toast.jsx';
+import ActionButton, { useActionState } from '../components/ActionButton.jsx';
 
 const KINDS = [
   ['annulation', 'Annulation de réservation'],
@@ -15,6 +17,8 @@ const KINDS = [
 // C. conso.). Envoie vers POST /api/claims : trace en base + e-mail à la gérante.
 export default function Reclamation() {
   const { user } = useAuth();
+  const { toast } = useToast();
+  const act = useActionState();
   const [searchParams] = useSearchParams();
   const initialRef = searchParams.get('ref') || '';
   const [fn = '', ...rest] = (user?.display_name || '').trim().split(' ');
@@ -26,8 +30,6 @@ export default function Reclamation() {
     reservation_ref: initialRef, kind: 'annulation', message: '', website: '',
   });
   const [myReservations, setMyReservations] = useState([]);
-  const [error, setError] = useState(null);
-  const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
 
   useEffect(() => {
@@ -41,25 +43,27 @@ export default function Reclamation() {
 
   const submit = async (e) => {
     e.preventDefault();
-    setError(null);
-    if (form.message.trim().length < 10) { setError('Merci de détailler votre demande (au moins 10 caractères).'); return; }
-    setBusy(true);
+    if (form.message.trim().length < 10) {
+      toast.error('Message trop court', 'Merci de détailler votre demande (au moins 10 caractères).');
+      return;
+    }
     try {
-      await api.post('/claims', {
-        first_name: form.first_name,
-        last_name: form.last_name,
-        email: form.email,
-        phone: form.phone,
-        reservation_ref: form.reservation_ref || null,
-        kind: form.kind,
-        message: form.message,
-        website: form.website, // honeypot (doit rester vide)
+      await act.run(async () => {
+        await api.post('/claims', {
+          first_name: form.first_name,
+          last_name: form.last_name,
+          email: form.email,
+          phone: form.phone,
+          reservation_ref: form.reservation_ref || null,
+          kind: form.kind,
+          message: form.message,
+          website: form.website, // honeypot (doit rester vide)
+        });
       });
+      toast.ok('Réclamation envoyée', 'Nous avons bien reçu votre demande et reviendrons vers vous dans les meilleurs délais.');
       setDone(true);
     } catch (err) {
-      setError(msg(err.code));
-    } finally {
-      setBusy(false);
+      toast.error('Envoi impossible', msg(err.code));
     }
   };
 
@@ -182,10 +186,9 @@ export default function Reclamation() {
           <Link to="/cgu#confidentialite">CGU &amp; confidentialité</Link>).
         </p>
 
-        {error && <div className="alert error">{error}</div>}
-        <button type="submit" disabled={busy} style={{ width: '100%' }}>
-          {busy ? '…' : 'Envoyer ma réclamation'}
-        </button>
+        <ActionButton type="submit" actionState={act.state} loadingLabel="Envoi…" successLabel="Envoyée !" style={{ width: '100%' }}>
+          Envoyer ma réclamation
+        </ActionButton>
       </form>
 
       <p className="muted" style={{ marginTop: 24 }}>

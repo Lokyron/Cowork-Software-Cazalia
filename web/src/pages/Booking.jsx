@@ -6,15 +6,25 @@ import { ResendVerification } from '../components/EmailVerifyBanner.jsx';
 import { useCart } from '../cart.jsx';
 import CartBuilder from '../components/CartBuilder.jsx';
 import ReservationNotice from '../components/ReservationNotice.jsx';
+import { useToast } from '../components/Toast.jsx';
 
 // Parcours de réservation client = panier multi-espaces (verrous 10 min + paiement crédits groupé).
 export default function Booking() {
   const navigate = useNavigate();
   const { refresh: refreshCart } = useCart();
   const { user } = useAuth();
+  const { toast } = useToast();
   // Adresse e-mail non confirmée : le serveur refuse toute réservation (EMAIL_NON_VERIFIE).
   const blocked = user?.role !== 'admin' && user?.email_verified === false;
   const [done, setDone] = useState(null);
+
+  const handleDone = (res) => {
+    setDone(res);
+    toast.celebrate(
+      `${res.count} réservation${res.count > 1 ? 's' : ''} confirmée${res.count > 1 ? 's' : ''} !`,
+      'Le code Wi-Fi et les consignes sont disponibles sur votre espace.',
+    );
+  };
 
   // Garde l'icône panier du header en phase avec les ajouts/retraits faits ici.
   const adapter = useMemo(() => ({
@@ -59,7 +69,7 @@ export default function Booking() {
           </div>
         </div>
       ) : (
-        <CartBuilder adapter={adapter} blocked={blocked} onDone={setDone} />
+        <CartBuilder adapter={adapter} blocked={blocked} onDone={handleDone} />
       )}
     </div>
   );

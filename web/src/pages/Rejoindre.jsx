@@ -5,6 +5,8 @@ import { msg } from '../api.js';
 import PasswordInput from '../components/PasswordInput.jsx';
 import BackLink from '../components/BackLink.jsx';
 import { checkPassword, PASSWORD_RULE } from '../password.js';
+import { useToast } from '../components/Toast.jsx';
+import ActionButton, { useActionState } from '../components/ActionButton.jsx';
 
 const ACTIVITIES = [
   ['independant', 'Indépendant·e / freelance'],
@@ -21,12 +23,12 @@ const PROMO_CODE = 'JOURNEE-CAZALIA';
 export default function Rejoindre() {
   const { register } = useAuth();
   const navigate = useNavigate();
+  const { toast } = useToast();
+  const act = useActionState();
   const [form, setForm] = useState({
     first_name: '', last_name: '', email: '', phone: '', billing_address: '', activity: '',
     password: '', password2: '', optin: false, website: '',
   });
-  const [error, setError] = useState(null);
-  const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
   const [copied, setCopied] = useState(false);
 
@@ -35,32 +37,31 @@ export default function Rejoindre() {
 
   const submit = async (e) => {
     e.preventDefault();
-    setError(null);
     // Contrôle local du mot de passe avant l'appel réseau (le serveur applique
     // la même politique et reste seul juge).
     const faiblesse = checkPassword(form.password);
-    if (faiblesse) { setError(faiblesse); return; }
-    if (form.password !== form.password2) { setError('Les deux mots de passe ne correspondent pas.'); return; }
-    setBusy(true);
+    if (faiblesse) { toast.error('Mot de passe invalide', faiblesse); return; }
+    if (form.password !== form.password2) { toast.error('Erreur', 'Les deux mots de passe ne correspondent pas.'); return; }
     try {
-      await register({
-        first_name: form.first_name,
-        last_name: form.last_name,
-        email: form.email,
-        phone: form.phone,
-        billing_address: form.billing_address.trim(),
-        password: form.password,
-        activity: form.activity || null,
-        // La création de compte vaut acceptation des CGU (mention affichée sous
-        // le bouton). La case cochable ne pilote que l'opt-in marketing.
-        cgu_accepted: true,
-        notify_marketing: form.optin,
-      });
+      await act.run(async () => {
+        await register({
+          first_name: form.first_name,
+          last_name: form.last_name,
+          email: form.email,
+          phone: form.phone,
+          billing_address: form.billing_address.trim(),
+          password: form.password,
+          activity: form.activity || null,
+          // La création de compte vaut acceptation des CGU (mention affichée sous
+          // le bouton). La case cochable ne pilote que l'opt-in marketing.
+          cgu_accepted: true,
+          notify_marketing: form.optin,
+        });
+      }, { celebrate: true });
+      toast.celebrate('Bienvenue chez Cazalia !', 'Votre compte est créé. Profitez de votre journée découverte offerte !');
       setDone(true); // register a connecté l'utilisateur (session posée) → vue confirmation
     } catch (err) {
-      setError(msg(err.code));
-    } finally {
-      setBusy(false);
+      toast.error('Inscription impossible', msg(err.code));
     }
   };
 
@@ -68,6 +69,7 @@ export default function Rejoindre() {
     try {
       await navigator.clipboard.writeText(PROMO_CODE);
       setCopied(true);
+      toast.ok('Code copié !', PROMO_CODE);
       setTimeout(() => setCopied(false), 1600);
     } catch { /* presse-papier indisponible : on ignore */ }
   };
@@ -213,10 +215,9 @@ export default function Rejoindre() {
             données ne sont jamais transmises à des tiers.
           </p>
 
-          {error && <div className="alert error">{error}</div>}
-          <button type="submit" disabled={busy} style={{ width: '100%' }}>
-            {busy ? '…' : 'Je profite'}
-          </button>
+          <ActionButton type="submit" actionState={act.state} celebrate loadingLabel="Création…" successLabel="Compte créé !" style={{ width: '100%' }}>
+            Je profite
+          </ActionButton>
         </form>
       </div>
     </div>

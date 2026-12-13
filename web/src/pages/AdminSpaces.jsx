@@ -1,6 +1,8 @@
 import { useEffect, useState, useCallback, useRef, useMemo } from 'react';
 import { api, msg } from '../api.js';
 import { prepareImage } from '../lib/image.js';
+import ActionButton, { useActionState } from '../components/ActionButton.jsx';
+import { useToast } from '../components/Toast.jsx';
 import {
   IconBuilding,
   IconPlus,
@@ -62,27 +64,29 @@ const FILTER_PILLS = [
 ];
 
 export default function AdminSpaces() {
+  const { toast } = useToast();
   const [spaces, setSpaces] = useState([]);
   const [loading, setLoading] = useState(true);
   const [form, setForm] = useState(EMPTY);
   const [editingId, setEditingId] = useState(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [categoryFilter, setCategoryFilter] = useState('ALL');
-  const [feedback, setFeedback] = useState(null);
+  const saveAct = useActionState();
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
       const r = await api.get('/admin/spaces');
       setSpaces(r.spaces || []);
-    } catch {
-      setFeedback({ type: 'error', text: 'Impossible de charger les espaces.' });
+    } catch (err) {
+      toast.error('Chargement impossible', 'Impossible de charger les espaces.');
+      throw err;
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [toast]);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { load().catch(() => {}); }, [load]);
 
   const set = (k) => (e) => {
     const v = e.target.type === 'checkbox' ? e.target.checked : e.target.value;
@@ -147,7 +151,6 @@ export default function AdminSpaces() {
 
   const submit = async (e) => {
     e.preventDefault();
-    setFeedback(null);
     const payload = {
       ...form,
       capacity: Number(form.capacity),
@@ -158,13 +161,15 @@ export default function AdminSpaces() {
       price_day: form.price_day,
     };
     try {
-      if (editingId) await api.put(`/admin/spaces/${editingId}`, payload);
-      else await api.post('/admin/spaces', payload);
-      reset();
-      await load();
-      setFeedback({ type: 'ok', text: 'Espace enregistré.' });
+      await saveAct.run(async () => {
+        if (editingId) await api.put(`/admin/spaces/${editingId}`, payload);
+        else await api.post('/admin/spaces', payload);
+        reset();
+        await load();
+        toast.ok(editingId ? 'Espace mis à jour' : 'Espace créé');
+      });
     } catch {
-      setFeedback({ type: 'error', text: "Échec de l'enregistrement." });
+      toast.error("Échec de l'enregistrement");
     }
   };
 
@@ -206,20 +211,14 @@ export default function AdminSpaces() {
           </p>
         </div>
         <div className="crm-header-actions">
-          <button type="button" className="btn outline" onClick={load} disabled={loading}>
+          <ActionButton className="btn outline" onClick={load} disabled={loading} loadingLabel="Actualisation…" successLabel="Actualisé">
             <IconRefresh size={15} /> Actualiser
-          </button>
+          </ActionButton>
           <button type="button" className="btn" onClick={openNew}>
             <IconPlus size={15} /> Nouvel espace
           </button>
         </div>
       </div>
-
-      {feedback && (
-        <div className={`alert ${feedback.type === 'ok' ? 'ok' : 'error'}`} style={{ marginBottom: 16 }}>
-          {feedback.text}
-        </div>
-      )}
 
       <div className="crm-kpi-grid">
         <div className="crm-kpi-card">
@@ -495,7 +494,7 @@ export default function AdminSpaces() {
                 <SpacePhotoField
                   photo={form.photo}
                   onChange={(photo) => setForm((f) => ({ ...f, photo }))}
-                  onError={(text) => setFeedback({ type: 'error', text })}
+                  onError={(text) => toast.error('Envoi impossible', text)}
                 />
 
                 <div className="field">
@@ -521,7 +520,9 @@ export default function AdminSpaces() {
 
               <div className="crm-drawer-foot">
                 <button type="button" className="btn outline" onClick={reset}>Annuler</button>
-                <button type="submit" className="btn">{editingId ? 'Enregistrer' : 'Créer'}</button>
+                <ActionButton type="submit" className="btn" actionState={saveAct.state} successLabel="Enregistré !">
+                  {editingId ? 'Enregistrer' : 'Créer'}
+                </ActionButton>
               </div>
             </form>
           </div>

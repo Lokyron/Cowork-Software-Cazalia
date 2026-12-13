@@ -1,5 +1,7 @@
 import { useEffect, useState, useCallback, useMemo } from 'react';
 import { api, msg } from '../api.js';
+import ActionButton from '../components/ActionButton.jsx';
+import { useToast } from '../components/Toast.jsx';
 import {
   IconCheckCircle,
   IconDownload,
@@ -52,6 +54,7 @@ function StatusBadge({ status }) {
 }
 
 export default function AdminProspects() {
+  const { toast } = useToast();
   const [prospects, setProspects] = useState([]);
   const [counts, setCounts] = useState({ total: 0 });
   const [query, setQuery] = useState('');
@@ -59,10 +62,14 @@ export default function AdminProspects() {
   const [openId, setOpenId] = useState(null);
 
   const load = useCallback(async () => {
-    const r = await api.get('/admin/prospects');
-    setProspects(r.prospects);
-    setCounts(r.counts);
-  }, []);
+    try {
+      const r = await api.get('/admin/prospects');
+      setProspects(r.prospects);
+      setCounts(r.counts);
+    } catch (err) {
+      toast.error('Chargement impossible', msg(err.code));
+    }
+  }, [toast]);
   useEffect(() => { load(); }, [load]);
 
   const filtered = useMemo(() => {
@@ -228,45 +235,47 @@ export default function AdminProspects() {
 }
 
 function ProspectDetail({ prospect, onClose, onChanged, onDeleted }) {
+  const { toast } = useToast();
   const [status, setStatus] = useState(prospect.status);
   const [note, setNote] = useState(prospect.note || '');
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(null);
-  const [flash, setFlash] = useState(null);
   const [confirmDel, setConfirmDel] = useState(false);
 
   const changeStatus = async (next) => {
     setStatus(next);
-    setError(null);
     try {
       await api.patch(`/admin/prospects/${prospect.id}`, { status: next });
+      toast.ok('Statut mis à jour', STATUS_LABEL[next] || next);
       onChanged();
     } catch (err) {
-      setError(msg(err.code));
+      toast.error('Mise à jour impossible', msg(err.code));
     }
   };
 
   const saveNote = async () => {
-    setBusy(true); setError(null); setFlash(null);
+    setBusy(true);
     try {
       await api.patch(`/admin/prospects/${prospect.id}`, { note });
-      setFlash('Note enregistrée.');
+      toast.ok('Note enregistrée');
       onChanged();
     } catch (err) {
-      setError(msg(err.code));
+      toast.error('Enregistrement impossible', msg(err.code));
+      throw err;
     } finally {
       setBusy(false);
     }
   };
 
   const remove = async () => {
-    setBusy(true); setError(null);
+    setBusy(true);
     try {
       await api.del(`/admin/prospects/${prospect.id}`);
+      toast.ok('Prospect supprimé');
       onDeleted();
     } catch (err) {
-      setError(msg(err.code));
+      toast.error('Suppression impossible', msg(err.code));
       setBusy(false);
+      throw err;
     }
   };
 
@@ -304,22 +313,19 @@ function ProspectDetail({ prospect, onClose, onChanged, onDeleted }) {
           <textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Ex. : à rappeler après le 15, intéressé par une salle privative…" />
         </div>
 
-        {error && <div className="alert error">{error}</div>}
-        {flash && <div className="alert ok">{flash}</div>}
-
         <div className="flex-between" style={{ marginTop: 6 }}>
           {confirmDel ? (
-            <button type="button" className="danger small" disabled={busy} onClick={remove}>
-              <IconTrash size={14} /> {busy ? '…' : 'Confirmer la suppression'}
-            </button>
+            <ActionButton className="danger small" disabled={busy} onClick={remove} loadingLabel="…" successLabel="Supprimé !">
+              <IconTrash size={14} /> Confirmer la suppression
+            </ActionButton>
           ) : (
             <button type="button" className="outline small" onClick={() => setConfirmDel(true)}>
               <IconTrash size={14} /> Supprimer
             </button>
           )}
-          <button type="button" disabled={busy} onClick={saveNote}>
-            <IconCheckCircle size={15} /> {busy ? '…' : 'Enregistrer la note'}
-          </button>
+          <ActionButton disabled={busy} onClick={saveNote} loadingLabel="…" successLabel="Note enregistrée !">
+            <IconCheckCircle size={15} /> Enregistrer la note
+          </ActionButton>
         </div>
       </div>
     </div>

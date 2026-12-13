@@ -8,6 +8,8 @@ import PublicHeader from '../components/PublicHeader.jsx';
 import ReservationNotice from '../components/ReservationNotice.jsx';
 import { fmtDate } from '../time.js';
 import { CONFIDENTIELLE, bureauForfaitsLabel, eurc, ponctuelColumns, ponctuelFrom, samediNote } from '../vitrine-tarifs.js';
+import { useToast } from '../components/Toast.jsx';
+import ActionButton from '../components/ActionButton.jsx';
 
 // Les montants viennent de GET /api/pricing, c'est-à-dire de la source de vérité
 // du moteur de facturation (config.pricing). Ces valeurs ne servent que de repli
@@ -85,6 +87,7 @@ function previewAmountCents(preview) {
 export default function Pricing() {
   const { user, refresh } = useAuth();
   const navigate = useNavigate();
+  const { toast } = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
   const [devis, setDevis] = useState(false);
   const [busyTier, setBusyTier] = useState(null);
@@ -93,7 +96,6 @@ export default function Pricing() {
   const [subscribeModal, setSubscribeModal] = useState(null); // { plan }
   const [cgvAccepted, setCgvAccepted] = useState(false);
   const [confirmBusy, setConfirmBusy] = useState(false);
-  const [feedback, setFeedback] = useState(null);
   const [tarifs, setTarifs] = useState(DEFAULTS);
   // Univers affiché via le sélecteur segmenté. Vue par défaut : l'abonnement.
   const [tab, setTab] = useState('abonnement');
@@ -107,10 +109,10 @@ export default function Pricing() {
   // Retour d'un Checkout d'abonnement annulé.
   useEffect(() => {
     if (searchParams.get('abonnement') === 'cancel') {
-      setFeedback({ type: 'error', text: "Souscription annulée - aucun montant n'a été prélevé." });
+      toast.warn('Souscription annulée', "Aucun montant n'a été prélevé.");
       searchParams.delete('abonnement'); setSearchParams(searchParams, { replace: true });
     }
-  }, [searchParams, setSearchParams]);
+  }, [searchParams, setSearchParams, toast]);
 
   const hasActiveSub = Boolean(user && (user.subscription_status === 'active' || user.subscription_status === 'past_due'));
   const currentTier = hasActiveSub ? user.subscription_tier : null;
@@ -118,7 +120,6 @@ export default function Pricing() {
   const pendingTier = hasActiveSub ? user.subscription_pending_tier : null;
 
   const subscribe = (plan) => {
-    setFeedback(null);
     // Non connecté : on mémorise l'intention et on envoie vers la connexion ;
     // l'espace client reprend la souscription à l'arrivée.
     if (!user) {
@@ -139,15 +140,15 @@ export default function Pricing() {
       const { url } = await api.post('/subscriptions/checkout', { tier });
       if (url) { window.location.assign(url); return; }
     } catch (err) {
-      setFeedback({ type: 'error', text: err.serverMessage || msg(err.code) });
+      toast.error('Erreur', err.serverMessage || msg(err.code));
       setBusyTier(null);
       setConfirmBusy(false);
       setSubscribeModal(null);
+      throw err;
     }
   };
 
   const openChangeModal = async (plan) => {
-    setFeedback(null);
     const isUpgrade = TIER_RANK[plan.tier] > TIER_RANK[currentTier];
     if (isUpgrade) {
       setBusyTier(plan.tier);
@@ -155,7 +156,7 @@ export default function Pricing() {
         const preview = await api.get(`/subscriptions/preview-change?tier=${encodeURIComponent(plan.tier)}`);
         setChangeModal({ mode: 'upgrade', plan, preview });
       } catch (err) {
-        setFeedback({ type: 'error', text: err.serverMessage || msg(err.code) });
+        toast.error('Erreur', err.serverMessage || msg(err.code));
       } finally {
         setBusyTier(null);
       }
@@ -167,7 +168,6 @@ export default function Pricing() {
   const confirmPlanChange = async () => {
     if (!changeModal) return;
     setConfirmBusy(true);
-    setFeedback(null);
     try {
       const res = await api.post('/subscriptions/change', { tier: changeModal.plan.tier });
       if (res?.payment_url) {
@@ -178,14 +178,14 @@ export default function Pricing() {
       const targetName = changeModal.plan.name;
       const mode = changeModal.mode;
       setChangeModal(null);
-      setFeedback({
-        type: 'ok',
-        text: mode === 'upgrade'
-          ? `Votre abonnement est désormais passé à la formule ${targetName}.`
-          : `Passage vers ${targetName} programmé pour la prochaine facturation.`,
-      });
+      if (mode === 'upgrade') {
+        toast.celebrate(`Formule ${targetName} activée !`, `Votre abonnement est désormais passé à la formule ${targetName}.`);
+      } else {
+        toast.ok(`Passage vers ${targetName} programmé`, 'Changement effectif à la prochaine facturation.');
+      }
     } catch (err) {
-      setFeedback({ type: 'error', text: err.serverMessage || msg(err.code) });
+      toast.error('Erreur', err.serverMessage || msg(err.code));
+      throw err;
     } finally {
       setConfirmBusy(false);
     }
@@ -193,13 +193,13 @@ export default function Pricing() {
 
   const cancelPendingChange = async () => {
     setCancelingPending(true);
-    setFeedback(null);
     try {
       await api.del('/subscriptions/pending-change');
       await refresh();
-      setFeedback({ type: 'ok', text: 'Changement de formule programmé annulé.' });
+      toast.ok('Changement annulé', 'Le changement de formule programmé a été annulé.');
     } catch (err) {
-      setFeedback({ type: 'error', text: err.serverMessage || msg(err.code) });
+      toast.error('Erreur', err.serverMessage || msg(err.code));
+      throw err;
     } finally {
       setCancelingPending(false);
     }
@@ -223,8 +223,6 @@ export default function Pricing() {
           Choisissez l'abonnement mensuel qui vous ressemble, ou réservez ponctuellement sans engagement.
         </p>
       </div>
-
-      {feedback && <div className={`alert ${feedback.type === 'ok' ? 'ok' : 'error'}`} style={{ maxWidth: 720, margin: '0 auto 16px' }}>{feedback.text}</div>}
 
       {/* ── Sélecteur segmenté « slidable » (surligné glissant) ───────────── */}
       <div className="tarif-seg" role="tablist" aria-label="Type d'offre">
@@ -253,14 +251,16 @@ export default function Pricing() {
             <strong>{user.current_period_end ? fmtDate(user.current_period_end) : 'prochaine facturation'}</strong>
             {' '}— vos avantages actuels restent actifs jusque-là.
           </span>
-          <button
+          <ActionButton
             type="button"
             className="outline"
             disabled={cancelingPending}
             onClick={cancelPendingChange}
+            loadingLabel="Annulation…"
+            successLabel="Annulé !"
           >
-            {cancelingPending ? '…' : 'Annuler le changement'}
-          </button>
+            Annuler le changement
+          </ActionButton>
         </div>
       )}
       {isAdminSub && (
@@ -468,17 +468,18 @@ export default function Pricing() {
               >
                 Annuler
               </button>
-              <button
+              <ActionButton
                 type="button"
                 disabled={confirmBusy}
                 onClick={confirmPlanChange}
+                celebrate={changeModal.mode === 'upgrade'}
+                loadingLabel="Validation…"
+                successLabel="Confirmé !"
               >
-                {confirmBusy
-                  ? '…'
-                  : changeModal.mode === 'upgrade'
-                    ? "Confirmer l'upgrade"
-                    : 'Confirmer le downgrade'}
-              </button>
+                {changeModal.mode === 'upgrade'
+                  ? "Confirmer l'upgrade"
+                  : 'Confirmer le downgrade'}
+              </ActionButton>
             </div>
           </div>
         </div>
@@ -523,13 +524,15 @@ export default function Pricing() {
               >
                 Annuler
               </button>
-              <button
+              <ActionButton
                 type="button"
                 disabled={confirmBusy || !cgvAccepted}
                 onClick={confirmSubscribe}
+                loadingLabel="Redirection…"
+                successLabel="Redirection…"
               >
-                {confirmBusy ? 'Redirection…' : 'Continuer vers le paiement'}
-              </button>
+                Continuer vers le paiement
+              </ActionButton>
             </div>
           </div>
         </div>

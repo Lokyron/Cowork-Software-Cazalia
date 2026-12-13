@@ -1,30 +1,32 @@
 import { useState } from 'react';
 import { api, msg } from '../api.js';
+import ActionButton, { useActionState } from './ActionButton.jsx';
+import { useToast } from './Toast.jsx';
 
 // Création d'un compte membre par l'admin (mot de passe par défaut + changement forcé).
 export default function CreateMemberModal({ onClose, onCreated }) {
+  const { toast } = useToast();
   const [form, setForm] = useState({ first_name: '', last_name: '', email: '', phone: '', billing_address: '', role: 'member' });
   const [created, setCreated] = useState(null); // { user, default_password }
-  const [feedback, setFeedback] = useState(null);
-  const [busy, setBusy] = useState(false);
+  const createAct = useActionState();
 
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
 
   const submit = async (e) => {
     e.preventDefault();
-    setFeedback(null);
     if (!form.first_name.trim() || !form.last_name.trim() || !form.email.trim() || !form.phone.trim() || !form.billing_address.trim()) {
-      return setFeedback({ type: 'error', text: 'Tous les champs sont obligatoires.' });
+      toast.error('Champs manquants', 'Tous les champs sont obligatoires.');
+      return;
     }
-    setBusy(true);
     try {
-      const res = await api.post('/admin/users', form);
-      setCreated(res);
-      onCreated?.(res.user);
+      await createAct.run(async () => {
+        const res = await api.post('/admin/users', form);
+        setCreated(res);
+        onCreated?.(res.user);
+        toast.ok('Compte créé', res.user.display_name);
+      });
     } catch (err) {
-      setFeedback({ type: 'error', text: msg(err.code) });
-    } finally {
-      setBusy(false);
+      toast.error('Création impossible', msg(err.code));
     }
   };
 
@@ -50,7 +52,6 @@ export default function CreateMemberModal({ onClose, onCreated }) {
           </>
         ) : (
           <>
-            {feedback && <div className={`alert ${feedback.type === 'ok' ? 'ok' : 'error'}`}>{feedback.text}</div>}
             <form onSubmit={submit}>
               <div className="row">
                 <div className="field"><label>Prénom</label><input value={form.first_name} onChange={set('first_name')} required /></div>
@@ -81,7 +82,9 @@ export default function CreateMemberModal({ onClose, onCreated }) {
                 Un mot de passe provisoire sera attribué automatiquement ; l'utilisateur devra le changer à sa première connexion.
               </p>
               <div style={{ display: 'flex', gap: 8 }}>
-                <button type="submit" disabled={busy}>{busy ? '…' : 'Créer le compte'}</button>
+                <ActionButton type="submit" actionState={createAct.state} loadingLabel="Création…" successLabel="Créé !" errorLabel="Échec">
+                  Créer le compte
+                </ActionButton>
                 <button type="button" className="outline" onClick={onClose}>Annuler</button>
               </div>
             </form>
