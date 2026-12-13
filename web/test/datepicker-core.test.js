@@ -2,7 +2,7 @@
 //   cd web && npm test
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseFR, fmtFR, longLabel, weekday, daysIn, dayInfo, formuleOf } from '../src/datePickerCore.js';
+import { parseFR, fmtFR, longLabel, weekday, daysIn, dayInfo, formuleOf, gridMonths } from '../src/datePickerCore.js';
 
 test('parseFR : dates valides, invalides, inexistantes', () => {
   assert.equal(parseFR('01/03/2026'), '2026-03-01');
@@ -95,4 +95,11 @@ test('formuleOf : la formule du calendrier de déplacement est celle de la rése
   for (const tarif_type of [null, undefined, 'heure', 'semaine']) {
     assert.deepEqual(formuleOf({ tarif_type, start_at: '2026-12-09T07:30:00.000Z' }), { tarifType: 'heure', slot: undefined });
   }
+});
+
+test('gridMonths : inclut le mois affiché et les mois voisins visibles dans la grille 6×7', () => {
+  // Décembre 2026 : le 1er est mardi -> 30 nov. (lundi) au 10 janv. 2027 (dimanche)
+  assert.deepEqual(gridMonths(2026, 11), ['2026-12', '2026-11', '2027-01']);
+  // Juin 2026 : le 1er est lundi -> pas de mois précédent, déborde sur juillet
+  assert.deepEqual(gridMonths(2026, 5), ['2026-06', '2026-07']);
 });
