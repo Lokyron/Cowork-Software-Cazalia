@@ -213,7 +213,7 @@ export async function declareWebhook({ apiKey, url, marker = 'cazalia-delivrabil
 // ── Contacts / listes (synchronisation newsletter) ───────────────────────────
 
 /**
- * Crée ou met à jour un contact et l'ajoute à une (ou des) liste(s) Brevo.
+ * Crée ou met à jour un contact et l'ajoute éventuellement à une (ou des) liste(s) Brevo.
  * `updateEnabled: true` rend l'appel idempotent : un contact déjà présent est
  * mis à jour (attributs + appartenance aux listes) plutôt que de provoquer une
  * erreur « contact already exists ».
@@ -227,9 +227,13 @@ export async function declareWebhook({ apiKey, url, marker = 'cazalia-delivrabil
  * @throws {Error} Si Brevo refuse l'opération.
  */
 export async function upsertContact({ apiKey, email, attributes = {}, listIds = [] }) {
+  const body = { email, attributes, updateEnabled: true };
+  // N'inclure `listIds` que lorsqu'au moins une liste est fournie, afin de
+  // permettre la synchronisation vers Brevo Contacts sans liste cible.
+  if (Array.isArray(listIds) && listIds.length > 0) body.listIds = listIds;
   return call(apiKey, '/contacts', {
     method: 'POST',
-    body: { email, attributes, listIds, updateEnabled: true },
+    body,
   });
 }
 

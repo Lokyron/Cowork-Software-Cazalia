@@ -154,15 +154,17 @@ emailsRouter.post('/brevo/webhook', async (req, res) => {
 });
 
 /**
- * POST /api/admin/email/newsletter/sync - resynchronise tous les membres vers la
- * liste newsletter Brevo (opt-in ajoutés, opt-out retirés).
+ * POST /api/admin/email/newsletter/sync - resynchronise tous les utilisateurs vers
+ * Brevo Contacts (et les listes contacts / newsletter selon leur opt-in).
  *
- * @returns 200 `{ok, total, subscribed, synced, failed}` · 400 `NEWSLETTER_NON_CONFIGUREE`
+ * @returns 200 `{ok, total, subscribed, synced, failed}` · 400 `BREVO_NON_CONFIGURE`
  */
 emailsRouter.post('/newsletter/sync', async (_req, res) => {
   try {
     const r = await syncAllMembers();
-    if (r.reason === 'NEWSLETTER_NON_CONFIGUREE') return res.status(400).json({ error: r.reason });
+    if (r.reason === 'BREVO_NON_CONFIGURE' || r.reason === 'NEWSLETTER_NON_CONFIGUREE') {
+      return res.status(400).json({ error: r.reason });
+    }
     res.json({ ok: true, total: r.total, subscribed: r.subscribed, synced: r.ok, failed: r.failed });
   } catch (err) { sendBusinessError(res, err); }
 });

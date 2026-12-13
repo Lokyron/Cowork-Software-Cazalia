@@ -331,6 +331,12 @@ export default function AdminMemberDetail() {
                     : <span className="badge red">E-mail non vérifié</span>
                 )}
                 {m.totp_enabled && <span className="badge grey">2FA active</span>}
+                <span className={`badge ${m.notify_marketing ? 'green' : 'grey'}`}>
+                  {m.notify_marketing ? 'Newsletter : Acceptée' : 'Newsletter : Refusée'}
+                </span>
+                <span className={`badge ${m.notify_booking ? 'green' : 'grey'}`}>
+                  {m.notify_booking ? 'E-mails réservation : Activés' : 'E-mails réservation : Désactivés'}
+                </span>
               </h1>
               <div className="crm-client-meta">
                 <CopyableMeta Icon={IconMail} value={m.email} title="l’e-mail" />
