@@ -184,6 +184,7 @@ function ProviderSection({ settings, setSettings, flash }) {
   const [m, setM] = useState({ ...mail });
   const [apiKey, setApiKey] = useState('');
   const [listId, setListId] = useState(brevo.newsletter_list_id ?? ''); // liste newsletter Brevo
+  const [contactsListId, setContactsListId] = useState(brevo.contacts_list_id ?? ''); // liste contacts globale Brevo
   const [webhook, setWebhook] = useState(null); // URL affichée une seule fois
   const [busy, setBusy] = useState(false);
   const set = (k) => (e) => setF((c) => ({ ...c, [k]: e.target.value }));
@@ -194,6 +195,10 @@ function ProviderSection({ settings, setSettings, flash }) {
   const apply = (r) => {
     setSettings((c) => ({ ...c, ...r, arrival: c.arrival, variables: c.variables }));
     setF({ ...r.smtp, pass: '' }); setM({ ...r.mail }); setApiKey('');
+    if (r.brevo) {
+      setListId(r.brevo.newsletter_list_id ?? '');
+      setContactsListId(r.brevo.contacts_list_id ?? '');
+    }
   };
 
   const save = async () => {
@@ -204,6 +209,7 @@ function ProviderSection({ settings, setSettings, flash }) {
       const brevoBody = {};
       if (apiKey.trim()) brevoBody.api_key = apiKey.trim();
       brevoBody.newsletter_list_id = listId === '' ? null : Number(listId);
+      brevoBody.contacts_list_id = contactsListId === '' ? null : Number(contactsListId);
       body.brevo = brevoBody;
       apply(await api.put('/admin/email/settings', body));
       flash('ok', 'Configuration enregistrée.');
@@ -223,7 +229,7 @@ function ProviderSection({ settings, setSettings, flash }) {
     setBusy(true);
     try {
       const r = await api.post('/admin/email/newsletter/sync', {});
-      flash('ok', `Newsletter synchronisée : ${r.synced}/${r.total} membres traités (${r.subscribed} abonnés)${r.failed ? `, ${r.failed} en échec` : ''}.`);
+      flash('ok', `Contacts & newsletter synchronisés : ${r.synced}/${r.total} membres traités (${r.subscribed} abonnés)${r.failed ? `, ${r.failed} en échec` : ''}.`);
     } catch (err) { flash('error', msg(err.code)); } finally { setBusy(false); }
   };
 
@@ -287,6 +293,12 @@ function ProviderSection({ settings, setSettings, flash }) {
           )}
           <div className="row" style={{ marginTop: 12 }}>
             <div className="field">
+              <label>ID de la liste contacts globale Brevo (optionnel){' '}
+                {brevo.contacts_list_id && <span className="muted">(actuelle : {brevo.contacts_list_id})</span>}
+              </label>
+              <input type="number" min="1" value={contactsListId} onChange={(e) => setContactsListId(e.target.value)} placeholder="ex. 2" />
+            </div>
+            <div className="field">
               <label>ID de la liste newsletter Brevo{' '}
                 {brevo.newsletter_list_id && <span className="muted">(actuelle : {brevo.newsletter_list_id})</span>}
               </label>
@@ -294,12 +306,14 @@ function ProviderSection({ settings, setSettings, flash }) {
             </div>
           </div>
           <p className="muted" style={{ fontSize: 12, marginTop: 0 }}>
-            Liste Brevo où sont ajoutés les inscrits à la newsletter (opt-in « Mon compte » et page publique).
-            Son identifiant se trouve dans Brevo → Contacts → Listes.
+            <strong>Liste contacts globale (optionnelle) :</strong> tous les comptes utilisateurs sont synchronisés dans Brevo Contacts
+            (et ajoutés à cette liste si renseignée) pour les communications liées au compte et à la plateforme (hors marketing).<br />
+            <strong>Liste newsletter :</strong> seuls les membres ayant accepté la newsletter (opt-in « Mon compte » ou page publique)
+            sont ajoutés à cette liste. Les identifiants se trouvent dans Brevo → Contacts → Listes.
           </p>
           <div style={{ marginTop: 8 }}>
-            <button type="button" className="outline" onClick={syncNewsletter} disabled={busy || !brevo.has_api_key || !brevo.newsletter_list_id}>
-              <IconRefresh size={14} /> Synchroniser les abonnés
+            <button type="button" className="outline" onClick={syncNewsletter} disabled={busy || !brevo.has_api_key}>
+              <IconRefresh size={14} /> Synchroniser les contacts &amp; abonnés
             </button>
           </div>
         </>

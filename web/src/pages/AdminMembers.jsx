@@ -106,7 +106,7 @@ export default function AdminMembers() {
 
   const exportCsv = () => {
     const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-    const headers = ['ID', 'Nom', 'Email', 'Téléphone', 'Rôle', 'Email vérifié', '2FA', 'Abonnement', 'Source', 'Réservations', 'Inscription'];
+    const headers = ['ID', 'Nom', 'Email', 'Téléphone', 'Rôle', 'Email vérifié', '2FA', 'Newsletter', 'Abonnement', 'Source', 'Réservations', 'Inscription'];
     const rows = filtered.map((m) => [
       m.id,
       m.display_name,
@@ -115,6 +115,7 @@ export default function AdminMembers() {
       m.role,
       m.email_verified ? 'Oui' : 'Non',
       m.totp_enabled ? 'Oui' : 'Non',
+      m.notify_marketing ? 'Oui' : 'Non',
       TIER_LABELS[m.subscription_tier] || 'Aucun',
       m.subscription_source || 'none',
       m.reservation_count || 0,
@@ -309,15 +310,20 @@ export default function AdminMembers() {
                       </div>
                     </td>
                     <td>
-                      {m.role === 'admin' ? (
-                        <span className="badge grey">Administrateur</span>
-                      ) : !m.email_verified ? (
-                        <span className="badge red">E-mail à vérifier</span>
-                      ) : m.totp_enabled ? (
-                        <span className="badge green">Vérifié · 2FA</span>
-                      ) : (
-                        <span className="badge green">Vérifié</span>
-                      )}
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                        {m.role === 'admin' ? (
+                          <span className="badge grey">Administrateur</span>
+                        ) : !m.email_verified ? (
+                          <span className="badge red">E-mail à vérifier</span>
+                        ) : m.totp_enabled ? (
+                          <span className="badge green">Vérifié · 2FA</span>
+                        ) : (
+                          <span className="badge green">Vérifié</span>
+                        )}
+                        <span className={`badge ${m.notify_marketing ? 'green' : 'grey'}`}>
+                          {m.notify_marketing ? 'Newsletter : Oui' : 'Newsletter : Non'}
+                        </span>
+                      </div>
                     </td>
                     <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }} onClick={(e) => e.stopPropagation()}>
                       <button type="button" className="outline small" onClick={() => navigate(`/admin/membres/${m.id}`)}>

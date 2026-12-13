@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { syncContact } from '../lib/newsletter.js';
+import { getBrevo } from '../lib/settings.js';
 import { rateLimit } from '../security.js';
 
 export const newsletterRouter = Router();
@@ -13,7 +14,7 @@ const subscribeLimiter = rateLimit({ windowMs: 10 * 60 * 1000, max: 6 });
  *
  * Aucun compte requis. Protections : champ piège (`website`) et limitation de
  * débit. Le consentement est obligatoire (RGPD). Le contact est ajouté à la
- * liste Brevo configurée en admin.
+ * liste newsletter Brevo configurée en admin.
  *
  * @returns 201 `{ok:true}` · 400 `EMAIL_INVALIDE`/`CONSENTEMENT_REQUIS`
  *          · 503 `NEWSLETTER_INDISPONIBLE` (Brevo/liste non configurés) · 429 `TROP_DE_TENTATIVES`
@@ -29,8 +30,13 @@ newsletterRouter.post('/newsletter/subscribe', subscribeLimiter, async (req, res
   if (!EMAIL_RE.test(email) || email.length > 160) return res.status(400).json({ error: 'EMAIL_INVALIDE' });
   if (!consent) return res.status(400).json({ error: 'CONSENTEMENT_REQUIS' });
 
-  const r = await syncContact({ email, subscribed: true, firstName });
-  if (!r.synced && r.reason === 'NEWSLETTER_NON_CONFIGUREE') {
+  const { configured, newsletterListId } = getBrevo();
+  if (!configured || !newsletterListId) {
+    return res.status(503).json({ error: 'NEWSLETTER_INDISPONIBLE' });
+  }
+
+  const r = await syncContact({ email, subscribed: true, firstName, includeContactsList: false });
+  if (!r.synced && (r.reason === 'BREVO_NON_CONFIGURE' || r.reason === 'NEWSLETTER_NON_CONFIGUREE')) {
     return res.status(503).json({ error: 'NEWSLETTER_INDISPONIBLE' });
   }
   // Autres échecs Brevo : best-effort, on confirme quand même au visiteur (l'échec

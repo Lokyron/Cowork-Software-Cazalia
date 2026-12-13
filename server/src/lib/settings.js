@@ -185,20 +185,28 @@ export function setMail(b) {
 }
 
 // ── Brevo ────────────────────────────────────────────────────────────────────
+// Normalise un identifiant de liste Brevo facultatif (entier strictement positif ou null).
+function parseOptionalListId(v) {
+  if (v === null || v === undefined || v === '' || typeof v === 'boolean') return null;
+  const n = Math.trunc(Number(v));
+  return Number.isInteger(n) && n > 0 ? n : null;
+}
+
 /**
  * Configuration Brevo effective, secrets DÉCHIFFRÉS.
  *
  * ⚠️ Usage strictement INTERNE (appels à l'API, vérification du webhook) : la
  * vue destinée à l'interface est `getBrevoPublic`.
  *
- * @returns {{apiKey: string, webhookToken: string, configured: boolean}}
+ * @returns {{apiKey: string, webhookToken: string, newsletterListId: number|null, contactsListId: number|null, configured: boolean}}
  */
 export function getBrevo() {
   const s = getSetting('brevo', {}) || {};
   const apiKey = s.api_key_enc ? decryptSecret(s.api_key_enc) : (config.brevo.apiKey ?? '');
   const webhookToken = s.webhook_token_enc ? decryptSecret(s.webhook_token_enc) : (config.brevo.webhookToken ?? '');
-  const newsletterListId = Number.isInteger(s.newsletter_list_id) ? s.newsletter_list_id : null;
-  return { apiKey, webhookToken, newsletterListId, configured: Boolean(apiKey) };
+  const newsletterListId = parseOptionalListId(s.newsletter_list_id);
+  const contactsListId = parseOptionalListId(s.contacts_list_id);
+  return { apiKey, webhookToken, newsletterListId, contactsListId, configured: Boolean(apiKey) };
 }
 
 /**
@@ -206,7 +214,7 @@ export function getBrevo() {
  * La clé d'API et le jeton de webhook ne quittent jamais le serveur - le jeton
  * n'est montré qu'une seule fois, à sa génération (cf. `rotateBrevoWebhookToken`).
  *
- * @returns {{has_api_key: boolean, has_webhook_token: boolean, configured: boolean}}
+ * @returns {{has_api_key: boolean, has_webhook_token: boolean, newsletter_list_id: number|null, contacts_list_id: number|null, configured: boolean}}
  */
 export function getBrevoPublic() {
   const c = getBrevo();
@@ -214,6 +222,7 @@ export function getBrevoPublic() {
     has_api_key: Boolean(c.apiKey),
     has_webhook_token: Boolean(c.webhookToken),
     newsletter_list_id: c.newsletterListId,
+    contacts_list_id: c.contactsListId,
     configured: c.configured,
   };
 }
@@ -227,18 +236,18 @@ export function getBrevoPublic() {
  * @returns {object} Vue publique après mise à jour.
  */
 export function setBrevo(b) {
+  const src = b || {};
   const cur = getSetting('brevo', {}) || {};
   const next = {
     api_key_enc: cur.api_key_enc || null,
     webhook_token_enc: cur.webhook_token_enc || null,
-    newsletter_list_id: cur.newsletter_list_id ?? null,
+    newsletter_list_id: parseOptionalListId(cur.newsletter_list_id),
+    contacts_list_id: parseOptionalListId(cur.contacts_list_id),
   };
-  if (b.api_key != null && b.api_key !== '') next.api_key_enc = encryptSecret(String(b.api_key).trim());
-  if (b.clear_api_key) next.api_key_enc = null;
-  if (b.newsletter_list_id !== undefined) {
-    const n = Math.trunc(Number(b.newsletter_list_id));
-    next.newsletter_list_id = Number.isInteger(n) && n > 0 ? n : null;
-  }
+  if (src.api_key != null && src.api_key !== '') next.api_key_enc = encryptSecret(String(src.api_key).trim());
+  if (src.clear_api_key) next.api_key_enc = null;
+  if (src.newsletter_list_id !== undefined) next.newsletter_list_id = parseOptionalListId(src.newsletter_list_id);
+  if (src.contacts_list_id !== undefined) next.contacts_list_id = parseOptionalListId(src.contacts_list_id);
   setSetting('brevo', next);
   return getBrevoPublic();
 }

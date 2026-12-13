@@ -59,6 +59,7 @@ import {
   exportCsv,
 } from '../lib/prospects.js';
 import { listPromos, createPromo, updatePromo, deletePromo } from '../lib/promos.js';
+import { syncUser } from '../lib/newsletter.js';
 
 export const adminRouter = Router();
 
@@ -276,7 +277,7 @@ adminRouter.get('/members', (_req, res) => {
   const users = db
     .prepare(
       `SELECT id, email, display_name, first_name, last_name, phone, role, created_at,
-              email_verified, totp_enabled, open_space_quota_used,
+              email_verified, totp_enabled, notify_booking, notify_marketing, open_space_quota_used,
               subscription_tier, subscription_status, subscription_source,
               subscription_admin_note, current_period_end,
               (SELECT COUNT(*) FROM reservations r WHERE r.user_id = users.id) AS reservation_count,
@@ -290,6 +291,8 @@ adminRouter.get('/members', (_req, res) => {
         ...m,
         email_verified: !!m.email_verified,
         totp_enabled: !!m.totp_enabled,
+        notify_booking: !!m.notify_booking,
+        notify_marketing: !!m.notify_marketing,
         open_space_quota_used: Number(m.open_space_quota_used) || 0,
         reservation_count: Number(m.reservation_count) || 0,
       };
@@ -400,7 +403,7 @@ adminRouter.get('/members/:id', (req, res) => {
   const raw = db
     .prepare(
       `SELECT id, email, display_name, first_name, last_name, phone, billing_address, discovery_source, company_name, vat_number, role, created_at, email_verified,
-              totp_enabled, subscription_tier, subscription_status, subscription_source, subscription_admin_note,
+              totp_enabled, notify_booking, notify_marketing, subscription_tier, subscription_status, subscription_source, subscription_admin_note,
               current_period_start, current_period_end, open_space_quota_used,
               subscription_cancel_at_period_end, stripe_subscription_id
          FROM users WHERE id = ?`
@@ -424,6 +427,8 @@ adminRouter.get('/members/:id', (req, res) => {
       ...safeMember,
       email_verified: !!member.email_verified,
       totp_enabled: !!member.totp_enabled,
+      notify_booking: !!member.notify_booking,
+      notify_marketing: !!member.notify_marketing,
       subscription_cancel_at_period_end: !!member.subscription_cancel_at_period_end,
       open_space_quota_used: Number(member.open_space_quota_used) || 0,
     },
@@ -449,6 +454,8 @@ adminRouter.post('/users', (req, res) => {
     securityEvent('admin_compte_cree', {
       adminId: req.user.id, cibleId: result.user.id, role: result.user.role, ip: req.ip,
     });
+    // Synchronisation Brevo (contact + listes configurées) : best-effort, hors réponse.
+    syncUser(result.user.id).catch(() => {});
     res.status(201).json(result);
   } catch (err) {
     sendBusinessError(res, err);
@@ -466,6 +473,8 @@ adminRouter.put('/users/:id', (req, res) => {
         adminId: req.user.id, cibleId, avant: before.role, apres: user.role, ip: req.ip,
       });
     }
+    // Synchronisation Brevo (attributs et e-mail à jour) : best-effort, hors réponse.
+    syncUser(user.id).catch(() => {});
     res.json({ user });
   } catch (err) {
     sendBusinessError(res, err);

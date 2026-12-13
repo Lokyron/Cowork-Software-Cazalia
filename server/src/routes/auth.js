@@ -245,6 +245,8 @@ authRouter.post('/register', registerLimiter, (req, res) => {
     // Lien de vérification d'adresse : best-effort, l'inscription réussit quoi qu'il arrive.
     // (Le compte est connecté et navigue normalement ; seules les réservations attendent.)
     sendVerificationLink(req, user.id).catch(() => {});
+    // Synchronisation Brevo (contact + liste newsletter éventuelle) : best-effort, hors réponse.
+    syncUser(user.id).catch(() => {});
     return res.status(201).json({ user: { ...user, email_verified: false } });
   } catch (err) {
     return sendBusinessError(res, err, 500);

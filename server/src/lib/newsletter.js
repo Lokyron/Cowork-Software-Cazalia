@@ -1,10 +1,13 @@
-// Synchronisation de la newsletter avec Brevo (liste de contacts).
+// Synchronisation des contacts et de la newsletter avec Brevo (logique à deux niveaux).
 //
-// L'opt-in newsletter d'un membre est porté par `users.notify_marketing`. Cette
-// couche reflète cet état (et les inscriptions publiques) dans une LISTE Brevo
-// configurée en admin (`brevo.newsletter_list_id`) :
-//   • opt-in  → crée/met à jour le contact et l'ajoute à la liste ;
-//   • opt-out → retire le contact de la liste (le contact Brevo subsiste).
+//  1. Niveau 1 (tous les comptes utilisateurs) : chaque utilisateur est créé/mis à
+//     jour dans Brevo Contacts (`PRENOM`, `NOM`) et ajouté à la liste contacts
+//     globale éventuelle (`brevo.contacts_list_id`).
+//  2. Niveau 2 (marketing / `users.notify_marketing`) : si `brevo.newsletter_list_id`
+//     est configuré :
+//     • opt-in  → inclus dans la liste newsletter ;
+//     • opt-out → retiré de la liste newsletter (tout en restant dans Brevo Contacts
+//       et `contacts_list_id`).
 //
 // Tout est BEST-EFFORT : une panne Brevo ne doit jamais faire échouer une
 // mise à jour de profil ou une inscription. Les échecs sont journalisés.
@@ -16,44 +19,61 @@ import * as brevo from './brevo.js';
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /**
- * Reflète l'état d'abonnement d'une adresse dans la liste Brevo.
+ * Synchronise un contact dans Brevo (Contacts + listes selon opt-in et configuration).
  *
  * @param {object} p
  * @param {string} p.email Adresse du contact.
- * @param {boolean} p.subscribed `true` = ajouter à la liste ; `false` = retirer.
+ * @param {boolean} p.subscribed `true` = abonné à la newsletter ; `false` = désinscrit.
  * @param {string} [p.firstName] Prénom (attribut Brevo PRENOM).
  * @param {string} [p.lastName] Nom (attribut Brevo NOM).
+ * @param {boolean} [p.includeContactsList=true] Inclut `contacts_list_id` (faux pour une inscription publique seule).
  * @returns {Promise<{synced: boolean, reason?: string}>}
  */
-export async function syncContact({ email, subscribed, firstName = '', lastName = '' }) {
+export async function syncContact({ email, subscribed, firstName = '', lastName = '', includeContactsList = true }) {
   const addr = String(email || '').trim().toLowerCase();
   if (!EMAIL_RE.test(addr)) return { synced: false, reason: 'EMAIL_INVALIDE' };
-  const { apiKey, newsletterListId, configured } = getBrevo();
-  if (!configured || !newsletterListId) return { synced: false, reason: 'NEWSLETTER_NON_CONFIGUREE' };
+  const { apiKey, newsletterListId, contactsListId, configured } = getBrevo();
+  if (!configured) return { synced: false, reason: 'BREVO_NON_CONFIGURE' };
+
+  const listIds = [];
+  if (includeContactsList && contactsListId) listIds.push(contactsListId);
+  if (subscribed && newsletterListId && !listIds.includes(newsletterListId)) {
+    listIds.push(newsletterListId);
+  }
+
   try {
-    if (subscribed) {
-      await brevo.upsertContact({
-        apiKey, email: addr, listIds: [newsletterListId],
-        attributes: { PRENOM: firstName || '', NOM: lastName || '' },
-      });
-    } else {
-      await brevo.removeContactFromList({ apiKey, email: addr, listId: newsletterListId });
-    }
-    return { synced: true };
+    await brevo.upsertContact({
+      apiKey,
+      email: addr,
+      listIds,
+      attributes: { PRENOM: firstName || '', NOM: lastName || '' },
+    });
   } catch (err) {
-    // Brevo renvoie 400 si l'on retire un contact qui n'est pas dans la liste
-    // (ou inexistant) : ce n'est pas une anomalie pour une désinscription.
-    if (!subscribed && (err.status === 400 || err.status === 404)) return { synced: true };
     console.warn(`[newsletter] sync échec (${addr}) : ${err.message}`);
     return { synced: false, reason: err.message };
   }
+
+  if (!subscribed && newsletterListId) {
+    try {
+      await brevo.removeContactFromList({ apiKey, email: addr, listId: newsletterListId });
+    } catch (err) {
+      // Brevo renvoie 400/404 si l'on retire un contact qui n'est pas dans la
+      // liste (ou inexistant) : ce n'est pas une anomalie pour une désinscription.
+      if (err.status !== 400 && err.status !== 404) {
+        console.warn(`[newsletter] retrait liste newsletter échec (${addr}) : ${err.message}`);
+        return { synced: false, reason: err.message };
+      }
+    }
+  }
+
+  return { synced: true };
 }
 
 /**
- * Synchronise l'abonnement d'un membre d'après son profil courant.
- * Déclenché (sans bloquer) après une mise à jour de profil.
+ * Synchronise un utilisateur d'après son profil courant.
+ * Déclenché (sans bloquer) à l'inscription et après une mise à jour de profil.
  *
- * @param {number} userId Membre concerné.
+ * @param {number} userId Utilisateur concerné.
  * @returns {Promise<{synced: boolean, reason?: string}>}
  */
 export async function syncUser(userId) {
@@ -62,31 +82,36 @@ export async function syncUser(userId) {
   ).get(userId);
   if (!u) return { synced: false, reason: 'UTILISATEUR_INTROUVABLE' };
   return syncContact({
-    email: u.email, subscribed: !!u.notify_marketing,
-    firstName: u.first_name, lastName: u.last_name,
+    email: u.email,
+    subscribed: !!u.notify_marketing,
+    firstName: u.first_name,
+    lastName: u.last_name,
   });
 }
 
 /**
- * Resynchronise TOUS les membres vers la liste Brevo (action admin ponctuelle) :
- * les opt-in sont ajoutés, les opt-out retirés. Séquentiel pour rester sous les
- * limites de l'API.
+ * Resynchronise TOUS les utilisateurs vers Brevo (action admin ponctuelle) :
+ * tous sont créés/mis à jour dans Brevo Contacts (et `contacts_list_id` si
+ * configuré), puis ajoutés ou retirés de `newsletter_list_id` selon leur opt-in.
+ * Séquentiel pour rester sous les limites de l'API.
  *
  * @returns {Promise<{total: number, subscribed: number, ok: number, failed: number, reason?: string}>}
  */
 export async function syncAllMembers() {
-  const { configured, newsletterListId } = getBrevo();
-  if (!configured || !newsletterListId) return { total: 0, subscribed: 0, ok: 0, failed: 0, reason: 'NEWSLETTER_NON_CONFIGUREE' };
+  const { configured } = getBrevo();
+  if (!configured) return { total: 0, subscribed: 0, ok: 0, failed: 0, reason: 'BREVO_NON_CONFIGURE' };
   const rows = db.prepare(
-    `SELECT email, first_name, last_name, notify_marketing FROM users WHERE role = 'member'`
+    `SELECT email, first_name, last_name, notify_marketing FROM users`
   ).all();
   let ok = 0; let failed = 0; let subscribed = 0;
   for (const r of rows) {
     if (r.notify_marketing) subscribed += 1;
     // eslint-disable-next-line no-await-in-loop
     const res = await syncContact({
-      email: r.email, subscribed: !!r.notify_marketing,
-      firstName: r.first_name, lastName: r.last_name,
+      email: r.email,
+      subscribed: !!r.notify_marketing,
+      firstName: r.first_name,
+      lastName: r.last_name,
     });
     if (res.synced) ok += 1; else failed += 1;
   }

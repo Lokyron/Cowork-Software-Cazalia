@@ -102,6 +102,25 @@ test('le jeton de webhook est stocké chiffré et relisible une seule fois', () 
   assert.equal(settings.getBrevo().webhookToken, next);
 });
 
+test('contacts_list_id et newsletter_list_id sont validés et conservés dans les réglages Brevo', () => {
+  settings.setBrevo({ api_key: 'xkeysib-listes', contacts_list_id: 12, newsletter_list_id: 34 });
+  assert.equal(settings.getBrevo().contactsListId, 12);
+  assert.equal(settings.getBrevo().newsletterListId, 34);
+  assert.equal(settings.getBrevoPublic().contacts_list_id, 12);
+  assert.equal(settings.getBrevoPublic().newsletter_list_id, 34);
+
+  // `undefined` conserve les listes existantes ; valeurs invalides ou null effacent.
+  settings.setBrevo({ api_key: '' });
+  assert.equal(settings.getBrevo().contactsListId, 12);
+  settings.setBrevo({ contacts_list_id: 0, newsletter_list_id: 'abc' });
+  assert.equal(settings.getBrevo().contactsListId, null);
+  assert.equal(settings.getBrevo().newsletterListId, null);
+  settings.setBrevo({ contacts_list_id: '7' });
+  assert.equal(settings.getBrevo().contactsListId, 7);
+  settings.setBrevo({ contacts_list_id: null });
+  assert.equal(settings.getBrevoPublic().contacts_list_id, null);
+});
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Bascule de fournisseur
 // ─────────────────────────────────────────────────────────────────────────────
