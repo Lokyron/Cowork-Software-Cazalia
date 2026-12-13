@@ -6,7 +6,7 @@
 // connaître la longueur d'un mois ou le jour de la semaine. Seule exception, `formuleOf`,
 // qui lit l'heure de début d'une réservation en heure de Paris (`time.js`).
 
-import { parisMinutes } from './time.js';
+import { addDaysStr, parisMinutes } from './time.js';
 
 export const MONTHS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
 export const WEEKDAYS = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
@@ -17,6 +17,21 @@ export const parseIso = (s) => { const [y, m, d] = s.split('-').map(Number); ret
 export const daysIn = (y, m) => new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
 export const weekday = (s) => { const p = parseIso(s); return new Date(Date.UTC(p.y, p.m, p.d)).getUTCDay(); }; // 0 = dimanche
 export const fmtFR = (s) => { const p = parseIso(s); return `${pad(p.d)}/${pad(p.m + 1)}/${p.y}`; };
+
+/** Mois `YYYY-MM` présents dans la grille 6×7 d'un mois (mois affiché en premier, puis voisins visibles). */
+export function gridMonths(y, m) {
+  const first = mkIso(y, m, 1);
+  const lead = (weekday(first) + 6) % 7;
+  const start = addDaysStr(first, -lead);
+  const end = addDaysStr(start, 41);
+  const main = `${y}-${pad(m + 1)}`;
+  const res = [main];
+  const prev = start.slice(0, 7);
+  if (prev !== main) res.push(prev);
+  const next = end.slice(0, 7);
+  if (next !== main && next !== prev) res.push(next);
+  return res;
+}
 
 /** `jj/mm/aaaa` -> `YYYY-MM-DD`, ou `null` si ce n'est pas une date qui existe. */
 export function parseFR(t) {

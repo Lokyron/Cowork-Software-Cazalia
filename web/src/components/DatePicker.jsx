@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { api, dataVersion } from '../api.js';
 import { addDaysStr, addMonthsStr, todayStr } from '../time.js';
 import { seatsRemaining } from '../seatsLabel.js';
-import { MONTHS, daysIn, dayInfo, fmtFR, longLabel, mkIso, pad, parseFR, parseIso, weekday } from '../datePickerCore.js';
+import { MONTHS, daysIn, dayInfo, fmtFR, gridMonths, longLabel, mkIso, pad, parseFR, parseIso, weekday } from '../datePickerCore.js';
 
 // Sélecteur de jour maison, en remplacement de <input type="date">.
 //
@@ -157,74 +157,76 @@ export default function DatePicker({ value = '', onChange, min, max, disabled = 
   // requête par ouverture de mois : large marge).
   useEffect(() => {
     if (!open || !queryKey || viewMode !== 'days') return;
-    if (monthKey < winLoKey || monthKey > winHiKey) return;
-    if ((lo && monthKey < lo.slice(0, 7)) || (hi && monthKey > hi.slice(0, 7))) return;
     const same = cache.key === queryKey;
     if (same && cache.unsupported) return;
-    const entry = same ? cache.months[monthKey] : undefined;
-    if (usable(entry) && Date.now() - entry.at < FRESH_MS) return;
-    const flight = `${queryKey}|${monthKey}`;
-    if (inflight.current.has(flight)) return;
-    inflight.current.add(flight);
-    if (same && cache.failed[monthKey]) {
-      setCache((c) => { const failed = { ...c.failed }; delete failed[monthKey]; return { ...c, failed }; });
-    }
-    const qs = new URLSearchParams({ space_id: spaceId, month: monthKey, seats: String(seatsQ), tarif_type: tarifQ });
-    if (slotQ) qs.set('slot', slotQ);
-    if (exclQ) qs.set('exclude_reservation_id', exclQ);
     const base = (c) => (c.key === queryKey ? c : { ...EMPTY_CACHE, key: queryKey });
-    // Version des écritures AU DÉPART de la requête : si le panier bouge pendant le vol,
-    // la réponse arrive déjà périmée et sera redemandée.
-    const version = dataVersion();
-    // « Je ne sais pas » : jamais présenté comme « libre ». Une réponse exploitable déjà
-    // affichée est conservée.
-    const markFailed = () => {
-      setCache((c) => { const b = base(c); return usable(b.months[monthKey]) ? b : { ...b, failed: { ...b.failed, [monthKey]: true } }; });
-      say(MSG_UNAVAILABLE);
-    };
-    let timedOut = false;
-    const timer = setTimeout(() => {
-      timedOut = true;
-      inflight.current.delete(flight); // libère la clé : « Réessayer » doit pouvoir repartir
-      if (keyRef.current === queryKey) markFailed();
-    }, LOAD_TIMEOUT_MS);
-    api.get(`/availability/month?${qs.toString()}`)
-      .then((r) => {
-        if (keyRef.current !== queryKey) return;
-        if (!Array.isArray(r?.days)) throw new Error('REPONSE_INVALIDE');
-        const days = {};
-        for (const d of r.days) {
-          if (d && typeof d.date === 'string' && STATUSES.includes(d.status)) {
-            days[d.date] = { status: d.status, left: Number.isFinite(d.seats_left) ? d.seats_left : null };
+    for (const mk of gridMonths(view.y, view.m)) {
+      if (mk < winLoKey || mk > winHiKey) continue;
+      if ((lo && mk < lo.slice(0, 7)) || (hi && mk > hi.slice(0, 7))) continue;
+      const entry = same ? cache.months[mk] : undefined;
+      if (usable(entry) && Date.now() - entry.at < FRESH_MS) continue;
+      const flight = `${queryKey}|${mk}`;
+      if (inflight.current.has(flight)) continue;
+      inflight.current.add(flight);
+      if (same && cache.failed[mk]) {
+        setCache((c) => { const failed = { ...c.failed }; delete failed[mk]; return { ...c, failed }; });
+      }
+      const qs = new URLSearchParams({ space_id: spaceId, month: mk, seats: String(seatsQ), tarif_type: tarifQ });
+      if (slotQ) qs.set('slot', slotQ);
+      if (exclQ) qs.set('exclude_reservation_id', exclQ);
+      // Version des écritures AU DÉPART de la requête : si le panier bouge pendant le vol,
+      // la réponse arrive déjà périmée et sera redemandée.
+      const version = dataVersion();
+      // « Je ne sais pas » : jamais présenté comme « libre ». Une réponse exploitable déjà
+      // affichée est conservée.
+      const markFailed = () => {
+        setCache((c) => { const b = base(c); return usable(b.months[mk]) ? b : { ...b, failed: { ...b.failed, [mk]: true } }; });
+        if (mk === monthKey) say(MSG_UNAVAILABLE);
+      };
+      let timedOut = false;
+      const timer = setTimeout(() => {
+        timedOut = true;
+        inflight.current.delete(flight); // libère la clé : « Réessayer » doit pouvoir repartir
+        if (keyRef.current === queryKey) markFailed();
+      }, LOAD_TIMEOUT_MS);
+      api.get(`/availability/month?${qs.toString()}`)
+        .then((r) => {
+          if (keyRef.current !== queryKey) return;
+          if (!Array.isArray(r?.days)) throw new Error('REPONSE_INVALIDE');
+          const days = {};
+          for (const d of r.days) {
+            if (d && typeof d.date === 'string' && STATUSES.includes(d.status)) {
+              days[d.date] = { status: d.status, left: Number.isFinite(d.seats_left) ? d.seats_left : null };
+            }
           }
-        }
-        // Réponse tardive après le délai : acceptée (elle efface l'échec affiché).
-        setCache((c) => {
-          const b = base(c);
-          const failed = { ...b.failed }; delete failed[monthKey];
-          return { ...b, exclusive: !!r.exclusive, failed, months: { ...b.months, [monthKey]: { days, at: Date.now(), v: version } } };
+          // Réponse tardive après le délai : acceptée (elle efface l'échec affiché).
+          setCache((c) => {
+            const b = base(c);
+            const failed = { ...b.failed }; delete failed[mk];
+            return { ...b, exclusive: !!r.exclusive, failed, months: { ...b.months, [mk]: { days, at: Date.now(), v: version } } };
+          });
+        })
+        .catch((err) => {
+          if (keyRef.current !== queryKey) return;
+          // Espace sans disponibilités publiques (non réservable en ligne) : calendrier neutre, sans erreur.
+          if (err?.code === 'ESPACE_NON_RESERVABLE' || err?.code === 'ESPACE_INTROUVABLE') {
+            setCache((c) => ({ ...base(c), unsupported: true }));
+            return;
+          }
+          if (!timedOut) markFailed();
+        })
+        .finally(() => {
+          clearTimeout(timer);
+          // Après un délai dépassé la clé a déjà été libérée (et peut appartenir à une
+          // requête plus récente) : on n'y touche pas.
+          if (!timedOut) inflight.current.delete(flight);
         });
-      })
-      .catch((err) => {
-        if (keyRef.current !== queryKey) return;
-        // Espace sans disponibilités publiques (non réservable en ligne) : calendrier neutre, sans erreur.
-        if (err?.code === 'ESPACE_NON_RESERVABLE' || err?.code === 'ESPACE_INTROUVABLE') {
-          setCache((c) => ({ ...base(c), unsupported: true }));
-          return;
-        }
-        if (!timedOut) markFailed();
-      })
-      .finally(() => {
-        clearTimeout(timer);
-        // Après un délai dépassé la clé a déjà été libérée (et peut appartenir à une
-        // requête plus récente) : on n'y touche pas.
-        if (!timedOut) inflight.current.delete(flight);
-      });
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, queryKey, monthKey, viewMode, retry, writes]);
 
   // Ce que l'on sait d'un jour : voir `dayInfo` (datePickerCore.js) pour les quatre états.
-  const dayCtx = (s, inView) => {
+  const dayCtx = (s) => {
     const base = { lo, hi, permissive };
     if (!queryKey) return base;
     const same = cache.key === queryKey;
@@ -236,10 +238,9 @@ export default function DatePicker({ value = '', onChange, min, max, disabled = 
       const rec = m.days[s];
       return rec ? { ...base, state: 'ready', rec, exclusive: cache.exclusive } : { ...base, state: 'unknown' };
     }
-    if (!inView) return { ...base, state: 'unknown' }; // jour d'un mois voisin, non chargé
     return { ...base, state: same && cache.failed[mk] ? 'unknown' : 'loading' };
   };
-  const dayInfoOf = (s, inView = true) => dayInfo(s, dayCtx(s, inView));
+  const dayInfoOf = (s) => dayInfo(s, dayCtx(s));
   const viewState = !queryKey ? 'neutral' : (cache.key === queryKey && cache.unsupported) ? 'neutral'
     : (monthKey < winLoKey || monthKey > winHiKey) ? 'neutral'
     : cache.key === queryKey && usable(cache.months[monthKey]) ? 'ready'
