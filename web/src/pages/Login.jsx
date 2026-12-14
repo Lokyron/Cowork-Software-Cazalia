@@ -24,6 +24,7 @@ export default function Login() {
   const navigate = useNavigate();
   const { toast } = useToast();
   const act = useActionState();
+  const mfaAct = useActionState();
   const [searchParams] = useSearchParams();
   const [googleEnabled, setGoogleEnabled] = useState(false);
   // Arrivée avec une intention d'abonnement (cf. Pricing : sessionStorage
@@ -67,12 +68,14 @@ export default function Login() {
       if (form.password !== form.password2) { toast.error('Erreur', 'Les deux mots de passe ne correspondent pas.'); return; }
       if (!cguAccepted) { toast.error('CGU requises', msg('CGU_NON_ACCEPTEES')); return; }
     }
+    const runner = mfa ? mfaAct : act;
     try {
-      await act.run(async () => {
+      await runner.run(async () => {
         if (mode === 'login') {
           const res = await login(form.email, form.password, mfa ? code : undefined);
           if (res?.mfa_required) {
             setMfa(true);
+            mfaAct.reset();
             toast.info('Vérification requise', "Saisissez le code de votre application d'authentification.");
             return;
           }
@@ -92,7 +95,7 @@ export default function Login() {
     }
   };
 
-  const cancelMfa = () => { setMfa(false); setCode(''); act.reset(); };
+  const cancelMfa = () => { setMfa(false); setCode(''); act.reset(); mfaAct.reset(); };
 
   return (
     <div className="auth-wrap">
@@ -124,7 +127,7 @@ export default function Login() {
                 style={{ letterSpacing: '4px', textAlign: 'center', fontSize: 20 }}
               />
             </div>
-            <ActionButton type="submit" actionState={act.state} loadingLabel="Vérification…" successLabel="Vérifié !" style={{ width: '100%' }}>
+            <ActionButton type="submit" actionState={mfaAct.state} loadingLabel="Vérification…" successLabel="Vérifié !" style={{ width: '100%' }}>
               Vérifier
             </ActionButton>
             <p className="muted" style={{ marginTop: 14, fontSize: 14, textAlign: 'center' }}>
