@@ -524,7 +524,7 @@ export default function GuidedEmailComposer({
             <div style={{ display: 'flex', gap: 6 }}>
               <button
                 type="button"
-                className={previewDevice === 'desktop' ? '' : 'outline'}
+                className={previewDevice === 'desktop' ? 'small' : 'outline small'}
                 style={{ padding: '4px 10px', fontSize: 12 }}
                 onClick={() => setPreviewDevice('desktop')}
               >
@@ -532,7 +532,7 @@ export default function GuidedEmailComposer({
               </button>
               <button
                 type="button"
-                className={previewDevice === 'mobile' ? '' : 'outline'}
+                className={previewDevice === 'mobile' ? 'small' : 'outline small'}
                 style={{ padding: '4px 10px', fontSize: 12 }}
                 onClick={() => setPreviewDevice('mobile')}
               >

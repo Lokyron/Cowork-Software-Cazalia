@@ -1659,3 +1659,285 @@ body.m-admin-active .bg {
   opacity: 0.5;
   cursor: not-allowed;
 }
+
+/* ── Fix desktop/shared button & pill classes inside .m-admin (AdminTrash, GuidedEmailComposer, MemberDetail, DangerDelete, PasswordInput) ── */
+.m-admin button.small {
+  background: var(--m-navy);
+  color: #fff;
+  border: 1px solid transparent;
+  padding: 7px 12px;
+  border-radius: 10px;
+  font-family: var(--m-font);
+  font-size: 12px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.m-admin button.outline {
+  background: var(--m-surface);
+  color: var(--m-navy);
+  border: 1px solid var(--m-line-strong);
+  padding: 9px 14px;
+  border-radius: 12px;
+  font-family: var(--m-font);
+  font-size: 13px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.m-admin button.danger {
+  background: var(--m-red-soft);
+  color: var(--m-red);
+  border: 1px solid rgba(190, 18, 60, 0.25);
+  padding: 9px 14px;
+  border-radius: 12px;
+  font-family: var(--m-font);
+  font-size: 13px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.m-admin button.ghost {
+  background: var(--m-surface-soft);
+  color: var(--m-navy);
+  border: 1px solid var(--m-line);
+  padding: 8px 12px;
+  border-radius: 10px;
+  font-family: var(--m-font);
+  font-size: 12.5px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.m-admin button.ghost.small,
+.m-admin button.danger.small {
+  padding: 6px 11px;
+  font-size: 12px;
+  border-radius: 10px;
+}
+
+.m-admin .crm-pills {
+  display: flex;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+.m-admin button.crm-pill {
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--m-line-strong);
+  background: var(--m-surface);
+  color: var(--m-ink);
+  font-family: var(--m-font);
+  font-size: 12px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.m-admin button.crm-pill.active {
+  background: var(--m-navy);
+  border-color: var(--m-navy);
+  color: #fff;
+  font-weight: 600;
+}
+
+.m-admin .crm-search-box {
+  position: relative;
+  margin-bottom: 10px;
+}
+.m-admin .crm-search-box input {
+  width: 100%;
+  padding: 10px 14px 10px 38px;
+  border-radius: 13px;
+  border: 1px solid var(--m-line-strong);
+  background: var(--m-surface);
+  font-family: var(--m-font);
+  font-size: 13px;
+  color: var(--m-ink);
+}
+.m-admin .crm-search-box svg {
+  position: absolute;
+  left: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--m-muted);
+  pointer-events: none;
+}
+
+.m-admin .ma-tier-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.m-admin button.ma-tier-opt {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 10px 6px;
+  border-radius: 12px;
+  border: 1.5px solid var(--m-line-strong);
+  background: var(--m-surface);
+  color: var(--m-navy);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.m-admin button.ma-tier-opt.selected {
+  border-color: var(--m-accent);
+  background: var(--m-accent-soft);
+  color: var(--m-accent-dark);
+}
+
+.m-admin button.pw-toggle {
+  position: absolute;
+  right: 4px;
+  top: 50%;
+  transform: translateY(-50%) !important;
+  padding: 6px 8px;
+  background: transparent;
+  border: none;
+  color: var(--m-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* ── Fix ClosuresModal, ReservationDetail, CartBuilder & DatePicker buttons inside .modal ── */
+.m-admin .modal input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+.m-admin .modal select,
+.m-admin .modal textarea {
+  background: var(--m-surface);
+  border: 1px solid var(--m-line-strong);
+  border-radius: 11px;
+  color: var(--m-ink);
+}
+
+.m-admin .modal button.crm-tab-btn {
+  background: transparent;
+  color: var(--m-muted);
+  border: none;
+  border-bottom: 2.5px solid transparent;
+  border-radius: 0;
+  padding: 10px 14px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.m-admin .modal button.crm-tab-btn.active {
+  color: var(--m-accent);
+  border-bottom-color: var(--m-accent);
+}
+
+.m-admin .modal .closure-seg {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 12px;
+  background: var(--m-bg-deep);
+  border: 1px solid var(--m-line);
+}
+.m-admin .modal button.closure-seg-btn {
+  background: transparent;
+  color: var(--m-muted);
+  border: none;
+  border-radius: 9px;
+  padding: 8px 10px;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.m-admin .modal button.closure-seg-btn.active {
+  background: var(--m-surface);
+  color: var(--m-navy);
+  box-shadow: var(--m-shadow-sm);
+}
+
+.m-admin .modal button.crm-pill {
+  background: var(--m-surface);
+  color: var(--m-ink);
+  border: 1px solid var(--m-line-strong);
+  border-radius: 999px;
+  padding: 6px 12px;
+  font-size: 12px;
+  font-weight: 500;
+}
+.m-admin .modal button.crm-pill.active {
+  background: var(--m-navy);
+  border-color: var(--m-navy);
+  color: #fff;
+  font-weight: 600;
+}
+
+.m-admin .modal button.closure-email-toggle {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  text-align: left;
+  padding: 11px 13px;
+  border-radius: 12px;
+  background: var(--m-surface);
+  color: var(--m-navy);
+  border: 1px solid var(--m-line-strong);
+}
+.m-admin .modal button.closure-email-toggle.is-active {
+  background: var(--m-accent-soft);
+  border-color: rgba(184, 95, 62, 0.4);
+  color: var(--m-navy);
+}
+.m-admin .modal button.closure-email-toggle .muted {
+  color: var(--m-muted);
+  font-weight: 400;
+}
+
+.m-admin .modal button.closure-recipient-card {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  text-align: left;
+  gap: 10px;
+  padding: 9px 11px;
+  border-radius: 11px;
+  background: var(--m-surface);
+  color: var(--m-ink);
+  border: 1px solid var(--m-line);
+}
+.m-admin .modal button.closure-recipient-card.is-selected {
+  background: var(--m-accent-soft);
+  border-color: rgba(184, 95, 62, 0.4);
+  color: var(--m-ink);
+}
+
+.m-admin .modal button.dp-cal-btn {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--m-navy);
+}
+
+.m-admin .modal button.cart-remove {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border-radius: 999px;
+  background: var(--m-red-soft);
+  color: var(--m-red);
+  border: 1px solid rgba(190, 18, 60, 0.28);
+  flex-shrink: 0;
+}
