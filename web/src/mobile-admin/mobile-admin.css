@@ -37,6 +37,16 @@ body.m-admin-active .bg {
   --m-radius: 18px;
   --m-radius-sm: 12px;
 
+  /* Aliases for .ma-* components */
+  --ma-bg: var(--m-bg);
+  --ma-surface: var(--m-surface);
+  --ma-navy: var(--m-navy);
+  --ma-navy-mid: var(--m-navy-mid);
+  --ma-accent: var(--m-accent);
+  --ma-muted: var(--m-muted);
+  --ma-ink: var(--m-ink);
+  --ma-line: var(--m-line);
+
   position: relative;
   z-index: 1;
   min-height: 100dvh;
@@ -1276,7 +1286,14 @@ body.m-admin-active .bg {
   box-shadow: var(--m-shadow-sm);
   cursor: pointer;
 }
-.m-admin .ma-list-card { display: flex; align-items: center; gap: 12px; }
+.m-admin .ma-list-card {
+  width: 100%;
+  text-align: left;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  overflow: hidden;
+}
 .m-admin .ma-list-card + .ma-list-card,
 .m-admin .ma-arrival-card + .ma-arrival-card { margin-top: 9px; }
 .m-admin .ma-arrival-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
