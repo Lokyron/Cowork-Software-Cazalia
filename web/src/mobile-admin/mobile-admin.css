@@ -1606,3 +1606,56 @@ body.m-admin-active .bg {
   color: #fff;
 }
 .m-admin .update-actions button:disabled { opacity: 0.5; cursor: not-allowed; }
+
+/* ── Restore crisp mobile button styles inside existing desktop modals (ReservationDetail, BookingModal, etc.) ── */
+.m-admin .modal button {
+  background: var(--m-accent);
+  color: #fff;
+  border: 1px solid transparent;
+  padding: 10px 14px;
+  border-radius: 12px;
+  font-family: var(--m-font);
+  font-size: 13px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+}
+.m-admin .modal button.outline {
+  background: var(--m-surface);
+  color: var(--m-navy);
+  border-color: var(--m-line-strong);
+}
+.m-admin .modal button.ghost {
+  background: var(--m-surface-soft);
+  color: var(--m-navy);
+  border-color: var(--m-line);
+  padding: 7px 11px;
+}
+.m-admin .modal button.danger {
+  background: var(--m-red-soft);
+  color: var(--m-red);
+  border-color: rgba(190, 18, 60, 0.25);
+}
+.m-admin .modal button.small {
+  padding: 7px 11px;
+  font-size: 12px;
+  border-radius: 10px;
+}
+.m-admin .modal button.ac-item {
+  width: 100%;
+  justify-content: flex-start;
+  text-align: left;
+  background: var(--m-surface);
+  color: var(--m-ink);
+  border: 1px solid var(--m-line);
+  padding: 9px 12px;
+  border-radius: 10px;
+  font-weight: 500;
+}
+.m-admin .modal button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
