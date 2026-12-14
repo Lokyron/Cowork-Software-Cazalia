@@ -268,7 +268,7 @@ export default function AdminDashboard() {
           <div className="crm-kpi-sub">{k.orders_month} paiement{k.orders_month > 1 ? 's' : ''} · net des remboursements</div>
         </div>
       </div>
-      {/* Tâches à effectuer + Événements du planning */}
+      {/* Prochaines réservations (style Historique) + Événements du planning */}
       {(() => {
         const totalTasks =
           tasks.unqualified_refunds.length +
@@ -276,6 +276,7 @@ export default function AdminDashboard() {
           tasks.open_claims.length;
         const upcomingClosures = tasks.upcoming_closures || [];
         const today = todayStr();
+        const tomorrow = addDaysStr(today, 1);
         const fmtShortDate = (iso) => {
           if (!iso) return '';
           const [y, m, day] = iso.split('-').map(Number);
@@ -286,298 +287,339 @@ export default function AdminDashboard() {
             timeZone: 'UTC',
           });
         };
-        return (
-          <div className="grid cols-2" style={{ marginTop: 16, alignItems: 'start' }}>
-            <div className="card">
-              <div className="flex-between" style={{ marginBottom: totalTasks > 0 ? 10 : 0 }}>
-                <h2 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
-                  {totalTasks > 0
-                    ? <IconAlertTriangle size={18} style={{ color: 'var(--amber)' }} />
-                    : <IconCheckCircle size={18} style={{ color: 'var(--green)' }} />}
-                  <span>Tâches à effectuer</span>
-                  {totalTasks > 0 && <span className="badge" style={{ background: 'rgba(180,83,9,0.14)', color: 'var(--amber)' }}>{totalTasks}</span>}
-                </h2>
-              </div>
-              {totalTasks === 0 ? (
-                <p className="muted" style={{ margin: '6px 0 0', fontSize: 13 }}>
-                  Aucune tâche en attente. Tout est à jour !
-                </p>
-              ) : (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                  {tasks.unqualified_refunds.map((r) => (
-                    <div
-                      key={`refund-${r.id}`}
-                      style={{
-                        display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12,
-                        padding: '10px 12px', borderRadius: 10, border: '1px solid var(--line)',
-                        background: 'rgba(180, 83, 9, 0.06)', flexWrap: 'wrap',
-                      }}
-                    >
-                      <div>
-                        <div style={{ fontWeight: 600, fontSize: 13.5 }}>
-                          Remboursement à qualifier · <span style={{ fontFamily: 'ui-monospace, monospace' }}>{r.ref || `#${r.id}`}</span>
-                        </div>
-                        <div className="muted" style={{ fontSize: 12.5 }}>
-                          {r.member_name} · {r.space_name} · {fmtDateTime(r.start_at)} · {eur((r.refunded_cents || r.paid_cents || r.price_cents || 0) / 100)}
-                        </div>
-                      </div>
-                      <button type="button" className="small" onClick={() => openTaskReservation(r.id)}>
-                        Qualifier
-                      </button>
-                    </div>
-                  ))}
 
-                  {tasks.missing_codes.map((r) => (
-                    <div
-                      key={`codes-${r.id}`}
-                      style={{
-                        display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12,
-                        padding: '10px 12px', borderRadius: 10, border: '1px solid var(--line)',
-                        background: 'rgba(180, 83, 9, 0.06)', flexWrap: 'wrap',
-                      }}
-                    >
-                      <div>
-                        <div style={{ fontWeight: 600, fontSize: 13.5 }}>
-                          Codes d&apos;accès manquants · <span style={{ fontFamily: 'ui-monospace, monospace' }}>{r.ref || `#${r.id}`}</span>
-                        </div>
-                        <div className="muted" style={{ fontSize: 12.5 }}>
-                          {r.member_name} · {r.space_name} · {fmtDateTime(r.start_at)}
-                          {!r.access_pin ? ' · PIN porte manquant' : ''}
-                          {!r.voucher_code ? ' · Code Wi-Fi manquant' : ''}
-                        </div>
-                      </div>
-                      <button type="button" className="outline small" onClick={() => openTaskReservation(r.id)}>
-                        Ouvrir
-                      </button>
-                    </div>
-                  ))}
-
-                  {tasks.open_claims.map((c) => (
-                    <div
-                      key={`claim-${c.id}`}
-                      style={{
-                        display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12,
-                        padding: '10px 12px', borderRadius: 10, border: '1px solid var(--line)',
-                        background: 'rgba(64, 86, 106, 0.05)', flexWrap: 'wrap',
-                      }}
-                    >
-                      <div style={{ minWidth: 0, flex: 1 }}>
-                        <div style={{ fontWeight: 600, fontSize: 13.5 }}>
-                          Réclamation ({c.kind}) · {c.first_name} {c.last_name}
-                          {c.reservation_ref ? ` · Réf. ${c.reservation_ref}` : ''}
-                        </div>
-                        <div className="muted" style={{ fontSize: 12.5 }}>
-                          {c.email}{c.phone ? ` · ${c.phone}` : ''} · Pensez à vérifier votre boîte mail
-                        </div>
-                        <div className="muted" style={{ fontSize: 12, marginTop: 2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                          « {c.message} »
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        className="outline small"
-                        disabled={busyClaim === c.id}
-                        onClick={() => resolveClaim(c.id)}
-                      >
-                        <IconCheckCircle size={14} /> Marquer traité
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              )}
+        const tasksCard = (
+          <div className="card">
+            <div className="flex-between" style={{ marginBottom: totalTasks > 0 ? 10 : 0 }}>
+              <h2 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
+                {totalTasks > 0
+                  ? <IconAlertTriangle size={18} style={{ color: 'var(--amber)' }} />
+                  : <IconCheckCircle size={18} style={{ color: 'var(--green)' }} />}
+                <span>Tâches à effectuer</span>
+                {totalTasks > 0 && <span className="badge" style={{ background: 'rgba(180,83,9,0.14)', color: 'var(--amber)' }}>{totalTasks}</span>}
+              </h2>
             </div>
+            {totalTasks === 0 ? (
+              <p className="muted" style={{ margin: '6px 0 0', fontSize: 13 }}>
+                Aucune tâche en attente. Tout est à jour !
+              </p>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                {tasks.unqualified_refunds.map((r) => (
+                  <div
+                    key={`refund-${r.id}`}
+                    style={{
+                      display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12,
+                      padding: '10px 12px', borderRadius: 10, border: '1px solid var(--line)',
+                      background: 'rgba(180, 83, 9, 0.06)', flexWrap: 'wrap',
+                    }}
+                  >
+                    <div>
+                      <div style={{ fontWeight: 600, fontSize: 13.5 }}>
+                        Remboursement à qualifier · <span style={{ fontFamily: 'ui-monospace, monospace' }}>{r.ref || `#${r.id}`}</span>
+                      </div>
+                      <div className="muted" style={{ fontSize: 12.5 }}>
+                        {r.member_name} · {r.space_name} · {fmtDateTime(r.start_at)} · {eur((r.refunded_cents || r.paid_cents || r.price_cents || 0) / 100)}
+                      </div>
+                    </div>
+                    <button type="button" className="small" onClick={() => openTaskReservation(r.id)}>
+                      Qualifier
+                    </button>
+                  </div>
+                ))}
 
-            <div className="card">
-              <div className="flex-between" style={{ marginBottom: upcomingClosures.length > 0 ? 10 : 0 }}>
-                <h2 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <IconCalendar size={18} />
-                  <span>Événements du planning</span>
-                  {upcomingClosures.length > 0 && (
-                    <span className="badge">{upcomingClosures.length}</span>
-                  )}
-                </h2>
-                <Link className="outline small" to="/admin/planning" style={{ textDecoration: 'none', fontSize: 12.5, padding: '4px 10px' }}>
-                  Planning
-                </Link>
+                {tasks.missing_codes.map((r) => (
+                  <div
+                    key={`codes-${r.id}`}
+                    style={{
+                      display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12,
+                      padding: '10px 12px', borderRadius: 10, border: '1px solid var(--line)',
+                      background: 'rgba(180, 83, 9, 0.06)', flexWrap: 'wrap',
+                    }}
+                  >
+                    <div>
+                      <div style={{ fontWeight: 600, fontSize: 13.5 }}>
+                        Codes d&apos;accès manquants · <span style={{ fontFamily: 'ui-monospace, monospace' }}>{r.ref || `#${r.id}`}</span>
+                      </div>
+                      <div className="muted" style={{ fontSize: 12.5 }}>
+                        {r.member_name} · {r.space_name} · {fmtDateTime(r.start_at)}
+                        {!r.access_pin ? ' · PIN porte manquant' : ''}
+                        {!r.voucher_code ? ' · Code Wi-Fi manquant' : ''}
+                      </div>
+                    </div>
+                    <button type="button" className="outline small" onClick={() => openTaskReservation(r.id)}>
+                      Ouvrir
+                    </button>
+                  </div>
+                ))}
+
+                {tasks.open_claims.map((c) => (
+                  <div
+                    key={`claim-${c.id}`}
+                    style={{
+                      display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12,
+                      padding: '10px 12px', borderRadius: 10, border: '1px solid var(--line)',
+                      background: 'rgba(64, 86, 106, 0.05)', flexWrap: 'wrap',
+                    }}
+                  >
+                    <div style={{ minWidth: 0, flex: 1 }}>
+                      <div style={{ fontWeight: 600, fontSize: 13.5 }}>
+                        Réclamation ({c.kind}) · {c.first_name} {c.last_name}
+                        {c.reservation_ref ? ` · Réf. ${c.reservation_ref}` : ''}
+                      </div>
+                      <div className="muted" style={{ fontSize: 12.5 }}>
+                        {c.email}{c.phone ? ` · ${c.phone}` : ''} · Pensez à vérifier votre boîte mail
+                      </div>
+                      <div className="muted" style={{ fontSize: 12, marginTop: 2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        « {c.message} »
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      className="outline small"
+                      disabled={busyClaim === c.id}
+                      onClick={() => resolveClaim(c.id)}
+                    >
+                      <IconCheckCircle size={14} /> Marquer traité
+                    </button>
+                  </div>
+                ))}
               </div>
-              {upcomingClosures.length === 0 ? (
-                <p className="muted" style={{ margin: '6px 0 0', fontSize: 13 }}>
-                  Aucune fermeture ni événement spécial à venir.
-                </p>
-              ) : (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                  {upcomingClosures.map((c) => {
-                    const isEvent = c.kind === 'special_event';
-                    const sameDay = c.start_date === c.end_date;
-                    const ongoing = c.start_date <= today && today <= c.end_date;
-                    return (
-                      <Link
-                        key={`closure-${c.id}`}
-                        to={`/admin/planning?date=${encodeURIComponent(c.start_date)}`}
-                        style={{
-                          display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12,
-                          padding: '10px 12px', borderRadius: 10, border: '1px solid var(--line)',
-                          background: isEvent ? 'rgba(64, 86, 106, 0.05)' : 'rgba(184, 95, 62, 0.06)',
-                          textDecoration: 'none', color: 'inherit', flexWrap: 'wrap',
-                        }}
-                      >
-                        <div style={{ minWidth: 0, flex: 1 }}>
-                          <div style={{ fontWeight: 600, fontSize: 13.5, display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                            <span className="badge" style={{
-                              fontSize: 10.5,
-                              background: isEvent ? 'rgba(64, 86, 106, 0.14)' : 'rgba(184, 95, 62, 0.16)',
-                              color: isEvent ? 'var(--navy-2)' : 'var(--accent)',
-                            }}>
-                              {isEvent ? 'Événement spécial' : 'Fermeture'}
-                            </span>
-                            <span>
-                              {sameDay
-                                ? fmtShortDate(c.start_date)
-                                : `Du ${fmtShortDate(c.start_date)} au ${fmtShortDate(c.end_date)}`}
-                            </span>
-                            {ongoing && (
-                              <span className="badge" style={{ fontSize: 10, background: 'rgba(180,83,9,0.14)', color: 'var(--amber)' }}>
-                                En cours
-                              </span>
-                            )}
-                          </div>
-                          <div className="muted" style={{ fontSize: 12.5, marginTop: 2 }}>
-                            {c.start_time && c.end_time ? `${c.start_time} – ${c.end_time}` : 'Journée complète'}
-                            {c.space_name ? ` · ${c.space_name}` : ''}
-                            {c.reason ? ` · ${c.reason}` : ''}
-                          </div>
-                        </div>
-                      </Link>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
+            )}
           </div>
         );
-      })()}
 
-      {pending.length > 0 && (
-        <div className="card" style={{ marginTop: 16 }}>
-          <h2 style={{ marginTop: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
-            <IconAlertTriangle size={18} style={{ color: 'var(--amber)' }} />
-            <span>{pending.length} paiement{pending.length > 1 ? 's' : ''} en attente depuis plus de 15 minutes</span>
-          </h2>
-          <p className="muted" style={{ fontSize: 13, marginTop: 0 }}>
-            Le membre voit « paiement en cours de traitement » tant que la commande reste ouverte.
-            <strong> Réconcilier</strong> interroge Stripe et crée les réservations si le paiement a bien abouti.
-            <strong> Clore</strong> ferme la commande sans rien créer.
-          </p>
-          {orderFeedback && <div className={`alert ${orderFeedback.type === 'ok' ? 'ok' : 'error'}`}>{orderFeedback.text}</div>}
-          <div className="table-wrap">
-            <table>
-              <thead><tr><th>Membre</th><th>Depuis</th><th>Montant</th><th></th></tr></thead>
-              <tbody>
-                {pending.map((o) => (
-                  <tr key={o.id}>
-                    <td>{o.member_name}<div className="muted seats">{o.member_email}</div></td>
-                    <td className="muted">{daysAgo(o.created_at)} · {fmtTime(o.created_at)}</td>
-                    <td>{eur((o.total_cents || 0) / 100)}</td>
-                    <td style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
-                      <button className="small" disabled={busyOrder === o.id} onClick={() => resolveOrder(o.id, 'reconcile')}>
-                        <IconCheckCircle size={14} /> Réconcilier
-                      </button>
-                      <button className="outline small" disabled={busyOrder === o.id} onClick={() => resolveOrder(o.id, 'abandon')}>
-                        Clore
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
-
-      {/* Réservations 14 j + occupation par espace */}
-      <div className="dash-row2" style={{ marginTop: 16 }}>
-        <Link className="card" to="/admin/planning" style={{ textDecoration: 'none', color: 'inherit' }}>
-          <h2 style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <IconBarChart size={17} /> Réservations - 14 derniers jours
-          </h2>
-          <div className="bars">
-            {d.bookings14.map((b, i) => (
-              <div key={i} className="bar-wrap" title={`${b.count} réservation(s)`}>
-                <div className="bar" style={{ height: `${(b.count / maxBar) * 100}%` }} />
+        return (
+          <>
+            <div className="grid cols-2" style={{ marginTop: 16, alignItems: 'start' }}>
+              <div className="card">
+                <div className="flex-between" style={{ marginBottom: upcomingRes.length > 0 ? 10 : 0 }}>
+                  <h2 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <IconClock size={18} />
+                    <span>Prochaines réservations</span>
+                    {upcomingRes.length > 0 && <span className="badge">{upcomingRes.length}</span>}
+                  </h2>
+                  <Link className="outline small" to="/admin/planning" style={{ textDecoration: 'none', fontSize: 12.5, padding: '4px 10px' }}>
+                    Planning
+                  </Link>
+                </div>
+                {upcomingRes.length === 0 ? (
+                  <p className="muted" style={{ margin: '6px 0 0', fontSize: 13 }}>
+                    Aucune réservation à venir dans les 30 prochains jours.
+                  </p>
+                ) : (
+                  <div className="table-wrap">
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>Référence</th>
+                          <th>Membre</th>
+                          <th>Espace &amp; Créneau</th>
+                          <th>Statut</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {upcomingRes.map((r) => {
+                          const dateKey = parisDateKey(r.start_at);
+                          const dayLabel = dateKey === today
+                            ? "Aujourd'hui"
+                            : dateKey === tomorrow
+                              ? 'Demain'
+                              : fmtShortDate(dateKey);
+                          return (
+                            <tr key={r.id} className="row-clickable" onClick={() => openTaskReservation(r.id)}>
+                              <td>
+                                <span className="badge grey" style={{ fontFamily: 'ui-monospace, monospace' }}>
+                                  {r.ref || `#${r.id}`}
+                                </span>
+                              </td>
+                              <td>
+                                <strong>{r.member_name}</strong>
+                              </td>
+                              <td>
+                                <strong style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                                  <span className="dot" style={{ background: r.space_color }} />
+                                  {r.space_name}
+                                </strong>
+                                {r.seats > 1 && <span className="muted" style={{ fontSize: 12, marginLeft: 6 }}>· {r.seats} pl.</span>}
+                                <div className="muted" style={{ fontSize: 12 }}>
+                                  {dayLabel} · {fmtTime(r.start_at)} → {fmtTime(r.end_at)}
+                                </div>
+                              </td>
+                              <td>
+                                <span className={`badge ${r.was_moved ? 'amber' : 'green'}`}>
+                                  {r.was_moved ? 'Déplacée' : 'Confirmée'}
+                                </span>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
               </div>
-            ))}
-          </div>
-          <div className="xaxis">
-            {d.bookings14.map((b, i) => <span key={i} className="xt">{b.label}</span>)}
-          </div>
-        </Link>
 
-        <Link className="card" to="/admin/planning" style={{ textDecoration: 'none', color: 'inherit' }}>
-          <h2 style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <IconBuilding size={17} /> Occupation par espace (7 j)
-          </h2>
-          <div className="occ">
-            {d.occupancy_by_space.map((s) => (
-              <div key={s.id} className="occ-row">
-                <span className="occ-name"><span className="dot" style={{ background: s.color }} />{s.name}</span>
-                <span className="track"><span className="fill" style={{ width: `${s.pct}%` }} /></span>
-                <span className="pct">{s.pct}%</span>
+              <div className="card">
+                <div className="flex-between" style={{ marginBottom: upcomingClosures.length > 0 ? 10 : 0 }}>
+                  <h2 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <IconCalendar size={18} />
+                    <span>Événements du planning</span>
+                    {upcomingClosures.length > 0 && (
+                      <span className="badge">{upcomingClosures.length}</span>
+                    )}
+                  </h2>
+                  <Link className="outline small" to="/admin/planning" style={{ textDecoration: 'none', fontSize: 12.5, padding: '4px 10px' }}>
+                    Planning
+                  </Link>
+                </div>
+                {upcomingClosures.length === 0 ? (
+                  <p className="muted" style={{ margin: '6px 0 0', fontSize: 13 }}>
+                    Aucune fermeture ni événement spécial à venir.
+                  </p>
+                ) : (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                    {upcomingClosures.map((c) => {
+                      const isEvent = c.kind === 'special_event';
+                      const sameDay = c.start_date === c.end_date;
+                      const ongoing = c.start_date <= today && today <= c.end_date;
+                      return (
+                        <Link
+                          key={`closure-${c.id}`}
+                          to={`/admin/planning?date=${encodeURIComponent(c.start_date)}`}
+                          style={{
+                            display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12,
+                            padding: '10px 12px', borderRadius: 10, border: '1px solid var(--line)',
+                            background: isEvent ? 'rgba(64, 86, 106, 0.05)' : 'rgba(184, 95, 62, 0.06)',
+                            textDecoration: 'none', color: 'inherit', flexWrap: 'wrap',
+                          }}
+                        >
+                          <div style={{ minWidth: 0, flex: 1 }}>
+                            <div style={{ fontWeight: 600, fontSize: 13.5, display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                              <span className="badge" style={{
+                                fontSize: 10.5,
+                                background: isEvent ? 'rgba(64, 86, 106, 0.14)' : 'rgba(184, 95, 62, 0.16)',
+                                color: isEvent ? 'var(--navy-2)' : 'var(--accent)',
+                              }}>
+                                {isEvent ? 'Événement spécial' : 'Fermeture'}
+                              </span>
+                              <span>
+                                {sameDay
+                                  ? fmtShortDate(c.start_date)
+                                  : `Du ${fmtShortDate(c.start_date)} au ${fmtShortDate(c.end_date)}`}
+                              </span>
+                              {ongoing && (
+                                <span className="badge" style={{ fontSize: 10, background: 'rgba(180,83,9,0.14)', color: 'var(--amber)' }}>
+                                  En cours
+                                </span>
+                              )}
+                            </div>
+                            <div className="muted" style={{ fontSize: 12.5, marginTop: 2 }}>
+                              {c.start_time && c.end_time ? `${c.start_time} – ${c.end_time}` : 'Journée complète'}
+                              {c.space_name ? ` · ${c.space_name}` : ''}
+                              {c.reason ? ` · ${c.reason}` : ''}
+                            </div>
+                          </div>
+                        </Link>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
-            ))}
-            {d.occupancy_by_space.length === 0 && <p className="muted">Aucun espace actif.</p>}
-          </div>
-        </Link>
-      </div>
+            </div>
 
-      {/* Prochaines réservations + membres */}
-      <div className="dash-row2" style={{ marginTop: 16 }}>
-        <div className="card">
-          <h2 style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <IconClock size={17} /> Prochaines réservations
-          </h2>
-          {upcomingRes.length === 0 && (
-            <p className="muted">Aucune réservation à venir dans les 30 prochains jours.</p>
-          )}
-          {upcomingRes.map((r) => {
-            const today = todayStr();
-            const tomorrow = addDaysStr(today, 1);
-            const dateKey = parisDateKey(r.start_at);
-            let dayLabel = '';
-            if (dateKey === today) dayLabel = "Aujourd'hui";
-            else if (dateKey === tomorrow) dayLabel = 'Demain';
-            else {
-              const [y, m, day] = dateKey.split('-').map(Number);
-              dayLabel = new Date(Date.UTC(y, m - 1, day)).toLocaleDateString('fr-FR', {
-                weekday: 'short',
-                day: 'numeric',
-                month: 'short',
-                timeZone: 'UTC',
-              });
-            }
-            return (
-              <Link key={r.id} className="li" to={`/admin/planning?date=${encodeURIComponent(dateKey)}`}>
-                <span className="li-time">{dayLabel} · {fmtTime(r.start_at)}</span>
-                <span className="dot" style={{ background: r.space_color }} />
-                <span className="li-main">{r.space_name}</span>
-                <span className="li-sub">{r.member_name}</span>
+            {pending.length > 0 && (
+              <div className="card" style={{ marginTop: 16 }}>
+                <h2 style={{ marginTop: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <IconAlertTriangle size={18} style={{ color: 'var(--amber)' }} />
+                  <span>{pending.length} paiement{pending.length > 1 ? 's' : ''} en attente depuis plus de 15 minutes</span>
+                </h2>
+                <p className="muted" style={{ fontSize: 13, marginTop: 0 }}>
+                  Le membre voit « paiement en cours de traitement » tant que la commande reste ouverte.
+                  <strong> Réconcilier</strong> interroge Stripe et crée les réservations si le paiement a bien abouti.
+                  <strong> Clore</strong> ferme la commande sans rien créer.
+                </p>
+                {orderFeedback && <div className={`alert ${orderFeedback.type === 'ok' ? 'ok' : 'error'}`}>{orderFeedback.text}</div>}
+                <div className="table-wrap">
+                  <table>
+                    <thead><tr><th>Membre</th><th>Depuis</th><th>Montant</th><th></th></tr></thead>
+                    <tbody>
+                      {pending.map((o) => (
+                        <tr key={o.id}>
+                          <td>{o.member_name}<div className="muted seats">{o.member_email}</div></td>
+                          <td className="muted">{daysAgo(o.created_at)} · {fmtTime(o.created_at)}</td>
+                          <td>{eur((o.total_cents || 0) / 100)}</td>
+                          <td style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+                            <button className="small" disabled={busyOrder === o.id} onClick={() => resolveOrder(o.id, 'reconcile')}>
+                              <IconCheckCircle size={14} /> Réconcilier
+                            </button>
+                            <button className="outline small" disabled={busyOrder === o.id} onClick={() => resolveOrder(o.id, 'abandon')}>
+                              Clore
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+
+            {/* Réservations 14 j (moitié) + Tâches à effectuer (moitié) */}
+            <div className="grid cols-2" style={{ marginTop: 16, alignItems: 'start' }}>
+              <Link className="card" to="/admin/planning" style={{ textDecoration: 'none', color: 'inherit' }}>
+                <h2 style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <IconBarChart size={17} /> Réservations - 14 derniers jours
+                </h2>
+                <div className="bars">
+                  {d.bookings14.map((b, i) => (
+                    <div key={i} className="bar-wrap" title={`${b.count} réservation(s)`}>
+                      <div className="bar" style={{ height: `${(b.count / maxBar) * 100}%` }} />
+                    </div>
+                  ))}
+                </div>
+                <div className="xaxis">
+                  {d.bookings14.map((b, i) => <span key={i} className="xt">{b.label}</span>)}
+                </div>
               </Link>
-            );
-          })}
-        </div>
 
-        <div className="card">
-          <h2 style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <IconUsers size={17} /> Nouveaux membres
-          </h2>
-          {d.recent_members.map((m) => (
-            <Link key={m.id} className="mem" to={`/admin/membres?open=${m.id}`}>
-              <span>{m.display_name}</span>
-              <span className="muted" style={{ fontSize: 12 }}>{daysAgo(m.created_at)}</span>
-            </Link>
-          ))}
-          {d.recent_members.length === 0 && <p className="muted">Aucun membre pour le moment.</p>}
-        </div>
-      </div>
+              {tasksCard}
+            </div>
+
+            {/* Occupation par espace + Nouveaux membres */}
+            <div className="grid cols-2" style={{ marginTop: 16, alignItems: 'start' }}>
+              <Link className="card" to="/admin/planning" style={{ textDecoration: 'none', color: 'inherit' }}>
+                <h2 style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <IconBuilding size={17} /> Occupation par espace (7 j)
+                </h2>
+                <div className="occ">
+                  {d.occupancy_by_space.map((s) => (
+                    <div key={s.id} className="occ-row">
+                      <span className="occ-name"><span className="dot" style={{ background: s.color }} />{s.name}</span>
+                      <span className="track"><span className="fill" style={{ width: `${s.pct}%` }} /></span>
+                      <span className="pct">{s.pct}%</span>
+                    </div>
+                  ))}
+                  {d.occupancy_by_space.length === 0 && <p className="muted">Aucun espace actif.</p>}
+                </div>
+              </Link>
+
+              <div className="card">
+                <h2 style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <IconUsers size={17} /> Nouveaux membres
+                </h2>
+                {d.recent_members.map((m) => (
+                  <Link key={m.id} className="mem" to={`/admin/membres?open=${m.id}`}>
+                    <span>{m.display_name}</span>
+                    <span className="muted" style={{ fontSize: 12 }}>{daysAgo(m.created_at)}</span>
+                  </Link>
+                ))}
+                {d.recent_members.length === 0 && <p className="muted">Aucun membre pour le moment.</p>}
+              </div>
+            </div>
+          </>
+        );
+      })()}
 
       {selectedTaskRes && (
         <ReservationDetail
