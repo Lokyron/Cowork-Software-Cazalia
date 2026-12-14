@@ -637,3 +637,30 @@ if (!refRowFlag) {
   }
   db.prepare(`INSERT OR REPLACE INTO app_settings (key, value, updated_at) VALUES ('migr_email_ref_row_v1', ?, datetime('now'))`).run(JSON.stringify('done'));
 }
+
+// Migration idempotente : autorise `entity_type = 'space'` dans `trash_items`
+// sur les bases existantes créées avant la v2.0.0.
+const trashSchema = db.prepare(`SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'trash_items'`).get();
+if (trashSchema?.sql && !trashSchema.sql.includes("'space'")) {
+  db.transaction(() => {
+    db.exec(`
+      CREATE TABLE trash_items_new (
+        id          INTEGER PRIMARY KEY,
+        entity_type TEXT    NOT NULL CHECK (entity_type IN ('user', 'reservation', 'space', 'closure', 'promo', 'prospect')),
+        entity_id   INTEGER NOT NULL,
+        label       TEXT    NOT NULL,
+        subtitle    TEXT,
+        payload     TEXT    NOT NULL,
+        deleted_by  INTEGER,
+        deleted_at  TEXT    NOT NULL DEFAULT (datetime('now')),
+        expires_at  TEXT    NOT NULL
+      );
+      INSERT INTO trash_items_new (id, entity_type, entity_id, label, subtitle, payload, deleted_by, deleted_at, expires_at)
+        SELECT id, entity_type, entity_id, label, subtitle, payload, deleted_by, deleted_at, expires_at FROM trash_items;
+      DROP TABLE trash_items;
+      ALTER TABLE trash_items_new RENAME TO trash_items;
+      CREATE INDEX IF NOT EXISTS idx_trash_expires ON trash_items(expires_at);
+      CREATE INDEX IF NOT EXISTS idx_trash_type ON trash_items(entity_type, deleted_at DESC);
+    `);
+  })();
+}
