@@ -110,6 +110,7 @@ const DARK_CSS = `
     .em-foot a { color:#a9b3c4 !important; }
     .em-card [style*="color:#5b6577"] { color:#a9b3c4 !important; }
     .em-card [style*="background:#f5f8ff"] { background:#222c42 !important; border-color:#3a4863 !important; }
+    .em-card [style*="background:#fdf4f0"] { background:#34221b !important; border-color:#6d4232 !important; }
     .em-card [style*="background:#eef7ee"] { background:#1f3a26 !important; border-color:#2f5a38 !important; }
     .em-card [style*="color:#2f7a33"] { color:#8fd19a !important; }
     .em-card a[style*="background"] { background:transparent !important; }

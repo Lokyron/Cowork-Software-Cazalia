@@ -192,6 +192,9 @@ const MESSAGES = {
   ELEMENT_EXPIRE: 'Cet élément a dépassé le délai de 30 jours et a expiré.',
   UTILISATEUR_DANS_CORBEILLE: "Le membre associé est dans la corbeille : restaurez-le d'abord.",
   FERMETURE_EXISTANTE: 'Une fermeture existe déjà sur cette période.',
+  CAMPAGNE_INTROUVABLE: 'Brouillon ou campagne introuvable.',
+  BETA_PLAFOND_DESTINATAIRES: 'Mode bêta actif : cet envoi dépasse le plafond de destinataires autorisé.',
+  BETA_ALLOWLIST: 'Exclu par la liste blanche bêta.',
 };
 // Un code inconnu est affiché tel quel entre parenthèses : sans lui, une panne
 // imprévue devient indiscernable de toutes les autres pour qui la signale. Le

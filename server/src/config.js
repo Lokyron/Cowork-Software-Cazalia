@@ -253,4 +253,16 @@ export const config = {
     redirectUri: process.env.GOOGLE_REDIRECT_URI || null,
     requestPhone: process.env.GOOGLE_OAUTH_REQUEST_PHONE === '1',
   },
+  // Garde-fous bêta pour les envois groupés / newsletters depuis la console admin.
+  // En bêta (EMAIL_BETA_MODE=1), on plafonne le nombre de destinataires par envoi
+  // et on peut restreindre les envois à une liste blanche d'adresses/domaines.
+  // L'envoi de test ([TEST] vers l'administrateur connecté) reste toujours autorisé.
+  emailBeta: {
+    enabled: process.env.EMAIL_BETA_MODE === '1' || process.env.EMAIL_BETA_MODE === 'true',
+    maxRecipients: Math.max(1, Number(process.env.EMAIL_BETA_MAX_RECIPIENTS) || 15),
+    allowlist: (process.env.EMAIL_BETA_ALLOWLIST || '')
+      .split(',')
+      .map((s) => s.trim().toLowerCase())
+      .filter(Boolean),
+  },
 };

@@ -1,16 +1,21 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api, msg } from '../api.js';
+import { useAuth } from '../auth.jsx';
 import ActionButton from '../components/ActionButton.jsx';
+import GuidedEmailComposer, { KIND_LABELS, STARTERS } from '../components/GuidedEmailComposer.jsx';
 import { useToast } from '../components/Toast.jsx';
 import {
   IconAlertTriangle,
   IconCheckCircle,
   IconClock,
+  IconEdit,
   IconFileText,
   IconMail,
   IconRefresh,
   IconSearch,
   IconSettings,
+  IconShield,
+  IconUsers,
   IconWifi,
   IconX,
 } from '../components/Icons.jsx';
@@ -25,6 +30,7 @@ function Section({ title, children, aside }) {
 }
 
 export default function AdminEmails() {
+  const { user } = useAuth();
   const [settings, setSettings] = useState(null);
   const [arrival, setArrival] = useState(null);
   const [variables, setVariables] = useState([]);
@@ -130,7 +136,7 @@ export default function AdminEmails() {
           className={`crm-tab-btn ${tab === 'manual' ? 'active' : ''}`}
           onClick={() => setTab('manual')}
         >
-          <IconMail size={15} /> Envoi manuel
+          <IconMail size={15} /> Envois &amp; Newsletters
         </button>
         <button
           type="button"
@@ -157,7 +163,14 @@ export default function AdminEmails() {
       )}
 
       {tab === 'manual' && (
-        <ManualSection templates={templates} members={members} />
+        <ManualSection
+          templates={templates}
+          members={members}
+          quota={quota}
+          beta={settings.beta}
+          userEmail={user?.email}
+          onSent={loadAll}
+        />
       )}
 
       {tab === 'log' && (
@@ -360,6 +373,20 @@ function ProviderSection({ settings, setSettings }) {
           : <>Aujourd&apos;hui : <strong>{quota.sentToday}</strong> envois. Aucun plafond appliqué.</>}
       </p>
 
+      {settings.beta?.enabled && (
+        <div className="alert" style={{ marginTop: 12 }}>
+          <strong style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+            <IconShield size={15} /> Garde-fous bêta actifs
+          </strong>
+          <p style={{ margin: '4px 0 0', fontSize: 13 }}>
+            Plafond de sécurité : <strong>{settings.beta.max_recipients} destinataires max</strong> par envoi groupé
+            {settings.beta.has_allowlist
+              ? ` · Liste blanche active (${settings.beta.allowlist_count} entrée(s)).`
+              : ' · Aucune liste blanche configurée (les envois [TEST] restent toujours autorisés).'}
+          </p>
+        </div>
+      )}
+
       <div style={{ display: 'flex', gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
         <ActionButton onClick={save} disabled={busy} loadingLabel="Enregistrement…" successLabel="Enregistré !">
           <IconCheckCircle size={15} /> Enregistrer
@@ -448,17 +475,67 @@ function TemplatesSection({ templates, variables, onSaved }) {
   );
 }
 
-// ── Envoi manuel ─────────────────────────────────────────────────────────────
-function ManualSection({ templates, members }) {
+// ── Envois & Newsletters ─────────────────────────────────────────────────────
+function cloneStarter(kind) {
+  const s = STARTERS[kind] || STARTERS.newsletter;
+  return {
+    id: null,
+    title: s.title,
+    kind: s.kind,
+    subject: s.subject,
+    preheader: s.preheader,
+    blocks: structuredClone(s.blocks),
+  };
+}
+
+function ManualSection({ templates, members, quota, beta, userEmail, onSent }) {
   const { toast } = useToast();
-  const [mode, setMode] = useState('user');       // 'user' | 'users' | 'all'
-  const [selected, setSelected] = useState([]);    // [{id, display_name, email}]
+  const [composeMode, setComposeMode] = useState('guided'); // 'guided' | 'template' | 'html'
+  const [campaigns, setCampaigns] = useState([]);
+  const [draft, setDraft] = useState(() => cloneStarter('newsletter'));
+  const [savingDraft, setSavingDraft] = useState(false);
+
+  // Ciblage
+  const [mode, setMode] = useState('subscribers'); // 'subscribers' | 'non_subscribers' | 'user' | 'users' | 'all'
+  const [selected, setSelected] = useState([]); // [{id, display_name, email}]
   const [q, setQ] = useState('');
-  const [useTemplate, setUseTemplate] = useState(true);
+  const [audience, setAudience] = useState(null);
+
+  // Modes template / HTML libre
   const [code, setCode] = useState(templates.find((t) => t.code === 'manual')?.code || templates[0]?.code || '');
   const [subject, setSubject] = useState('');
   const [body, setBody] = useState('');
+
+  // Confirmation & envoi
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [confirmAllChecked, setConfirmAllChecked] = useState(false);
   const [busy, setBusy] = useState(false);
+
+  const loadCampaigns = () => {
+    api.get('/admin/email/campaigns')
+      .then((r) => setCampaigns(r.campaigns || []))
+      .catch(() => {});
+  };
+  useEffect(() => { loadCampaigns(); }, []);
+
+  const targetPayload = useMemo(() => {
+    if (mode === 'user') return { type: 'user', user_id: selected[0]?.id };
+    if (mode === 'users') return { type: 'users', user_ids: selected.map((s) => s.id) };
+    return { type: mode };
+  }, [mode, selected]);
+
+  // Comptage explicite de l'audience à chaque changement de cible.
+  useEffect(() => {
+    if ((mode === 'user' || mode === 'users') && selected.length === 0) {
+      setAudience({ total: 0, eligible: 0, opt_out: 0, beta_excluded: 0, beta_enabled: Boolean(beta?.enabled), beta_max_recipients: beta?.max_recipients ?? 15, beta_blocked: false });
+      return;
+    }
+    let cancelled = false;
+    api.post('/admin/email/audience', { target: targetPayload })
+      .then((r) => { if (!cancelled) setAudience(r); })
+      .catch(() => { if (!cancelled) setAudience(null); });
+    return () => { cancelled = true; };
+  }, [mode, selected, targetPayload, beta]);
 
   const filtered = useMemo(() => {
     const qq = q.trim().toLowerCase();
@@ -469,78 +546,320 @@ function ManualSection({ templates, members }) {
   const add = (m) => { setSelected((s) => (mode === 'user' ? [m] : [...s, m])); setQ(''); };
   const remove = (id) => setSelected((s) => s.filter((x) => x.id !== id));
 
-  const send = async () => {
+  const saveDraft = async () => {
+    setSavingDraft(true);
+    try {
+      const payload = {
+        title: draft.title,
+        kind: draft.kind,
+        subject: draft.subject,
+        preheader: draft.preheader,
+        blocks: draft.blocks,
+        target: targetPayload,
+      };
+      const r = draft.id
+        ? await api.put(`/admin/email/campaigns/${draft.id}`, payload)
+        : await api.post('/admin/email/campaigns', payload);
+      setDraft(r.campaign);
+      loadCampaigns();
+      toast.ok('Brouillon enregistré');
+    } catch (err) { toast.error('Enregistrement impossible', msg(err.code)); throw err; } finally { setSavingDraft(false); }
+  };
+
+  const duplicateDraft = async (id) => {
+    try {
+      const r = await api.post(`/admin/email/campaigns/${id}/duplicate`, {});
+      setDraft(r.campaign);
+      loadCampaigns();
+      toast.ok('Brouillon dupliqué', r.campaign.title);
+    } catch (err) { toast.error('Duplication impossible', msg(err.code)); throw err; }
+  };
+
+  const deleteDraft = async (id) => {
+    try {
+      await api.delete(`/admin/email/campaigns/${id}`);
+      if (draft.id === id) setDraft(cloneStarter('newsletter'));
+      loadCampaigns();
+      toast.ok('Brouillon supprimé');
+    } catch (err) { toast.error('Suppression impossible', msg(err.code)); }
+  };
+
+  const loadCampaign = (c) => {
+    setDraft({
+      id: c.id,
+      title: c.title,
+      kind: c.kind,
+      subject: c.subject,
+      preheader: c.preheader,
+      blocks: c.blocks?.length ? c.blocks : cloneStarter(c.kind).blocks,
+    });
+    if (c.target?.type) {
+      setMode(c.target.type);
+      setSelected([]);
+    }
+  };
+
+  const executeSend = async () => {
     setBusy(true);
     try {
-      const target = mode === 'all' ? { type: 'all' } : mode === 'user' ? { type: 'user', user_id: selected[0]?.id } : { type: 'users', user_ids: selected.map((s) => s.id) };
-      const payload = useTemplate ? { code, target } : { subject, body_html: body, target };
+      let payload;
+      if (composeMode === 'guided') {
+        payload = {
+          subject: draft.subject,
+          preheader: draft.preheader,
+          blocks: draft.blocks,
+          kind: draft.kind,
+          campaign_id: draft.id || undefined,
+          target: targetPayload,
+        };
+      } else if (composeMode === 'template') {
+        payload = { code, target: targetPayload };
+      } else {
+        payload = { subject, body_html: body, target: targetPayload };
+      }
       const r = await api.post('/admin/email/send', payload);
-      const base = `${r.sent} envoyé(s), ${r.skipped} exclu(s) (opt-out), ${r.failed} échec(s).`;
+      const base = `${r.sent} envoyé(s), ${r.skipped} exclu(s) (opt-out/filtre), ${r.failed} échec(s).`;
       if (r.blocked) {
-        // Arrêt sur plafond : le reste n'est pas perdu, il est à relancer demain.
         toast.warn('Plafond du jour atteint', `${base} ${r.blocked} non envoyé(s) (${r.quota?.sentToday}/${r.quota?.dailyLimit}). Relancez l'envoi demain.`);
       } else {
         toast.ok('Envoi terminé', base);
       }
-      setSelected([]);
+      setConfirmOpen(false);
+      setConfirmAllChecked(false);
+      if (mode === 'user' || mode === 'users') setSelected([]);
+      loadCampaigns();
+      onSent?.();
     } catch (err) { toast.error('Envoi impossible', msg(err.code)); throw err; } finally { setBusy(false); }
   };
 
-  const canSend = (mode === 'all' || selected.length > 0) && (useTemplate ? !!code : subject && body);
+  const hasContent = composeMode === 'guided'
+    ? Boolean(draft.subject?.trim() && draft.blocks?.length > 0)
+    : composeMode === 'template'
+      ? Boolean(code)
+      : Boolean(subject.trim() && body.trim());
+
+  const hasAudience = (mode === 'user' || mode === 'users') ? selected.length > 0 : true;
+  const eligibleCount = audience?.eligible ?? 0;
+  const betaBlocked = Boolean(audience?.beta_blocked);
+  const canSend = hasContent && hasAudience && eligibleCount > 0 && !betaBlocked;
+  const isBulk = mode !== 'user' || eligibleCount > 1;
+
+  const handleSendClick = () => {
+    if (!canSend) return;
+    if (isBulk) {
+      setConfirmAllChecked(false);
+      setConfirmOpen(true);
+    } else {
+      executeSend();
+    }
+  };
+
+  const segmentLabel = {
+    subscribers: 'Abonnés actifs',
+    non_subscribers: 'Membres sans abonnement actif',
+    user: selected[0]?.display_name || 'Un membre',
+    users: `${selected.length} membre(s) sélectionné(s)`,
+    all: 'Toute la base membres',
+  }[mode];
 
   return (
-    <Section title="Envoi manuel">
-      <div className="field" style={{ maxWidth: 420 }}><label>Destinataires</label>
-        <select value={mode} onChange={(e) => { setMode(e.target.value); setSelected([]); }}>
-          <option value="user">Un client</option>
-          <option value="users">Plusieurs clients</option>
-          <option value="all">Tous les membres</option>
-        </select>
-      </div>
+    <>
+      <Section
+        title="Envois & Newsletters"
+        aside={
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            <button type="button" className={composeMode === 'guided' ? '' : 'outline'} style={{ padding: '5px 11px', fontSize: 12 }} onClick={() => setComposeMode('guided')}>
+              <IconEdit size={13} /> Éditeur guidé
+            </button>
+            <button type="button" className={composeMode === 'template' ? '' : 'outline'} style={{ padding: '5px 11px', fontSize: 12 }} onClick={() => setComposeMode('template')}>
+              <IconFileText size={13} /> Template existant
+            </button>
+            <button type="button" className={composeMode === 'html' ? '' : 'outline'} style={{ padding: '5px 11px', fontSize: 12 }} onClick={() => setComposeMode('html')}>
+              HTML libre
+            </button>
+          </div>
+        }
+      >
+        {composeMode === 'guided' && (
+          <GuidedEmailComposer
+            draft={draft}
+            onChange={setDraft}
+            campaigns={campaigns}
+            onLoadCampaign={loadCampaign}
+            onNewStarter={(kind) => setDraft(cloneStarter(kind))}
+            onSaveDraft={saveDraft}
+            onDuplicateDraft={duplicateDraft}
+            onDeleteDraft={deleteDraft}
+            savingDraft={savingDraft}
+            userEmail={userEmail}
+          />
+        )}
 
-      {mode !== 'all' && (
-        <div style={{ marginBottom: 10 }}>
-          <div style={{ position: 'relative', maxWidth: 420 }}>
-            <input placeholder="Rechercher un client…" value={q} onChange={(e) => setQ(e.target.value)} />
-            {filtered.length > 0 && (
-              <div className="ac-menu">
-                {filtered.map((m) => <button key={m.id} type="button" className="ac-item" onClick={() => add(m)}>{m.display_name} <span className="muted">· {m.email}</span></button>)}
+        {composeMode === 'template' && (
+          <div className="field" style={{ maxWidth: 420 }}>
+            <label>Template transactionnel ou manuel</label>
+            <select value={code} onChange={(e) => setCode(e.target.value)}>
+              {templates.map((t) => <option key={t.code} value={t.code}>{t.label}</option>)}
+            </select>
+          </div>
+        )}
+
+        {composeMode === 'html' && (
+          <>
+            <div className="field"><label>Sujet</label><input value={subject} onChange={(e) => setSubject(e.target.value)} /></div>
+            <div className="field"><label>Corps HTML</label><textarea rows={6} value={body} onChange={(e) => setBody(e.target.value)} style={{ fontFamily: 'ui-monospace,Menlo,monospace', fontSize: 12 }} /></div>
+          </>
+        )}
+
+        {/* ── Ciblage & Garde-fous avant envoi ──────────────────────────────── */}
+        <div style={{
+          marginTop: 20,
+          paddingTop: 16,
+          borderTop: '1px solid var(--line)',
+        }}>
+          <h3 style={{ margin: '0 0 10px', fontSize: 15, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+            <IconUsers size={16} /> Destinataires &amp; envoi
+          </h3>
+
+          <div className="row" style={{ alignItems: 'flex-end' }}>
+            <div className="field" style={{ maxWidth: 420, marginBottom: 8 }}>
+              <label>Qui doit recevoir cet e-mail ?</label>
+              <select value={mode} onChange={(e) => { setMode(e.target.value); setSelected([]); }}>
+                <option value="subscribers">Abonnés actifs (forfait mensuel)</option>
+                <option value="non_subscribers">Membres sans abonnement actif</option>
+                <option value="user">Un membre précis</option>
+                <option value="users">Plusieurs membres (sélection manuelle)</option>
+                <option value="all">Toute la base membres</option>
+              </select>
+            </div>
+          </div>
+
+          {(mode === 'user' || mode === 'users') && (
+            <div style={{ marginBottom: 12 }}>
+              <div style={{ position: 'relative', maxWidth: 420 }}>
+                <input placeholder="Rechercher un membre par nom ou e-mail…" value={q} onChange={(e) => setQ(e.target.value)} />
+                {filtered.length > 0 && (
+                  <div className="ac-menu">
+                    {filtered.map((m) => (
+                      <button key={m.id} type="button" className="ac-item" onClick={() => add(m)}>
+                        {m.display_name} <span className="muted">· {m.email}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 8 }}>
+                {selected.map((s) => (
+                  <span key={s.id} className="chip">
+                    {s.display_name}
+                    <button type="button" className="chip-x" onClick={() => remove(s.id)} aria-label="Retirer">
+                      <IconX size={12} />
+                    </button>
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {audience && (
+            <div
+              className={`alert ${betaBlocked ? 'error' : ''}`}
+              style={{ marginBottom: 12, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}
+            >
+              <div>
+                <div style={{ fontWeight: 700, fontSize: 14 }}>
+                  {audience.eligible} destinataire(s) éligible(s) pour l&apos;envoi
+                </div>
+                <div className="muted" style={{ fontSize: 12, marginTop: 2 }}>
+                  Segment « {segmentLabel} » : {audience.total} membre(s) · {audience.opt_out} exclu(s) (opt-out)
+                  {audience.beta_excluded > 0 && ` · ${audience.beta_excluded} hors liste blanche bêta`}
+                </div>
+                {betaBlocked && (
+                  <div style={{ fontSize: 12, marginTop: 4, fontWeight: 600 }}>
+                    Mode bêta actif : les envois groupés sont plafonnés à {audience.beta_max_recipients} destinataires. Réduisez la sélection ou utilisez l&apos;envoi [TEST].
+                  </div>
+                )}
+              </div>
+              {audience.beta_enabled && !betaBlocked && (
+                <span className="badge amber">
+                  <IconShield size={12} /> Bêta · max {audience.beta_max_recipients} dest.
+                </span>
+              )}
+            </div>
+          )}
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+            <ActionButton
+              onClick={handleSendClick}
+              disabled={!canSend || busy}
+              loadingLabel="Envoi…"
+              successLabel="Envoyé !"
+              celebrate={!isBulk}
+            >
+              <IconMail size={15} /> {isBulk ? `Préparer l'envoi (${eligibleCount})` : 'Envoyer'}
+            </ActionButton>
+            {quota?.dailyLimit > 0 && (
+              <span className="muted" style={{ fontSize: 12 }}>
+                Quota marketing restant aujourd&apos;hui : <strong>{quota.marketingRemaining ?? 0}</strong> e-mail(s).
+              </span>
             )}
           </div>
-          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 8 }}>
-            {selected.map((s) => (
-              <span key={s.id} className="chip">
-                {s.display_name}
-                <button type="button" className="chip-x" onClick={() => remove(s.id)} aria-label="Retirer">
-                  <IconX size={12} />
-                </button>
-              </span>
-            ))}
+        </div>
+      </Section>
+
+      {/* ── Modale de confirmation avant envoi groupé ────────────────────────── */}
+      {confirmOpen && (
+        <div className="modal-overlay" role="dialog" aria-modal="true" aria-label="Confirmation d'envoi groupé">
+          <div className="modal" style={{ maxWidth: 480 }}>
+            <div className="flex-between" style={{ marginBottom: 10 }}>
+              <h3 style={{ margin: 0 }}>Confirmer l&apos;envoi groupé</h3>
+              <button type="button" className="ghost" onClick={() => setConfirmOpen(false)} aria-label="Fermer">
+                <IconX size={16} />
+              </button>
+            </div>
+            <p style={{ margin: '0 0 10px', fontSize: 14 }}>
+              Vous êtes sur le point d&apos;envoyer cet e-mail à <strong>{eligibleCount} destinataire(s)</strong> ({segmentLabel}).
+            </p>
+            <div style={{ padding: 10, borderRadius: 10, background: 'rgba(64,86,106,0.06)', fontSize: 13, marginBottom: 12 }}>
+              <div><strong>Objet :</strong> {composeMode === 'guided' ? draft.subject : composeMode === 'template' ? `Template ${code}` : subject}</div>
+              {composeMode === 'guided' && draft.preheader && (
+                <div className="muted" style={{ marginTop: 2 }}><strong>Pré-header :</strong> {draft.preheader}</div>
+              )}
+              {composeMode === 'guided' && (
+                <div className="muted" style={{ marginTop: 2 }}><strong>Type :</strong> {KIND_LABELS[draft.kind] || draft.kind}</div>
+              )}
+            </div>
+
+            {mode === 'all' && (
+              <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', fontSize: 13, marginBottom: 12, cursor: 'pointer' }}>
+                <input
+                  type="checkbox"
+                  style={{ width: 'auto', marginTop: 3 }}
+                  checked={confirmAllChecked}
+                  onChange={(e) => setConfirmAllChecked(e.target.checked)}
+                />
+                <span>Je confirme vouloir envoyer cet e-mail à toute la base membres éligible ({eligibleCount} personnes).</span>
+              </label>
+            )}
+
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+              <button type="button" className="outline" onClick={() => setConfirmOpen(false)} disabled={busy}>
+                Annuler
+              </button>
+              <ActionButton
+                onClick={executeSend}
+                disabled={busy || (mode === 'all' && !confirmAllChecked)}
+                loadingLabel="Envoi en cours…"
+                successLabel="Envoyé !"
+                celebrate
+              >
+                <IconMail size={14} /> Confirmer et envoyer ({eligibleCount})
+              </ActionButton>
+            </div>
           </div>
         </div>
       )}
-      {mode === 'all' && <p className="muted" style={{ fontSize: 13 }}>Envoi à tous les membres ayant accepté les communications.</p>}
-
-      <div className="field"><label style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-        <input type="checkbox" style={{ width: 'auto' }} checked={useTemplate} onChange={(e) => setUseTemplate(e.target.checked)} /> Utiliser un template</label></div>
-
-      {useTemplate ? (
-        <div className="field" style={{ maxWidth: 360 }}><label>Template</label>
-          <select value={code} onChange={(e) => setCode(e.target.value)}>{templates.map((t) => <option key={t.code} value={t.code}>{t.label}</option>)}</select>
-        </div>
-      ) : (
-        <>
-          <div className="field"><label>Sujet</label><input value={subject} onChange={(e) => setSubject(e.target.value)} /></div>
-          <div className="field"><label>Corps HTML</label><textarea rows={6} value={body} onChange={(e) => setBody(e.target.value)} style={{ fontFamily: 'ui-monospace,Menlo,monospace', fontSize: 12 }} /></div>
-        </>
-      )}
-
-      <p className="muted" style={{ fontSize: 12 }}>Les clients ayant refusé les communications (opt-out) sont automatiquement exclus.</p>
-      <ActionButton onClick={send} disabled={!canSend || busy} loadingLabel="Envoi…" successLabel="Envoyé !" celebrate>
-        <IconMail size={15} /> Envoyer
-      </ActionButton>
-    </Section>
+    </>
   );
 }
 
@@ -589,6 +908,14 @@ function LogSection() {
     sent: 'accepté', delivered: 'remis', deferred: 'différé', skipped: 'non envoyé',
     failed: 'échec', error: 'erreur fournisseur', bounced: 'rejeté', blocked: 'bloqué', spam: 'signalé en spam', unsubscribed: 'désabonné',
   };
+  const TEMPLATE_LABEL = {
+    newsletter: 'Newsletter',
+    announcement: 'Annonce / Événement',
+    targeted: 'Message ciblé',
+    campaign_test: 'Test éditeur [TEST]',
+    mail_test: 'Test config',
+    manual: 'Envoi manuel',
+  };
   const pageEnd = Math.min(offset + LOG_PAGE_SIZE, total);
   const hasFilter = Boolean(query.trim() || status);
   return (
@@ -618,13 +945,16 @@ function LogSection() {
       )}
       <div className="table-wrap">
         <table>
-          <thead><tr><th>Date</th><th>Destinataire</th><th>Template</th><th>Via</th><th>Statut</th></tr></thead>
+          <thead><tr><th>Date</th><th>Destinataire</th><th>Type / Objet</th><th>Via</th><th>Statut</th></tr></thead>
           <tbody>
             {log.map((l) => (
               <tr key={l.id}>
                 <td>{new Date(l.created_at + 'Z').toLocaleString('fr-FR')}</td>
                 <td>{l.to_email}</td>
-                <td className="muted">{l.template_code || '-'}</td>
+                <td>
+                  <div style={{ fontSize: 13 }}>{TEMPLATE_LABEL[l.template_code] || l.template_code || '-'}</div>
+                  {l.subject && <div className="muted" style={{ fontSize: 11 }}>{l.subject}</div>}
+                </td>
                 <td className="muted">{l.provider || '-'}</td>
                 <td>
                   <span className={`badge ${STY[l.status] ?? ''}`}>{LABEL[l.status] || l.status}</span>

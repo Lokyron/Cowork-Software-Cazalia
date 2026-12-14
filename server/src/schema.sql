@@ -376,3 +376,21 @@ CREATE TABLE IF NOT EXISTS trash_items (
 );
 CREATE INDEX IF NOT EXISTS idx_trash_expires ON trash_items(expires_at);
 CREATE INDEX IF NOT EXISTS idx_trash_type ON trash_items(entity_type, deleted_at DESC);
+
+-- Campagnes et brouillons de l'éditeur guidé (newsletters, annonces, messages ciblés).
+CREATE TABLE IF NOT EXISTS email_campaigns (
+  id              INTEGER PRIMARY KEY,
+  title           TEXT    NOT NULL,
+  kind            TEXT    NOT NULL DEFAULT 'newsletter' CHECK (kind IN ('newsletter', 'announcement', 'targeted')),
+  subject         TEXT    NOT NULL DEFAULT '',
+  preheader       TEXT    NOT NULL DEFAULT '',
+  blocks_json     TEXT    NOT NULL DEFAULT '[]',
+  target_json     TEXT    NOT NULL DEFAULT '{}',
+  status          TEXT    NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'sent')),
+  last_sent_at    TEXT,
+  last_sent_count INTEGER NOT NULL DEFAULT 0,
+  created_by      INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  created_at      TEXT    NOT NULL DEFAULT (datetime('now')),
+  updated_at      TEXT    NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_email_campaigns_updated ON email_campaigns(updated_at DESC);
