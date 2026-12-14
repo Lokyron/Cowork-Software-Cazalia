@@ -457,6 +457,9 @@ a.kpi:hover { transform: translateY(-2px); }
 .kpi-d.mut { color: var(--muted); font-weight: 500; }
 
 .dash-row2 { display: grid; grid-template-columns: 1.5fr 1fr; gap: 16px; }
+.dash-row-aligned { display: grid; grid-template-columns: 1.35fr 1fr; gap: 16px; align-items: stretch; }
+.dash-col-stack { display: flex; flex-direction: column; gap: 16px; min-width: 0; height: 100%; }
+.dash-card-grow { flex: 1; height: 100%; }
 
 .bars { display: flex; align-items: flex-end; gap: 5px; height: 150px; margin-top: 6px; }
 .bar-wrap { flex: 1; height: 100%; display: flex; align-items: flex-end; }
@@ -503,7 +506,7 @@ a.kpi:hover { transform: translateY(-2px); }
 
 @media (max-width: 820px) {
   .dash-kpis { grid-template-columns: repeat(2, 1fr); }
-  .dash-row2 { grid-template-columns: 1fr; }
+  .dash-row2, .dash-row-aligned { grid-template-columns: 1fr; }
   .occ-row { grid-template-columns: 140px 1fr 40px; }
 }
 

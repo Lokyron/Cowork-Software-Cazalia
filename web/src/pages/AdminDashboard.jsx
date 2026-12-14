@@ -289,7 +289,7 @@ export default function AdminDashboard() {
         };
 
         const tasksCard = (
-          <div className="card">
+          <div className="card dash-card-grow">
             <div className="flex-between" style={{ marginBottom: totalTasks > 0 ? 10 : 0 }}>
               <h2 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
                 {totalTasks > 0
@@ -391,8 +391,9 @@ export default function AdminDashboard() {
 
         return (
           <>
-            <div className="grid cols-2" style={{ marginTop: 16, alignItems: 'start' }}>
-              <div className="card">
+            {/* Ligne 1 : Prochaines réservations (gauche) alignée en bas avec Événements + Tâches (droite) */}
+            <div className="dash-row-aligned" style={{ marginTop: 16 }}>
+              <div className="card dash-card-grow">
                 <div className="flex-between" style={{ marginBottom: upcomingRes.length > 0 ? 10 : 0 }}>
                   <h2 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
                     <IconClock size={18} />
@@ -460,71 +461,75 @@ export default function AdminDashboard() {
                 )}
               </div>
 
-              <div className="card">
-                <div className="flex-between" style={{ marginBottom: upcomingClosures.length > 0 ? 10 : 0 }}>
-                  <h2 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <IconCalendar size={18} />
-                    <span>Événements du planning</span>
-                    {upcomingClosures.length > 0 && (
-                      <span className="badge">{upcomingClosures.length}</span>
-                    )}
-                  </h2>
-                  <Link className="outline small" to="/admin/planning" style={{ textDecoration: 'none', fontSize: 12.5, padding: '4px 10px' }}>
-                    Planning
-                  </Link>
-                </div>
-                {upcomingClosures.length === 0 ? (
-                  <p className="muted" style={{ margin: '6px 0 0', fontSize: 13 }}>
-                    Aucune fermeture ni événement spécial à venir.
-                  </p>
-                ) : (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                    {upcomingClosures.map((c) => {
-                      const isEvent = c.kind === 'special_event';
-                      const sameDay = c.start_date === c.end_date;
-                      const ongoing = c.start_date <= today && today <= c.end_date;
-                      return (
-                        <Link
-                          key={`closure-${c.id}`}
-                          to={`/admin/planning?date=${encodeURIComponent(c.start_date)}`}
-                          style={{
-                            display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12,
-                            padding: '10px 12px', borderRadius: 10, border: '1px solid var(--line)',
-                            background: isEvent ? 'rgba(64, 86, 106, 0.05)' : 'rgba(184, 95, 62, 0.06)',
-                            textDecoration: 'none', color: 'inherit', flexWrap: 'wrap',
-                          }}
-                        >
-                          <div style={{ minWidth: 0, flex: 1 }}>
-                            <div style={{ fontWeight: 600, fontSize: 13.5, display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                              <span className="badge" style={{
-                                fontSize: 10.5,
-                                background: isEvent ? 'rgba(64, 86, 106, 0.14)' : 'rgba(184, 95, 62, 0.16)',
-                                color: isEvent ? 'var(--navy-2)' : 'var(--accent)',
-                              }}>
-                                {isEvent ? 'Événement spécial' : 'Fermeture'}
-                              </span>
-                              <span>
-                                {sameDay
-                                  ? fmtShortDate(c.start_date)
-                                  : `Du ${fmtShortDate(c.start_date)} au ${fmtShortDate(c.end_date)}`}
-                              </span>
-                              {ongoing && (
-                                <span className="badge" style={{ fontSize: 10, background: 'rgba(180,83,9,0.14)', color: 'var(--amber)' }}>
-                                  En cours
-                                </span>
-                              )}
-                            </div>
-                            <div className="muted" style={{ fontSize: 12.5, marginTop: 2 }}>
-                              {c.start_time && c.end_time ? `${c.start_time} – ${c.end_time}` : 'Journée complète'}
-                              {c.space_name ? ` · ${c.space_name}` : ''}
-                              {c.reason ? ` · ${c.reason}` : ''}
-                            </div>
-                          </div>
-                        </Link>
-                      );
-                    })}
+              <div className="dash-col-stack">
+                <div className="card">
+                  <div className="flex-between" style={{ marginBottom: upcomingClosures.length > 0 ? 10 : 0 }}>
+                    <h2 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <IconCalendar size={18} />
+                      <span>Événements du planning</span>
+                      {upcomingClosures.length > 0 && (
+                        <span className="badge">{upcomingClosures.length}</span>
+                      )}
+                    </h2>
+                    <Link className="outline small" to="/admin/planning" style={{ textDecoration: 'none', fontSize: 12.5, padding: '4px 10px' }}>
+                      Planning
+                    </Link>
                   </div>
-                )}
+                  {upcomingClosures.length === 0 ? (
+                    <p className="muted" style={{ margin: '6px 0 0', fontSize: 13 }}>
+                      Aucune fermeture ni événement spécial à venir.
+                    </p>
+                  ) : (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                      {upcomingClosures.map((c) => {
+                        const isEvent = c.kind === 'special_event';
+                        const sameDay = c.start_date === c.end_date;
+                        const ongoing = c.start_date <= today && today <= c.end_date;
+                        return (
+                          <Link
+                            key={`closure-${c.id}`}
+                            to={`/admin/planning?date=${encodeURIComponent(c.start_date)}`}
+                            style={{
+                              display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12,
+                              padding: '10px 12px', borderRadius: 10, border: '1px solid var(--line)',
+                              background: isEvent ? 'rgba(64, 86, 106, 0.05)' : 'rgba(184, 95, 62, 0.06)',
+                              textDecoration: 'none', color: 'inherit', flexWrap: 'wrap',
+                            }}
+                          >
+                            <div style={{ minWidth: 0, flex: 1 }}>
+                              <div style={{ fontWeight: 600, fontSize: 13.5, display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                                <span className="badge" style={{
+                                  fontSize: 10.5,
+                                  background: isEvent ? 'rgba(64, 86, 106, 0.14)' : 'rgba(184, 95, 62, 0.16)',
+                                  color: isEvent ? 'var(--navy-2)' : 'var(--accent)',
+                                }}>
+                                  {isEvent ? 'Événement spécial' : 'Fermeture'}
+                                </span>
+                                <span>
+                                  {sameDay
+                                    ? fmtShortDate(c.start_date)
+                                    : `Du ${fmtShortDate(c.start_date)} au ${fmtShortDate(c.end_date)}`}
+                                </span>
+                                {ongoing && (
+                                  <span className="badge" style={{ fontSize: 10, background: 'rgba(180,83,9,0.14)', color: 'var(--amber)' }}>
+                                    En cours
+                                  </span>
+                                )}
+                              </div>
+                              <div className="muted" style={{ fontSize: 12.5, marginTop: 2 }}>
+                                {c.start_time && c.end_time ? `${c.start_time} – ${c.end_time}` : 'Journée complète'}
+                                {c.space_name ? ` · ${c.space_name}` : ''}
+                                {c.reason ? ` · ${c.reason}` : ''}
+                              </div>
+                            </div>
+                          </Link>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+
+                {tasksCard}
               </div>
             </div>
 
@@ -565,9 +570,9 @@ export default function AdminDashboard() {
               </div>
             )}
 
-            {/* Réservations 14 j (moitié) + Tâches à effectuer (moitié) */}
-            <div className="grid cols-2" style={{ marginTop: 16, alignItems: 'start' }}>
-              <Link className="card" to="/admin/planning" style={{ textDecoration: 'none', color: 'inherit' }}>
+            {/* Ligne 2 : Réservations 14 j (gauche) alignée en haut et en bas avec Nouveaux membres (droite) */}
+            <div className="dash-row-aligned" style={{ marginTop: 16 }}>
+              <Link className="card dash-card-grow" to="/admin/planning" style={{ textDecoration: 'none', color: 'inherit' }}>
                 <h2 style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                   <IconBarChart size={17} /> Réservations - 14 derniers jours
                 </h2>
@@ -583,12 +588,23 @@ export default function AdminDashboard() {
                 </div>
               </Link>
 
-              {tasksCard}
+              <div className="card dash-card-grow">
+                <h2 style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <IconUsers size={17} /> Nouveaux membres
+                </h2>
+                {d.recent_members.map((m) => (
+                  <Link key={m.id} className="mem" to={`/admin/membres?open=${m.id}`}>
+                    <span>{m.display_name}</span>
+                    <span className="muted" style={{ fontSize: 12 }}>{daysAgo(m.created_at)}</span>
+                  </Link>
+                ))}
+                {d.recent_members.length === 0 && <p className="muted">Aucun membre pour le moment.</p>}
+              </div>
             </div>
 
-            {/* Occupation par espace + Nouveaux membres */}
-            <div className="grid cols-2" style={{ marginTop: 16, alignItems: 'start' }}>
-              <Link className="card" to="/admin/planning" style={{ textDecoration: 'none', color: 'inherit' }}>
+            {/* Ligne 3 : Occupation par espace */}
+            <div style={{ marginTop: 16 }}>
+              <Link className="card" to="/admin/planning" style={{ display: 'block', textDecoration: 'none', color: 'inherit' }}>
                 <h2 style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                   <IconBuilding size={17} /> Occupation par espace (7 j)
                 </h2>
@@ -603,19 +619,6 @@ export default function AdminDashboard() {
                   {d.occupancy_by_space.length === 0 && <p className="muted">Aucun espace actif.</p>}
                 </div>
               </Link>
-
-              <div className="card">
-                <h2 style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <IconUsers size={17} /> Nouveaux membres
-                </h2>
-                {d.recent_members.map((m) => (
-                  <Link key={m.id} className="mem" to={`/admin/membres?open=${m.id}`}>
-                    <span>{m.display_name}</span>
-                    <span className="muted" style={{ fontSize: 12 }}>{daysAgo(m.created_at)}</span>
-                  </Link>
-                ))}
-                {d.recent_members.length === 0 && <p className="muted">Aucun membre pour le moment.</p>}
-              </div>
             </div>
           </>
         );
