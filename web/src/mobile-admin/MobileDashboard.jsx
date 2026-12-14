@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { api, msg } from '../api.js';
 import { addDaysStr, fmtDateTime, fmtTime, parisLocalToUtcIso, toDate, todayStr } from '../time.js';
 import { useToast } from '../components/Toast.jsx';
+import ActionButton from '../components/ActionButton.jsx';
 import ReservationDetail from '../components/ReservationDetail.jsx';
 import ClosuresModal from '../components/ClosuresModal.jsx';
 import {
@@ -335,14 +336,16 @@ export default function MobileDashboard() {
                 <span className="m-badge red">&gt; 15 min</span>
               </div>
               <div className="m-task-actions">
-                <button
-                  type="button"
+                <ActionButton
                   className="m-btn sm"
+                  loadingLabel="Réconciliation…"
+                  successLabel="Réconcilié"
+                  celebrate
                   disabled={busyOrder === o.id}
                   onClick={() => resolveOrder(o.id, 'reconcile')}
                 >
                   <IconCheckCircle size={14} /> Réconcilier
-                </button>
+                </ActionButton>
                 <button
                   type="button"
                   className="m-btn outline sm"
@@ -388,14 +391,15 @@ export default function MobileDashboard() {
                 </div>
               </div>
               <div className="m-task-actions">
-                <button
-                  type="button"
+                <ActionButton
                   className="m-btn sm"
+                  loadingLabel="Génération…"
+                  successLabel="Codes prêts"
                   disabled={busyCodes === r.id}
                   onClick={() => regenCodes(r.id)}
                 >
-                  {busyCodes === r.id ? 'Génération…' : 'Générer PIN & Wi-Fi'}
-                </button>
+                  Générer PIN &amp; Wi-Fi
+                </ActionButton>
                 <button type="button" className="m-btn outline sm" onClick={() => openTaskReservation(r.id)}>
                   Ouvrir
                 </button>
@@ -420,14 +424,16 @@ export default function MobileDashboard() {
                 </div>
               </div>
               <div className="m-task-actions">
-                <button
-                  type="button"
+                <ActionButton
                   className="m-btn outline sm"
+                  loadingLabel="Traitement…"
+                  successLabel="Traité"
+                  celebrate
                   disabled={busyClaim === c.id}
                   onClick={() => resolveClaim(c.id)}
                 >
                   <IconCheckCircle size={14} /> Marquer traité
-                </button>
+                </ActionButton>
               </div>
             </div>
           ))}

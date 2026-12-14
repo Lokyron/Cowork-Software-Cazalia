@@ -115,11 +115,12 @@ body.m-admin-active .bg {
   width: 36px;
   height: 36px;
   border-radius: 11px;
-  background: var(--m-navy);
+  background: var(--m-surface);
+  border: 1px solid var(--m-line);
   display: grid;
   place-items: center;
   flex-shrink: 0;
-  box-shadow: 0 3px 10px rgba(37, 52, 65, 0.18);
+  box-shadow: var(--m-shadow-sm);
 }
 
 .m-admin .m-header-back {
@@ -1160,28 +1161,55 @@ body.m-admin-active .bg {
 .m-admin .kpi-sub, .m-admin .ma-kpi-sub { font-size: 11px; color: var(--m-muted); }
 
 .m-admin .segmented, .m-admin .ma-segmented {
+  position: relative;
   display: grid;
   grid-template-columns: 1fr 1fr;
   background: var(--m-bg-deep);
   padding: 4px;
-  border-radius: 13px;
+  border-radius: 14px;
+  border: 1px solid var(--m-line);
   margin-bottom: 12px;
 }
-.m-admin .seg-btn {
-  border: none;
-  background: transparent;
-  padding: 8px 10px;
+.m-admin .ma-seg-thumb {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  width: calc(50% - 4px);
+  height: calc(100% - 8px);
+  border-radius: 10px;
+  background: var(--m-surface);
+  box-shadow: 0 2px 8px rgba(37, 52, 65, 0.12);
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+  z-index: 0;
+}
+.m-admin .ma-seg-thumb.right {
+  transform: translateX(100%);
+}
+.m-admin .seg-btn,
+.m-admin .ma-seg-btn {
+  position: relative;
+  z-index: 1;
+  border: none !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  padding: 9px 10px !important;
   border-radius: 10px;
   font-family: var(--m-font);
   font-size: 12.5px;
   font-weight: 600;
   color: var(--m-muted);
   cursor: pointer;
+  transition: color 0.18s;
 }
 .m-admin .seg-btn.active {
-  background: var(--m-surface);
+  background: var(--m-surface) !important;
   color: var(--m-navy);
-  box-shadow: var(--m-shadow-sm);
+  box-shadow: var(--m-shadow-sm) !important;
+}
+.m-admin .ma-seg-btn.active {
+  color: var(--m-navy);
+  font-weight: 700;
 }
 
 .m-admin .search-box, .m-admin .ma-search-box {
@@ -1440,4 +1468,50 @@ body.m-admin-active .bg {
   font-size: 11px;
   font-weight: 600;
   text-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+}
+
+/* ── DatePicker trigger alignment ("Semaine…") & site ActionButton micro-interactions ── */
+.m-admin button.outline.small {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 7px 11px;
+  border-radius: 10px;
+  border: 1px solid var(--m-line-strong);
+  background: var(--m-surface);
+  color: var(--m-navy);
+  font-family: var(--m-font);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+.m-admin button.outline.small svg {
+  display: block;
+  flex-shrink: 0;
+}
+
+.m-admin .btn-anim.is-loading {
+  pointer-events: none;
+  opacity: 0.9;
+}
+.m-admin .btn-anim.is-success {
+  background: linear-gradient(135deg, #16a34a, #15803d) !important;
+  color: #fff !important;
+  border-color: transparent !important;
+  box-shadow: 0 6px 18px rgba(21, 128, 61, 0.28) !important;
+  animation: btnPop 0.36s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.m-admin .btn-anim.is-celebrate {
+  background: linear-gradient(135deg, var(--m-accent), var(--m-accent-dark)) !important;
+  color: #fff !important;
+  border-color: transparent !important;
+  animation: btnCelebrate 0.65s ease-out;
+}
+.m-admin .btn-anim.is-error {
+  background: linear-gradient(135deg, #e11d48, #be123c) !important;
+  color: #fff !important;
+  border-color: transparent !important;
+  box-shadow: 0 6px 18px rgba(190, 18, 60, 0.24) !important;
+  animation: btnShake 0.42s ease;
 }

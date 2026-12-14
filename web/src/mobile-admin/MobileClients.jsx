@@ -212,6 +212,7 @@ export default function MobileClients({ initialSegment = 'members' }) {
       </div>
 
       <div className="ma-segmented" role="tablist">
+        <span className={`ma-seg-thumb ${segment === 'prospects' ? 'right' : ''}`} aria-hidden="true" />
         <button
           type="button"
           role="tab"
