@@ -1,7 +1,7 @@
 import { useEffect, useState, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { api, msg } from '../api.js';
-import { fmtDateTime, fmtTime, toDate, todayStr } from '../time.js';
+import { addDaysStr, fmtDateTime, fmtTime, parisDateKey, parisLocalToUtcIso, toDate, todayStr } from '../time.js';
 import ReservationDetail from '../components/ReservationDetail.jsx';
 import {
   getAdminPushStatus,
@@ -45,6 +45,7 @@ export default function AdminDashboard() {
   // « paiement en cours de traitement », d'où la nécessité de pouvoir trancher.
   const [pending, setPending] = useState([]);
   const [tasks, setTasks] = useState({ unqualified_refunds: [], missing_codes: [], open_claims: [], upcoming_closures: [] });
+  const [upcomingRes, setUpcomingRes] = useState([]);
   const [selectedTaskRes, setSelectedTaskRes] = useState(null);
   const [busyClaim, setBusyClaim] = useState(null);
   const [busyOrder, setBusyOrder] = useState(null);
@@ -64,6 +65,22 @@ export default function AdminDashboard() {
     })).catch(() => {}),
     [],
   );
+  const loadUpcomingReservations = useCallback(() => {
+    const today = todayStr();
+    const from = parisLocalToUtcIso(today, '00:00');
+    const to = parisLocalToUtcIso(addDaysStr(today, 30), '00:00');
+    api.get(`/admin/planning?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`)
+      .then((r) => {
+        const now = Date.now();
+        const confirmed = (r.reservations || [])
+          .filter((x) => x.status === 'confirmed' && new Date(x.end_at).getTime() > now)
+          .sort((a, b) => a.start_at.localeCompare(b.start_at))
+          .slice(0, 8);
+        setUpcomingRes(confirmed);
+      })
+      .catch(() => {});
+  }, []);
+
   const loadPushStatus = useCallback(
     () => getAdminPushStatus()
       .then((s) => setPushState((prev) => ({ ...prev, loading: false, subscribed: Boolean(s.subscribed), count: s.count || 0 })))
@@ -74,8 +91,26 @@ export default function AdminDashboard() {
     api.get('/admin/dashboard').then(setD).catch(() => {});
     loadPending();
     loadTasks();
+    loadUpcomingReservations();
     loadPushStatus();
-  }, [loadPending, loadTasks, loadPushStatus]);
+  }, [loadPending, loadTasks, loadUpcomingReservations, loadPushStatus]);
+
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') {
+        api.get('/admin/dashboard').then(setD).catch(() => {});
+        loadPending();
+        loadTasks();
+        loadUpcomingReservations();
+      }
+    };
+    window.addEventListener('focus', onVisible);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      window.removeEventListener('focus', onVisible);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [loadPending, loadTasks, loadUpcomingReservations]);
 
   const openTaskReservation = async (id) => {
     try {
@@ -498,17 +533,36 @@ export default function AdminDashboard() {
       <div className="dash-row2" style={{ marginTop: 16 }}>
         <div className="card">
           <h2 style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <IconClock size={17} /> Prochaines réservations aujourd'hui
+            <IconClock size={17} /> Prochaines réservations
           </h2>
-          {d.upcoming_today.length === 0 && <p className="muted">Aucune réservation à venir aujourd'hui.</p>}
-          {d.upcoming_today.map((r) => (
-            <Link key={r.id} className="li" to="/admin/planning">
-              <span className="li-time">{fmtTime(r.start_at)}</span>
-              <span className="dot" style={{ background: r.space_color }} />
-              <span className="li-main">{r.space_name}</span>
-              <span className="li-sub">{r.member_name}</span>
-            </Link>
-          ))}
+          {upcomingRes.length === 0 && (
+            <p className="muted">Aucune réservation à venir dans les 30 prochains jours.</p>
+          )}
+          {upcomingRes.map((r) => {
+            const today = todayStr();
+            const tomorrow = addDaysStr(today, 1);
+            const dateKey = parisDateKey(r.start_at);
+            let dayLabel = '';
+            if (dateKey === today) dayLabel = "Aujourd'hui";
+            else if (dateKey === tomorrow) dayLabel = 'Demain';
+            else {
+              const [y, m, day] = dateKey.split('-').map(Number);
+              dayLabel = new Date(Date.UTC(y, m - 1, day)).toLocaleDateString('fr-FR', {
+                weekday: 'short',
+                day: 'numeric',
+                month: 'short',
+                timeZone: 'UTC',
+              });
+            }
+            return (
+              <Link key={r.id} className="li" to={`/admin/planning?date=${encodeURIComponent(dateKey)}`}>
+                <span className="li-time">{dayLabel} · {fmtTime(r.start_at)}</span>
+                <span className="dot" style={{ background: r.space_color }} />
+                <span className="li-main">{r.space_name}</span>
+                <span className="li-sub">{r.member_name}</span>
+              </Link>
+            );
+          })}
         </div>
 
         <div className="card">
@@ -531,6 +585,7 @@ export default function AdminDashboard() {
           onClose={() => setSelectedTaskRes(null)}
           onChanged={(opts) => {
             loadTasks();
+            loadUpcomingReservations();
             api.get('/admin/dashboard').then(setD).catch(() => {});
             if (!opts?.keepOpen) setSelectedTaskRes(null);
           }}
