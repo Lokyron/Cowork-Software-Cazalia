@@ -42,6 +42,17 @@ import AdminTrash from './pages/AdminTrash.jsx';
 import AdminUpdate from './pages/AdminUpdate.jsx';
 import NotFound from './pages/NotFound.jsx';
 import { RouteSeo } from './components/Seo.jsx';
+import { useIsMobile } from './mobile-admin/useIsMobile.js';
+import MobileDashboard from './mobile-admin/MobileDashboard.jsx';
+import MobilePlanning from './mobile-admin/MobilePlanning.jsx';
+import MobileHistory from './mobile-admin/MobileHistory.jsx';
+import MobileSpaces from './mobile-admin/MobileSpaces.jsx';
+import MobileClients from './mobile-admin/MobileClients.jsx';
+import MobileMemberDetail from './mobile-admin/MobileMemberDetail.jsx';
+import MobilePromos from './mobile-admin/MobilePromos.jsx';
+import MobileEmails from './mobile-admin/MobileEmails.jsx';
+import MobilePhotos from './mobile-admin/MobilePhotos.jsx';
+import MobileTools from './mobile-admin/MobileTools.jsx';
 import { ToastProvider } from './components/Toast.jsx';
 
 // Barre de navigation de l'application (utilisateur connecté).
@@ -128,6 +139,11 @@ function Guard({ children, admin }) {
   return children;
 }
 
+function AdminView({ desktop, mobile }) {
+  const isMobile = useIsMobile();
+  return isMobile ? mobile : desktop;
+}
+
 // Enveloppe les pages applicatives dans le conteneur centré.
 const Shell = ({ children }) => <main className="container">{children}</main>;
 
@@ -200,16 +216,17 @@ export default function App() {
         <Route path="/mes-paiements" element={<Guard><Shell><MemberPayments /></Shell></Guard>} />
         <Route path="/mon-compte" element={<Guard><Shell><AccountSettings /></Shell></Guard>} />
         <Route path="/admin" element={<Guard admin><AdminLayout /></Guard>}>
-          <Route index element={<AdminDashboard />} />
-          <Route path="planning" element={<AdminPlanning />} />
-          <Route path="historique" element={<AdminHistory />} />
-          <Route path="espaces" element={<AdminSpaces />} />
-          <Route path="membres" element={<AdminMembers />} />
-          <Route path="membres/:id" element={<AdminMemberDetail />} />
-          <Route path="prospects" element={<AdminProspects />} />
-          <Route path="codes-promo" element={<AdminPromos />} />
-          <Route path="emails" element={<AdminEmails />} />
-          <Route path="photos" element={<AdminPhotos />} />
+          <Route index element={<AdminView desktop={<AdminDashboard />} mobile={<MobileDashboard />} />} />
+          <Route path="planning" element={<AdminView desktop={<AdminPlanning />} mobile={<MobilePlanning />} />} />
+          <Route path="historique" element={<AdminView desktop={<AdminHistory />} mobile={<MobileHistory />} />} />
+          <Route path="espaces" element={<AdminView desktop={<AdminSpaces />} mobile={<MobileSpaces />} />} />
+          <Route path="membres" element={<AdminView desktop={<AdminMembers />} mobile={<MobileClients initialSegment="members" />} />} />
+          <Route path="membres/:id" element={<AdminView desktop={<AdminMemberDetail />} mobile={<MobileMemberDetail />} />} />
+          <Route path="prospects" element={<AdminView desktop={<AdminProspects />} mobile={<MobileClients initialSegment="prospects" />} />} />
+          <Route path="codes-promo" element={<AdminView desktop={<AdminPromos />} mobile={<MobilePromos />} />} />
+          <Route path="emails" element={<AdminView desktop={<AdminEmails />} mobile={<MobileEmails />} />} />
+          <Route path="photos" element={<AdminView desktop={<AdminPhotos />} mobile={<MobilePhotos />} />} />
+          <Route path="outils" element={<AdminView desktop={<Navigate to="/admin" replace />} mobile={<MobileTools />} />} />
           <Route path="corbeille" element={<AdminTrash />} />
           <Route path="maj" element={<AdminUpdate />} />
         </Route>

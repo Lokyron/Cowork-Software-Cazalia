@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth.jsx';
 import { registerServiceWorker } from '../lib/pushClient.js';
+import { useIsMobile } from '../mobile-admin/useIsMobile.js';
+import MobileAdminShell from '../mobile-admin/MobileAdminShell.jsx';
 import {
   IconArrowLeft,
   IconBuilding,
@@ -75,10 +77,19 @@ export default function AdminLayout() {
   const location = useLocation();
   const navigate = useNavigate();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const isMobile = useIsMobile();
 
   useEffect(() => {
     registerServiceWorker().catch(() => {});
   }, []);
+
+  if (isMobile) {
+    return (
+      <MobileAdminShell>
+        <Outlet />
+      </MobileAdminShell>
+    );
+  }
 
   const current = ROUTE_TITLES.find((r) => r.match.test(location.pathname)) || { label: 'Administration' };
   const initials = (user?.display_name || 'AD')
