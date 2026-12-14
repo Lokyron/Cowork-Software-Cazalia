@@ -182,13 +182,13 @@ export default function GuidedEmailComposer({
         <div className="flex-between" style={{ gap: 10, flexWrap: 'wrap', marginBottom: campaigns.length ? 10 : 0 }}>
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
             <span className="muted" style={{ fontSize: 12, fontWeight: 600 }}>Nouveau modèle :</span>
-            <button type="button" className="ghost" onClick={() => onNewStarter('newsletter')}>
+            <button type="button" className="outline small" onClick={() => onNewStarter('newsletter')}>
               <IconPlus size={14} /> Newsletter
             </button>
-            <button type="button" className="ghost" onClick={() => onNewStarter('announcement')}>
+            <button type="button" className="outline small" onClick={() => onNewStarter('announcement')}>
               <IconPlus size={14} /> Annonce / Événement
             </button>
-            <button type="button" className="ghost" onClick={() => onNewStarter('targeted')}>
+            <button type="button" className="outline small" onClick={() => onNewStarter('targeted')}>
               <IconPlus size={14} /> Message ciblé
             </button>
           </div>
@@ -312,7 +312,7 @@ export default function GuidedEmailComposer({
               <label style={{ marginBottom: 0 }}>Objet de l&apos;e-mail</label>
               <button
                 type="button"
-                className="ghost"
+                className="outline small"
                 style={{ fontSize: 11, padding: '2px 8px' }}
                 onClick={insertFirstNameInSubject}
               >
@@ -359,12 +359,12 @@ export default function GuidedEmailComposer({
                     {BLOCK_LABELS[b.type] || b.type}
                   </span>
                   <div style={{ display: 'flex', gap: 4 }}>
-                    <button type="button" className="ghost" style={{ padding: '2px 6px', fontSize: 12 }} disabled={idx === 0} onClick={() => moveBlock(idx, -1)} title="Monter">↑</button>
-                    <button type="button" className="ghost" style={{ padding: '2px 6px', fontSize: 12 }} disabled={idx === draft.blocks.length - 1} onClick={() => moveBlock(idx, 1)} title="Descendre">↓</button>
-                    <button type="button" className="ghost" style={{ padding: '2px 6px', fontSize: 12 }} onClick={() => duplicateBlock(idx)} title="Dupliquer ce bloc">
+                    <button type="button" className="outline small" style={{ padding: '2px 7px', fontSize: 12 }} disabled={idx === 0} onClick={() => moveBlock(idx, -1)} title="Monter">↑</button>
+                    <button type="button" className="outline small" style={{ padding: '2px 7px', fontSize: 12 }} disabled={idx === draft.blocks.length - 1} onClick={() => moveBlock(idx, 1)} title="Descendre">↓</button>
+                    <button type="button" className="outline small" style={{ padding: '2px 7px', fontSize: 12 }} onClick={() => duplicateBlock(idx)} title="Dupliquer ce bloc">
                       <IconCopy size={12} />
                     </button>
-                    <button type="button" className="ghost" style={{ padding: '2px 6px', fontSize: 12, color: 'var(--red)' }} onClick={() => removeBlock(idx)} title="Supprimer ce bloc">
+                    <button type="button" className="outline small" style={{ padding: '2px 7px', fontSize: 12, color: 'var(--red)' }} onClick={() => removeBlock(idx)} title="Supprimer ce bloc">
                       <IconTrash size={12} />
                     </button>
                   </div>
@@ -400,7 +400,7 @@ export default function GuidedEmailComposer({
                     <div style={{ marginTop: 4, display: 'flex', justifyContent: 'flex-end' }}>
                       <button
                         type="button"
-                        className="ghost"
+                        className="outline small"
                         style={{ fontSize: 11, padding: '2px 8px' }}
                         onClick={() => updateBlock(idx, { text: `${b.text ? `${b.text} ` : ''}{{first_name}}` })}
                       >
@@ -459,9 +459,9 @@ export default function GuidedEmailComposer({
                     </div>
                     <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', fontSize: 11 }}>
                       <span className="muted">Liens rapides :</span>
-                      <button type="button" className="ghost" style={{ padding: '1px 6px', fontSize: 11 }} onClick={() => updateBlock(idx, { url: '{{dashboard_url}}' })}>Espace membre</button>
-                      <button type="button" className="ghost" style={{ padding: '1px 6px', fontSize: 11 }} onClick={() => updateBlock(idx, { url: '/tarifs' })}>Tarifs</button>
-                      <button type="button" className="ghost" style={{ padding: '1px 6px', fontSize: 11 }} onClick={() => updateBlock(idx, { url: '/reserver' })}>Réserver</button>
+                      <button type="button" className="outline small" style={{ padding: '2px 8px', fontSize: 11 }} onClick={() => updateBlock(idx, { url: '{{dashboard_url}}' })}>Espace membre</button>
+                      <button type="button" className="outline small" style={{ padding: '2px 8px', fontSize: 11 }} onClick={() => updateBlock(idx, { url: '/tarifs' })}>Tarifs</button>
+                      <button type="button" className="outline small" style={{ padding: '2px 8px', fontSize: 11 }} onClick={() => updateBlock(idx, { url: '/reserver' })}>Réserver</button>
                     </div>
                   </>
                 )}
@@ -502,7 +502,7 @@ export default function GuidedEmailComposer({
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 8 }}>
               <span className="muted" style={{ fontSize: 12, alignSelf: 'center' }}>+ Ajouter :</span>
               {Object.entries(BLOCK_LABELS).map(([type, label]) => (
-                <button key={type} type="button" className="ghost" style={{ fontSize: 12, padding: '4px 9px' }} onClick={() => addBlock(type)}>
+                <button key={type} type="button" className="outline small" style={{ fontSize: 12, padding: '4px 10px' }} onClick={() => addBlock(type)}>
                   + {label}
                 </button>
               ))}

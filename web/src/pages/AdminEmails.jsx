@@ -813,7 +813,7 @@ function ManualSection({ templates, members, quota, beta, userEmail, onSent }) {
           <div className="modal" style={{ maxWidth: 480 }}>
             <div className="flex-between" style={{ marginBottom: 10 }}>
               <h3 style={{ margin: 0 }}>Confirmer l&apos;envoi groupé</h3>
-              <button type="button" className="ghost" onClick={() => setConfirmOpen(false)} aria-label="Fermer">
+              <button type="button" className="outline small" onClick={() => setConfirmOpen(false)} aria-label="Fermer">
                 <IconX size={16} />
               </button>
             </div>
@@ -938,7 +938,7 @@ function LogSection() {
       {loadError && (
         <div className="alert error">
           Impossible de charger le journal des envois.{' '}
-          <button type="button" className="ghost" onClick={() => setReloadKey((k) => k + 1)}>
+          <button type="button" className="outline small" onClick={() => setReloadKey((k) => k + 1)}>
             <IconRefresh size={14} /> Réessayer
           </button>
         </div>
@@ -967,7 +967,7 @@ function LogSection() {
                 {hasFilter ? (
                   <>
                     Aucun envoi ne correspond à ce filtre.{' '}
-                    <button type="button" className="ghost" onClick={() => { setQuery(''); setStatus(''); setOffset(0); }}>Effacer les filtres</button>
+                    <button type="button" className="outline small" onClick={() => { setQuery(''); setStatus(''); setOffset(0); }}>Effacer les filtres</button>
                   </>
                 ) : 'Aucun envoi.'}
               </td></tr>
@@ -979,9 +979,9 @@ function LogSection() {
         <div className="flex-between" style={{ marginTop: 12 }}>
           <span className="muted">{offset + 1}-{pageEnd} sur {total}</span>
           <div>
-            <button type="button" className="ghost" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - LOG_PAGE_SIZE))}>Précédent</button>
+            <button type="button" className="outline small" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - LOG_PAGE_SIZE))}>Précédent</button>
             {' '}
-            <button type="button" className="ghost" disabled={pageEnd >= total} onClick={() => setOffset(offset + LOG_PAGE_SIZE)}>Suivant</button>
+            <button type="button" className="outline small" disabled={pageEnd >= total} onClick={() => setOffset(offset + LOG_PAGE_SIZE)}>Suivant</button>
           </div>
         </div>
       )}
