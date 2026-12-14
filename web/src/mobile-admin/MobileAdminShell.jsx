@@ -46,9 +46,9 @@ const HEADER_ROUTES = [
 function CazaliaMark() {
   return (
     <img
-      src="/images/logo-cazalia.svg"
+      src="/images/favicon.svg"
       alt="Cazalia"
-      style={{ width: 24, height: 24, display: 'block' }}
+      style={{ width: 28, height: 28, display: 'block' }}
     />
   );
 }

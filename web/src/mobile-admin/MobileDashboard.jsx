@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api, msg } from '../api.js';
-import { addDaysStr, fmtDateTime, fmtTime, parisLocalToUtcIso, toDate, todayStr } from '../time.js';
+import { addDaysStr, fmtDateTime, fmtTime, parisDateKey, parisLocalToUtcIso, toDate, todayStr } from '../time.js';
 import { useToast } from '../components/Toast.jsx';
 import ActionButton from '../components/ActionButton.jsx';
 import ReservationDetail from '../components/ReservationDetail.jsx';
@@ -51,7 +51,7 @@ export default function MobileDashboard() {
     open_claims: [],
     upcoming_closures: [],
   });
-  const [todayRes, setTodayRes] = useState([]);
+  const [upcomingRes, setUpcomingRes] = useState([]);
   const [selectedRes, setSelectedRes] = useState(null);
   const [showClosures, setShowClosures] = useState(false);
 
@@ -87,16 +87,18 @@ export default function MobileDashboard() {
     [],
   );
 
-  const loadTodayArrivals = useCallback(() => {
+  const loadUpcomingReservations = useCallback(() => {
     const today = todayStr();
     const from = parisLocalToUtcIso(today, '00:00');
-    const to = parisLocalToUtcIso(addDaysStr(today, 1), '00:00');
+    const to = parisLocalToUtcIso(addDaysStr(today, 30), '00:00');
     api.get(`/admin/planning?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`)
       .then((r) => {
+        const now = Date.now();
         const confirmed = (r.reservations || [])
-          .filter((x) => x.status === 'confirmed')
-          .sort((a, b) => a.start_at.localeCompare(b.start_at));
-        setTodayRes(confirmed);
+          .filter((x) => x.status === 'confirmed' && new Date(x.end_at).getTime() > now)
+          .sort((a, b) => a.start_at.localeCompare(b.start_at))
+          .slice(0, 8);
+        setUpcomingRes(confirmed);
       })
       .catch(() => {});
   }, []);
@@ -117,13 +119,25 @@ export default function MobileDashboard() {
     loadDashboard();
     loadPending();
     loadTasks();
-    loadTodayArrivals();
-  }, [loadDashboard, loadPending, loadTasks, loadTodayArrivals]);
+    loadUpcomingReservations();
+  }, [loadDashboard, loadPending, loadTasks, loadUpcomingReservations]);
 
   useEffect(() => {
     reloadAll();
     loadPushStatus();
   }, [reloadAll, loadPushStatus]);
+
+  useEffect(() => {
+    const onResume = () => {
+      if (document.visibilityState === 'visible') reloadAll();
+    };
+    document.addEventListener('visibilitychange', onResume);
+    window.addEventListener('focus', onResume);
+    return () => {
+      document.removeEventListener('visibilitychange', onResume);
+      window.removeEventListener('focus', onResume);
+    };
+  }, [reloadAll]);
 
   const openTaskReservation = async (id) => {
     try {
@@ -152,7 +166,7 @@ export default function MobileDashboard() {
     try {
       await api.post(`/admin/reservations/${resId}/codes/regenerate`);
       toast.ok('Codes générés', 'PIN porte & Wi-Fi UniFi créés');
-      await Promise.all([loadTasks(), loadTodayArrivals()]);
+      await Promise.all([loadTasks(), loadUpcomingReservations()]);
     } catch (err) {
       toast.error('Génération impossible', msg(err.code));
     } finally {
@@ -170,7 +184,7 @@ export default function MobileDashboard() {
         : 'Commande close. Le membre ne voit plus de paiement en cours.';
       setOrderFeedback({ type: 'ok', text });
       toast.ok(action === 'reconcile' ? 'Paiement réconcilié' : 'Commande close', text);
-      await Promise.all([loadPending(), loadDashboard(), loadTodayArrivals()]);
+      await Promise.all([loadPending(), loadDashboard(), loadUpcomingReservations()]);
     } catch (err) {
       setOrderFeedback({ type: 'error', text: msg(err.code) });
       toast.error('Erreur', msg(err.code));
@@ -226,9 +240,8 @@ export default function MobileDashboard() {
   const deltaToday = k.reservations_today - k.reservations_yesterday;
   const deltaOcc = k.occupancy7 - k.occupancy_prev7;
   const today = todayStr();
+  const tomorrow = addDaysStr(today, 1);
   const upcomingClosures = tasks.upcoming_closures || [];
-
-  const arrivals = todayRes.length > 0 ? todayRes : (d.upcoming_today || []);
 
   return (
     <>
@@ -440,70 +453,79 @@ export default function MobileDashboard() {
         </>
       )}
 
-      {/* Arrivées du jour */}
+      {/* Prochaines réservations */}
       <div className="m-section-head">
-        <div className="m-section-title">Arrivées du jour</div>
+        <div className="m-section-title">Prochaines réservations</div>
         <button type="button" className="m-section-link" onClick={() => navigate('/admin/planning')}>
           Voir planning →
         </button>
       </div>
 
-      {arrivals.length === 0 ? (
+      {upcomingRes.length === 0 ? (
         <div className="m-card" style={{ fontSize: 12.5, color: 'var(--m-muted)' }}>
-          Aucune arrivée prévue aujourd&apos;hui.
+          Aucune réservation à venir dans les 30 prochains jours.
         </div>
       ) : (
-        arrivals.map((r) => (
-          <div
-            key={r.id}
-            className="m-arrival-card"
-            onClick={() => (r.start_at && r.space_id ? setSelectedRes(r) : openTaskReservation(r.id))}
-          >
-            <div className="m-arrival-top">
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
-                <span className="m-space-dot" style={{ background: r.space_color || 'var(--m-navy)' }} />
-                <div style={{ minWidth: 0 }}>
-                  <div style={{ fontWeight: 600, fontSize: 13.5, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                    {r.member_name}
-                  </div>
-                  <div style={{ fontSize: 11.5, color: 'var(--m-muted)' }}>
-                    {r.space_name}{r.seats > 1 ? ` · ${r.seats} pl.` : ''}
+        upcomingRes.map((r) => {
+          const dayKey = parisDateKey(r.start_at);
+          const dayLabel = dayKey === today ? "Aujourd'hui" : dayKey === tomorrow ? 'Demain' : fmtShortDate(dayKey);
+          return (
+            <div
+              key={r.id}
+              className="m-arrival-card"
+              onClick={() => (r.start_at && r.space_id ? setSelectedRes(r) : openTaskReservation(r.id))}
+            >
+              <div className="m-arrival-top">
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+                  <span className="m-space-dot" style={{ background: r.space_color || 'var(--m-navy)' }} />
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontWeight: 600, fontSize: 13.5, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                      {r.member_name}
+                    </div>
+                    <div style={{ fontSize: 11.5, color: 'var(--m-muted)' }}>
+                      {r.space_name}{r.seats > 1 ? ` · ${r.seats} pl.` : ''}
+                    </div>
                   </div>
                 </div>
+                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 2, flexShrink: 0 }}>
+                  <span style={{ fontSize: 11, fontWeight: 600, color: dayKey === today ? 'var(--m-accent)' : 'var(--m-navy-mid)' }}>
+                    {dayLabel}
+                  </span>
+                  <span className="m-arrival-time">
+                    {fmtTime(r.start_at)}–{fmtTime(r.end_at)}
+                  </span>
+                </div>
               </div>
-              <span className="m-arrival-time">
-                {fmtTime(r.start_at)}–{fmtTime(r.end_at)}
-              </span>
-            </div>
 
-            {('access_pin' in r || 'voucher_code' in r) && (
-              <div className="m-code-pills" onClick={(e) => e.stopPropagation()}>
-                {r.access_pin ? (
-                  <button
-                    type="button"
-                    className="m-code-chip"
-                    onClick={(e) => copyCode('PIN porte', r.access_pin, e)}
-                  >
-                    <IconKey size={13} /> {r.access_pin}
-                  </button>
-                ) : (
-                  <span className="m-badge amber">PIN manquant</span>
-                )}
-                {r.voucher_code ? (
-                  <button
-                    type="button"
-                    className="m-code-chip"
-                    onClick={(e) => copyCode('Wi-Fi', r.voucher_code, e)}
-                  >
-                    <IconWifi size={13} /> {r.voucher_code}
-                  </button>
-                ) : (
-                  <span className="m-badge amber">Wi-Fi manquant</span>
-                )}
-              </div>
-            )}
-          </div>
-        ))
+              {('access_pin' in r || 'voucher_code' in r) && (
+                <div className="m-code-pills" onClick={(e) => e.stopPropagation()}>
+                  {r.access_pin ? (
+                    <button
+                      type="button"
+                      className="m-code-chip"
+                      onClick={(e) => copyCode('PIN porte', r.access_pin, e)}
+                    >
+                      <IconKey size={13} /> {r.access_pin}
+                    </button>
+                  ) : (
+                    <span className="m-badge amber">PIN manquant</span>
+                  )}
+                  {r.voucher_code ? (
+                    <button
+                      type="button"
+                      className="m-code-chip"
+                      onClick={(e) => copyCode('Wi-Fi', r.voucher_code, e)}
+                    >
+                      <IconWifi size={13} /> {r.voucher_code}
+                    </button>
+                  ) : (
+                    <span className="m-badge amber">Wi-Fi manquant</span>
+                  )}
+                </div>
+              )}
+            </div>
+          );
+        })
       )}
 
       {/* Événements & Fermetures */}
