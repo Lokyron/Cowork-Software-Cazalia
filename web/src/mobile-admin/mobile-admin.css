@@ -1515,3 +1515,77 @@ body.m-admin-active .bg {
   box-shadow: 0 6px 18px rgba(190, 18, 60, 0.24) !important;
   animation: btnShake 0.42s ease;
 }
+
+/* ── AdminUpdate & AdminTrash mobile styling ── */
+.m-admin .crm-page { display: flex; flex-direction: column; gap: 12px; }
+.m-admin .crm-page-header h1 { font-size: 18px; margin: 0 0 4px; color: var(--m-navy); }
+.m-admin .crm-page-header .subtitle { font-size: 12px; color: var(--m-muted); line-height: 1.45; }
+.m-admin .crm-header-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+.m-admin .crm-kpi-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.m-admin .crm-kpi-card {
+  background: var(--m-surface);
+  border: 1px solid var(--m-line);
+  border-radius: var(--m-radius);
+  padding: 12px 13px;
+  box-shadow: var(--m-shadow-sm);
+}
+.m-admin .crm-kpi-label { display: flex; align-items: center; justify-content: space-between; font-size: 11px; font-weight: 600; color: var(--m-muted); }
+.m-admin .crm-kpi-val { font-size: 18px; font-weight: 700; color: var(--m-navy); margin: 4px 0 2px; }
+.m-admin .crm-kpi-sub { font-size: 11px; color: var(--m-muted); }
+
+.m-admin .admin-update h2 { font-size: 14px; font-weight: 700; color: var(--m-navy); margin: 0 0 10px; }
+.m-admin .channel-grid { display: grid; grid-template-columns: 1fr; gap: 10px; }
+.m-admin .channel-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  width: 100%;
+  text-align: left;
+  background: var(--m-surface-soft);
+  border: 1.5px solid var(--m-line-strong);
+  border-radius: 14px;
+  padding: 12px 14px;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s, box-shadow 0.15s;
+}
+.m-admin .channel-tile.active {
+  background: var(--m-surface);
+  border-color: var(--m-navy);
+  box-shadow: var(--m-shadow-sm);
+}
+.m-admin .channel-tile:disabled { opacity: 0.6; cursor: not-allowed; }
+.m-admin .channel-name {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--m-navy);
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.m-admin .admin-update .kv { margin: 0; font-size: 12.5px; }
+.m-admin .admin-update .kv dt { font-weight: 600; color: var(--m-navy-mid); margin-top: 8px; }
+.m-admin .admin-update .kv dd { margin: 2px 0 0; color: var(--m-ink); word-break: break-word; }
+.m-admin .update-actions { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
+.m-admin .update-actions button {
+  width: 100%;
+  padding: 11px 14px;
+  border-radius: 12px;
+  font-size: 13px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.m-admin .update-actions button.outline {
+  background: var(--m-surface);
+  color: var(--m-navy);
+  border: 1px solid var(--m-line-strong);
+}
+.m-admin .update-actions button.primary {
+  background: var(--m-accent);
+  color: #fff;
+}
+.m-admin .update-actions button:disabled { opacity: 0.5; cursor: not-allowed; }
