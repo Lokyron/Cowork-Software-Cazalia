@@ -5,7 +5,7 @@ import { ensureVoucherForReservation } from './unifi.js';
 import { ensureAccessPinForReservation } from './unifiAccess.js';
 
 export const TRASH_RETENTION_DAYS = 30;
-const VALID_TYPES = new Set(['user', 'reservation', 'closure', 'promo', 'prospect']);
+const VALID_TYPES = new Set(['user', 'reservation', 'space', 'closure', 'promo', 'prospect']);
 
 const insertTrashStmt = db.prepare(
   `INSERT INTO trash_items (entity_type, entity_id, label, subtitle, payload, deleted_by, deleted_at, expires_at)
