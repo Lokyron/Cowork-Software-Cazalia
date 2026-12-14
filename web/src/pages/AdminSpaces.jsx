@@ -13,6 +13,7 @@ import {
   IconX,
   IconRefresh,
   IconImage,
+  IconTrash,
 } from '../components/Icons.jsx';
 
 const EMPTY = {
@@ -70,6 +71,8 @@ export default function AdminSpaces() {
   const [form, setForm] = useState(EMPTY);
   const [editingId, setEditingId] = useState(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [deleteConfirm, setDeleteConfirm] = useState(null);
+  const [deleting, setDeleting] = useState(false);
   const [categoryFilter, setCategoryFilter] = useState('ALL');
   const saveAct = useActionState();
 
@@ -170,6 +173,22 @@ export default function AdminSpaces() {
       });
     } catch {
       toast.error("Échec de l'enregistrement");
+    }
+  };
+
+  const handleDelete = async () => {
+    if (!deleteConfirm || deleting) return;
+    setDeleting(true);
+    try {
+      await api.del(`/admin/spaces/${deleteConfirm.id}`);
+      toast.ok('Espace déplacé dans la corbeille', deleteConfirm.name);
+      if (editingId === deleteConfirm.id) reset();
+      setDeleteConfirm(null);
+      await load();
+    } catch (err) {
+      toast.error('Suppression impossible', msg(err.code, err.serverMessage));
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -351,9 +370,20 @@ export default function AdminSpaces() {
                       s.kind === 'zone' ? 'Zone inventaire' : 'Salle dédiée'
                     )}
                   </span>
-                  <button type="button" className="btn outline small" onClick={() => startEdit(s)}>
-                    <IconEdit size={14} /> Modifier
-                  </button>
+                  <div style={{ display: 'flex', gap: 6 }}>
+                    <button type="button" className="btn outline small" onClick={() => startEdit(s)}>
+                      <IconEdit size={14} /> Modifier
+                    </button>
+                    <button
+                      type="button"
+                      className="btn danger small"
+                      onClick={() => setDeleteConfirm({ id: s.id, name: s.name })}
+                      aria-label={`Supprimer ${s.name}`}
+                      title="Supprimer l'espace"
+                    >
+                      <IconTrash size={14} />
+                    </button>
+                  </div>
                 </div>
               </article>
             );
@@ -519,12 +549,48 @@ export default function AdminSpaces() {
               </div>
 
               <div className="crm-drawer-foot">
+                {editingId && (
+                  <button
+                    type="button"
+                    className="btn danger"
+                    style={{ marginRight: 'auto' }}
+                    onClick={() => setDeleteConfirm({ id: editingId, name: form.name || 'cet espace' })}
+                  >
+                    <IconTrash size={15} /> Supprimer
+                  </button>
+                )}
                 <button type="button" className="btn outline" onClick={reset}>Annuler</button>
                 <ActionButton type="submit" className="btn" actionState={saveAct.state} successLabel="Enregistré !">
                   {editingId ? 'Enregistrer' : 'Créer'}
                 </ActionButton>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {deleteConfirm && (
+        <div className="modal-backdrop" onClick={() => !deleting && setDeleteConfirm(null)}>
+          <div
+            className="modal"
+            style={{ maxWidth: 440 }}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Confirmer la suppression de l'espace"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h2 style={{ marginTop: 0 }}>Supprimer l&apos;espace « {deleteConfirm.name} » ?</h2>
+            <p className="muted" style={{ fontSize: 13.5, lineHeight: 1.5 }}>
+              Êtes-vous sûr de vouloir supprimer cet espace ? Il sera déplacé dans la <strong>Corbeille</strong> et pourra être restauré si besoin.
+            </p>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 18 }}>
+              <button type="button" className="outline" disabled={deleting} onClick={() => setDeleteConfirm(null)}>
+                Non, annuler
+              </button>
+              <button type="button" className="danger" disabled={deleting} onClick={handleDelete}>
+                <IconTrash size={14} /> {deleting ? 'Suppression…' : 'Oui, supprimer'}
+              </button>
+            </div>
           </div>
         </div>
       )}

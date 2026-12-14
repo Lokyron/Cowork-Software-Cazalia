@@ -93,6 +93,8 @@ const MESSAGES = {
   PAIEMENT_INDISPONIBLE: 'Le paiement en ligne n’est pas disponible pour le moment.',
   ESPACE_NON_RESERVABLE: 'Cet espace ne se réserve pas en ligne.',
   ESPACE_INTROUVABLE: 'Cet espace n’est plus disponible. Rechargez la page.',
+  ESPACE_RESERVATIONS_ACTIVES: 'Impossible de supprimer cet espace : il possède encore des réservations confirmées à venir.',
+  ESPACE_DEJA_EXISTANT: 'Un espace actif porte déjà ce nom.',
   ABONNEMENT_INDISPONIBLE: 'La souscription en ligne n’est pas disponible pour le moment.',
   ABONNEMENT_STRIPE_ACTIF: 'Ce membre possède déjà un abonnement payant géré via Stripe.',
   DATE_EXPIRATION_PASSEE: 'La date d’échéance doit être dans le futur.',

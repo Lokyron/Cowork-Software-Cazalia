@@ -8,6 +8,7 @@ const TYPE_LABELS = {
   all: 'Tout',
   reservation: 'Réservations',
   user: 'Membres',
+  space: 'Espaces',
   closure: 'Fermetures',
   promo: 'Codes promo',
   prospect: 'Prospects',
@@ -16,6 +17,7 @@ const TYPE_LABELS = {
 const TYPE_BADGES = {
   reservation: { label: 'Réservation', cls: 'badge' },
   user: { label: 'Membre', cls: 'badge green' },
+  space: { label: 'Espace', cls: 'badge' },
   closure: { label: 'Fermeture', cls: 'badge grey' },
   promo: { label: 'Code promo', cls: 'badge' },
   prospect: { label: 'Prospect', cls: 'badge grey' },

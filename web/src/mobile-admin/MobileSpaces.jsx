@@ -11,6 +11,7 @@ import {
   IconImage,
   IconPlus,
   IconRefresh,
+  IconTrash,
   IconUpload,
   IconUsers,
   IconX,
@@ -90,6 +91,8 @@ export default function MobileSpaces() {
   const [form, setForm] = useState(EMPTY);
   const [editingId, setEditingId] = useState(null);
   const [sheetOpen, setSheetOpen] = useState(false);
+  const [deleteConfirm, setDeleteConfirm] = useState(null);
+  const [deleting, setDeleting] = useState(false);
   const [categoryFilter, setCategoryFilter] = useState('ALL');
   const [togglingId, setTogglingId] = useState(null);
   const saveAct = useActionState();
@@ -190,6 +193,22 @@ export default function MobileSpaces() {
       });
     } catch {
       toast.error("Échec de l'enregistrement");
+    }
+  };
+
+  const handleDelete = async () => {
+    if (!deleteConfirm || deleting) return;
+    setDeleting(true);
+    try {
+      await api.del(`/admin/spaces/${deleteConfirm.id}`);
+      toast.ok('Espace déplacé dans la corbeille', deleteConfirm.name);
+      if (editingId === deleteConfirm.id) reset();
+      setDeleteConfirm(null);
+      await load();
+    } catch (err) {
+      toast.error('Suppression impossible', msg(err.code, err.serverMessage));
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -346,6 +365,14 @@ export default function MobileSpaces() {
                   <button type="button" className="btn outline sm" onClick={() => startEdit(s)}>
                     <IconEdit size={13} /> Modifier
                   </button>
+                  <button
+                    type="button"
+                    className="btn danger sm"
+                    onClick={() => setDeleteConfirm({ id: s.id, name: s.name })}
+                    aria-label={`Supprimer ${s.name}`}
+                  >
+                    <IconTrash size={13} />
+                  </button>
                 </div>
               </div>
             </div>
@@ -490,12 +517,56 @@ export default function MobileSpaces() {
                 </label>
 
                 <div style={{ display: 'flex', gap: 8 }}>
+                  {editingId && (
+                    <button
+                      type="button"
+                      className="btn danger"
+                      onClick={() => setDeleteConfirm({ id: editingId, name: form.name || 'cet espace' })}
+                      aria-label="Supprimer l'espace"
+                    >
+                      <IconTrash size={15} />
+                    </button>
+                  )}
                   <button type="button" className="btn outline" style={{ flex: 1 }} onClick={reset}>Annuler</button>
                   <ActionButton type="submit" className="btn accent" style={{ flex: 1 }} actionState={saveAct.state} successLabel="Enregistré !">
                     {editingId ? 'Enregistrer' : 'Créer'}
                   </ActionButton>
                 </div>
               </form>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {deleteConfirm && (
+        <div className="sheet-backdrop open" onClick={() => !deleting && setDeleteConfirm(null)}>
+          <div
+            className="sheet"
+            onClick={(e) => e.stopPropagation()}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Confirmer la suppression"
+          >
+            <div className="sheet-handle" />
+            <div className="sheet-header">
+              <h2>Supprimer cet espace ?</h2>
+              <button type="button" className="icon-btn" disabled={deleting} onClick={() => setDeleteConfirm(null)} aria-label="Fermer">
+                <IconX size={16} />
+              </button>
+            </div>
+            <div className="sheet-body">
+              <p style={{ fontSize: 13.5, color: 'var(--ink)', lineHeight: 1.5, marginTop: 0 }}>
+                Êtes-vous sûr de vouloir supprimer <strong>{deleteConfirm.name}</strong> ?
+                Il sera placé dans la <strong>Corbeille</strong> et pourra être restauré si besoin.
+              </p>
+              <div style={{ display: 'flex', gap: 8, marginTop: 14 }}>
+                <button type="button" className="btn outline" style={{ flex: 1 }} disabled={deleting} onClick={() => setDeleteConfirm(null)}>
+                  Non, annuler
+                </button>
+                <button type="button" className="btn danger" style={{ flex: 1 }} disabled={deleting} onClick={handleDelete}>
+                  <IconTrash size={14} /> {deleting ? 'Suppression…' : 'Oui, supprimer'}
+                </button>
+              </div>
             </div>
           </div>
         </div>

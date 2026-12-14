@@ -201,6 +201,41 @@ adminRouter.put('/spaces/:id', (req, res) => {
   res.json({ space: db.prepare(`SELECT * FROM spaces WHERE id = ?`).get(id) });
 });
 
+adminRouter.delete('/spaces/:id', (req, res) => {
+  const id = Number(req.params.id);
+  const existing = db.prepare(`SELECT * FROM spaces WHERE id = ?`).get(id);
+  if (!existing) return res.status(404).json({ error: 'ESPACE_INTROUVABLE' });
+
+  const nowIso = new Date().toISOString();
+  const activeCount = db.prepare(
+    `SELECT COUNT(*) AS n FROM reservations WHERE space_id = ? AND status = 'confirmed' AND end_at > ?`,
+  ).get(id, nowIso)?.n || 0;
+  if (activeCount > 0) {
+    return res.status(409).json({
+      error: 'ESPACE_RESERVATIONS_ACTIVES',
+      message: 'Impossible de supprimer cet espace : il possède encore des réservations confirmées à venir.',
+    });
+  }
+
+  db.transaction(() => {
+    db.prepare(`DELETE FROM reservation_holds WHERE space_id = ?`).run(id);
+    const pastReservations = db.prepare(`SELECT * FROM reservations WHERE space_id = ?`).all(id);
+    moveToTrash({
+      entityType: 'space',
+      entityId: id,
+      label: existing.name,
+      subtitle: `${existing.kind === 'zone' ? 'Zone inventaire' : 'Salle dédiée'} · ${existing.capacity} pl.`,
+      payload: { space: existing, reservations: pastReservations },
+      deletedBy: req.user?.id ?? null,
+    });
+    db.prepare(`DELETE FROM reservations WHERE space_id = ?`).run(id);
+    purgeSpaceFrame(id);
+    db.prepare(`DELETE FROM spaces WHERE id = ?`).run(id);
+  })();
+
+  res.json({ ok: true, id });
+});
+
 // ── Planning global ───────────────────────────────────────────────────────────
 adminRouter.get('/planning', (req, res) => {
   try {

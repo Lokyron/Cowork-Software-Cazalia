@@ -301,5 +301,28 @@ export async function restoreTrashItem(trashId, actorId = null) {
     return { ok: true, entity_type: 'prospect', restored_id: restoredId };
   }
 
+  if (item.entity_type === 'space') {
+    const s = data?.space || data;
+    const spaceReservations = Array.isArray(data?.reservations) ? data.reservations : [];
+    const dup = db.prepare(`SELECT id FROM spaces WHERE lower(name) = lower(?)`).get(s.name);
+    if (dup) throw fail('ESPACE_DEJA_EXISTANT');
+
+    const warnings = [];
+    const restoredSpaceId = db.transaction(() => {
+      const preserveSpaceId = !db.prepare(`SELECT id FROM spaces WHERE id = ?`).get(s.id);
+      const newSpaceId = insertSnapshotRow('spaces', s, { preserveId: preserveSpaceId });
+      for (const r of spaceReservations) {
+        try {
+          restoreReservationRecord({ ...r, space_id: newSpaceId }, actorId);
+        } catch (err) {
+          warnings.push(`Réservation #${r.id} non restaurée : ${err.details || err.code}`);
+        }
+      }
+      deleteTrashById.run(item.id);
+      return newSpaceId;
+    })();
+    return { ok: true, entity_type: 'space', restored_id: restoredSpaceId, warnings };
+  }
+
   throw fail('CHAMPS_INVALIDES');
 }
