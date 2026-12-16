@@ -9,6 +9,8 @@ import {
   adminDeleteReservation,
   processStripeRefundForReservation,
   resolveRefundedReservation,
+  listCancelledRefundTasks,
+  dismissCancelledRefund,
   reserve,
   reserveBatch,
   listReservationHistory,
@@ -759,7 +761,7 @@ adminRouter.patch('/reservations/:id', async (req, res) => {
   }
 });
 
-// Suppression (= annulation + remboursement total). notify => email au membre.
+// Annulation par l'admin (remboursement Stripe déclenché manuellement depuis les tâches). notify => email au membre.
 adminRouter.post('/reservations/:id/cancel', async (req, res) => {
   try {
     const id = Number(req.params.id);
@@ -767,14 +769,6 @@ adminRouter.post('/reservations/:id/cancel', async (req, res) => {
     const result = adminCancelReservation(id, req.user.id);
     await revokeVoucherForReservation(id); // révoque le voucher sur le UDM (best-effort)
     await revokeAccessForReservation(id); // révoque le PIN de porte (best-effort)
-    let stripeRefund = { stripe_refunded: false, stripe_refund_id: null, stripe_refund_error: null };
-    if (result.refunded && result.amount > 0) {
-      stripeRefund = await processStripeRefundForReservation({
-        reservationId: id,
-        paymentIntent: result.paymentIntent,
-        amountCents: result.amount,
-      });
-    }
 
     let notifyResult = null;
     if (req.body?.notify && reservation) {
@@ -787,7 +781,7 @@ adminRouter.post('/reservations/:id/cancel', async (req, res) => {
       });
     }
     const { paymentIntent: _pi, ...publicResult } = result;
-    res.json({ ok: true, ...publicResult, ...stripeRefund, notify: notifyResult });
+    res.json({ ok: true, ...publicResult, notify: notifyResult });
   } catch (err) {
     sendBusinessError(res, err);
   }
@@ -823,6 +817,59 @@ adminRouter.delete('/reservations/:id', async (req, res) => {
       ip: req.ip,
     });
     res.json({ ok: true, deleted: true });
+  } catch (err) {
+    sendBusinessError(res, err);
+  }
+});
+
+// Déclenchement manuel d'un remboursement Stripe sur une réservation annulée.
+adminRouter.post('/reservations/:id/refund', async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id < 1) return res.status(400).json({ error: 'CHAMPS_INVALIDES' });
+    const reservation = getReservationDetail(id);
+    if (!reservation) return res.status(404).json({ error: 'RESA_INTROUVABLE' });
+    if (reservation.status !== 'cancelled') return res.status(409).json({ error: 'RESA_NON_ANNULEE' });
+    if (reservation.payment_status !== 'paid') return res.status(409).json({ error: 'NON_PAYEE' });
+    const amount = reservation.paid_cents ?? reservation.price_cents;
+    if (!amount || amount <= 0) return res.status(400).json({ error: 'MONTANT_INVALIDE' });
+
+    const stripeRefund = await processStripeRefundForReservation({
+      reservationId: id,
+      paymentIntent: reservation.payment_intent,
+      amountCents: amount,
+    });
+    if (!stripeRefund.stripe_refunded) {
+      return res.status(502).json({
+        error: 'STRIPE_REFUND_FAILED',
+        message: stripeRefund.stripe_refund_error,
+      });
+    }
+    securityEvent('admin_remboursement_stripe', {
+      adminId: req.user.id,
+      reservationId: id,
+      amountCents: amount,
+      refundId: stripeRefund.stripe_refund_id,
+      ip: req.ip,
+    });
+    res.json({ ok: true, ...stripeRefund });
+  } catch (err) {
+    sendBusinessError(res, err);
+  }
+});
+
+// Clôture sans remboursement d'une réservation annulée en attente de traitement.
+adminRouter.post('/reservations/:id/refund-dismiss', (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id < 1) return res.status(400).json({ error: 'CHAMPS_INVALIDES' });
+    dismissCancelledRefund(id, req.user.id);
+    securityEvent('admin_remboursement_cloture', {
+      adminId: req.user.id,
+      reservationId: id,
+      ip: req.ip,
+    });
+    res.json({ ok: true });
   } catch (err) {
     sendBusinessError(res, err);
   }
@@ -877,8 +924,9 @@ adminRouter.get('/tasks', (_req, res) => {
         WHERE status IN ('nouveau', 'en_cours')
         ORDER BY created_at DESC`
     ).all();
+    const cancelled_refunds = listCancelledRefundTasks();
     const upcoming_closures = listUpcomingClosures(parisDateKey(new Date()));
-    res.json({ unqualified_refunds, missing_codes, open_claims, upcoming_closures });
+    res.json({ unqualified_refunds, cancelled_refunds, missing_codes, open_claims, upcoming_closures });
   } catch (err) {
     sendBusinessError(res, err, 500);
   }

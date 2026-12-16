@@ -942,6 +942,97 @@ export async function processStripeRefundForReservation({ reservationId, payment
   };
 }
 
+function parseUtcMs(raw) {
+  if (!raw) return NaN;
+  const s = String(raw).trim();
+  const normalized = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(s)
+    ? `${s.replace(' ', 'T')}Z`
+    : s;
+  return new Date(normalized).getTime();
+}
+
+/**
+ * Liste les réservations annulées payées en ligne en attente de traitement
+ * de remboursement manuel par l'administrateur (`refund_resolution IS NULL`).
+ *
+ * @returns {object[]}
+ */
+export function listCancelledRefundTasks() {
+  const rows = db.prepare(
+    `SELECT r.id, r.ref, r.space_id, r.start_at, r.end_at, r.seats,
+            r.price_cents, r.paid_cents, r.payment_method,
+            r.status, r.payment_status, r.refund_resolution, r.created_at,
+            s.name AS space_name, s.color AS space_color, s.category AS space_category,
+            u.display_name AS member_name, u.email AS member_email,
+            ce.created_at AS cancelled_at, ce.actor_role AS cancelled_by, ce.details_json
+       FROM reservations r
+       JOIN spaces s ON s.id = r.space_id
+       JOIN users  u ON u.id = r.user_id
+       LEFT JOIN reservation_events ce ON ce.id = (
+         SELECT e.id
+           FROM reservation_events e
+          WHERE e.reservation_id = r.id
+            AND e.event_type = 'cancelled'
+          ORDER BY e.created_at DESC, e.id DESC
+          LIMIT 1
+       )
+      WHERE r.status = 'cancelled'
+        AND r.payment_status = 'paid'
+        AND COALESCE(r.paid_cents, r.price_cents) > 0
+        AND r.refund_resolution IS NULL
+      ORDER BY COALESCE(ce.created_at, r.created_at, r.start_at) DESC`
+  ).all();
+
+  return rows.map((row) => {
+    let details = null;
+    try { details = row.details_json ? JSON.parse(row.details_json) : null; } catch { details = null; }
+    const { details_json: _dj, ...rest } = row;
+    const amount_cents = row.paid_cents ?? row.price_cents;
+    const window_hours = refundWindowHoursForCategory(row.space_category);
+    const cancelled_at = row.cancelled_at || row.created_at;
+    const startMs = parseUtcMs(row.start_at);
+    const cancelMs = parseUtcMs(cancelled_at);
+    const rawHours = Number.isFinite(startMs) && Number.isFinite(cancelMs)
+      ? (startMs - cancelMs) / 3_600_000
+      : 0;
+    const hours_before_start = Math.round(rawHours * 10) / 10;
+    const in_window = typeof details?.in_window === 'boolean'
+      ? details.in_window
+      : hours_before_start >= window_hours;
+    return {
+      ...rest,
+      amount_cents,
+      window_hours,
+      cancelled_at,
+      hours_before_start,
+      in_window,
+    };
+  });
+}
+
+/**
+ * Clôture sans remboursement Stripe une tâche de remboursement sur réservation
+ * annulée (`refund_resolution = 'no_refund'`) et journalise l'événement.
+ *
+ * @param {number} id Identifiant de la réservation.
+ * @param {number|null} [actorId=null] Administrateur à l'origine de la clôture.
+ * @returns {object} Détail de la réservation mise à jour.
+ */
+export const dismissCancelledRefund = db.transaction((id, actorId = null) => {
+  const r = detailStmt.get(id);
+  if (!r) throw fail('RESA_INTROUVABLE');
+  if (r.status !== 'cancelled') throw fail('CHAMPS_INVALIDES');
+  db.prepare(`UPDATE reservations SET refund_resolution = 'no_refund' WHERE id = ?`).run(id);
+  logReservationEvent({
+    reservationId: id,
+    eventType: 'refund_dismissed',
+    actorUserId: actorId,
+    actorRole: 'admin',
+    details: { refund_resolution: 'no_refund' },
+  });
+  return detailStmt.get(id);
+});
+
 // ── Historique complet (Admin global & par membre) ────────────────────────────
 function parseEventRow(ev) {
   let details = null;

@@ -2,6 +2,7 @@ import { useEffect, useState, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { api, msg } from '../api.js';
 import { addDaysStr, fmtDateTime, fmtTime, parisDateKey, parisLocalToUtcIso, toDate, todayStr } from '../time.js';
+import { useToast } from '../components/Toast.jsx';
 import ReservationDetail from '../components/ReservationDetail.jsx';
 import {
   getAdminPushStatus,
@@ -39,25 +40,32 @@ function Delta({ value, unit = '', invert = false }) {
 }
 
 export default function AdminDashboard() {
+  const { toast } = useToast();
   const [d, setD] = useState(null);
   // Commandes restées en attente : le webhook Stripe n'a jamais abouti, ou le
   // paiement n'a pas été mené à son terme. Elles sont annoncées au membre comme
   // « paiement en cours de traitement », d'où la nécessité de pouvoir trancher.
   const [pending, setPending] = useState([]);
-  const [tasks, setTasks] = useState({ unqualified_refunds: [], missing_codes: [], open_claims: [], upcoming_closures: [] });
+  const [tasks, setTasks] = useState({ cancelled_refunds: [], unqualified_refunds: [], missing_codes: [], open_claims: [], upcoming_closures: [] });
   const [upcomingRes, setUpcomingRes] = useState([]);
   const [selectedTaskRes, setSelectedTaskRes] = useState(null);
   const [busyClaim, setBusyClaim] = useState(null);
   const [busyOrder, setBusyOrder] = useState(null);
+  const [busyRefund, setBusyRefund] = useState(null);
   const [orderFeedback, setOrderFeedback] = useState(null);
   const [pushState, setPushState] = useState({ loading: true, subscribed: false, count: 0, busy: false, msg: null });
 
+  const load = useCallback(
+    () => api.get('/admin/dashboard').then(setD).catch(() => {}),
+    [],
+  );
   const loadPending = useCallback(
     () => api.get('/admin/orders/pending').then((r) => setPending(r.orders || [])).catch(() => {}),
     [],
   );
   const loadTasks = useCallback(
     () => api.get('/admin/tasks').then((r) => setTasks({
+      cancelled_refunds: r.cancelled_refunds || [],
       unqualified_refunds: r.unqualified_refunds || [],
       missing_codes: r.missing_codes || [],
       open_claims: r.open_claims || [],
@@ -88,17 +96,17 @@ export default function AdminDashboard() {
     [],
   );
   useEffect(() => {
-    api.get('/admin/dashboard').then(setD).catch(() => {});
+    load();
     loadPending();
     loadTasks();
     loadUpcomingReservations();
     loadPushStatus();
-  }, [loadPending, loadTasks, loadUpcomingReservations, loadPushStatus]);
+  }, [load, loadPending, loadTasks, loadUpcomingReservations, loadPushStatus]);
 
   useEffect(() => {
     const onVisible = () => {
       if (document.visibilityState === 'visible') {
-        api.get('/admin/dashboard').then(setD).catch(() => {});
+        load();
         loadPending();
         loadTasks();
         loadUpcomingReservations();
@@ -110,7 +118,7 @@ export default function AdminDashboard() {
       window.removeEventListener('focus', onVisible);
       document.removeEventListener('visibilitychange', onVisible);
     };
-  }, [loadPending, loadTasks, loadUpcomingReservations]);
+  }, [load, loadPending, loadTasks, loadUpcomingReservations]);
 
   const openTaskReservation = async (id) => {
     try {
@@ -126,6 +134,36 @@ export default function AdminDashboard() {
       await loadTasks();
     } finally {
       setBusyClaim(null);
+    }
+  };
+
+  const refundCancelled = async (r) => {
+    const amountLabel = eur((r.amount_cents || 0) / 100);
+    if (!window.confirm(`Rembourser ${amountLabel} via Stripe pour la réservation ${r.ref || `#${r.id}`} (${r.member_name}) ?`)) {
+      return;
+    }
+    setBusyRefund(r.id);
+    try {
+      await api.post(`/admin/reservations/${r.id}/refund`);
+      toast.ok('Remboursement Stripe effectué', `${r.ref || `#${r.id}`} · ${amountLabel}`);
+      await Promise.all([loadTasks(), load()]);
+    } catch (err) {
+      toast.error('Remboursement impossible', err.message || msg(err.code));
+    } finally {
+      setBusyRefund(null);
+    }
+  };
+
+  const dismissCancelledRefund = async (r) => {
+    setBusyRefund(r.id);
+    try {
+      await api.post(`/admin/reservations/${r.id}/refund-dismiss`);
+      toast.ok('Annulation clôturée sans remboursement', r.ref || `#${r.id}`);
+      await loadTasks();
+    } catch (err) {
+      toast.error('Erreur', err.message || msg(err.code));
+    } finally {
+      setBusyRefund(null);
     }
   };
 
@@ -271,6 +309,7 @@ export default function AdminDashboard() {
       {/* Prochaines réservations (style Historique) + Événements du planning */}
       {(() => {
         const totalTasks =
+          tasks.cancelled_refunds.length +
           tasks.unqualified_refunds.length +
           tasks.missing_codes.length +
           tasks.open_claims.length;
@@ -305,6 +344,68 @@ export default function AdminDashboard() {
               </p>
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                {tasks.cancelled_refunds.map((r) => {
+                  const ruleLabel = r.window_hours === 48 ? 'Règle 48 h (Open Space)' : 'Règle 24 h';
+                  const cancelledByLabel = r.cancelled_by === 'member'
+                    ? ' par le membre'
+                    : r.cancelled_by === 'admin'
+                      ? " par l'admin"
+                      : '';
+                  return (
+                    <div
+                      key={`cancelled-refund-${r.id}`}
+                      style={{
+                        display: 'flex', flexDirection: 'column', gap: 8,
+                        padding: '10px 12px', borderRadius: 10, border: '1px solid var(--line)',
+                        background: r.in_window ? 'rgba(22, 163, 74, 0.05)' : 'rgba(185, 28, 28, 0.05)',
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+                        <div style={{ fontWeight: 600, fontSize: 13.5 }}>
+                          Annulation à traiter · <span style={{ fontFamily: 'ui-monospace, monospace' }}>{r.ref || `#${r.id}`}</span> · {eur((r.amount_cents || 0) / 100)}
+                        </div>
+                        <span className={`badge ${r.in_window ? 'green' : 'red'}`}>
+                          {r.in_window ? 'Dans les délais · remboursable' : 'Hors délai · non remboursable'}
+                        </span>
+                      </div>
+                      <div className="muted" style={{ fontSize: 12.5, display: 'flex', flexDirection: 'column', gap: 2 }}>
+                        <div>
+                          {r.member_name}{r.member_email ? ` · ${r.member_email}` : ''}
+                        </div>
+                        <div>
+                          {r.space_name} · {fmtDateTime(r.start_at)} – {fmtTime(r.end_at)}
+                        </div>
+                        <div>
+                          {ruleLabel}{r.hours_before_start != null ? ` · ${r.hours_before_start} h avant le créneau` : ''}
+                        </div>
+                        <div>
+                          {r.created_at ? `Créée le ${fmtDateTime(r.created_at)}` : ''}
+                          {r.created_at && r.cancelled_at ? ' · ' : ''}
+                          {r.cancelled_at ? `Annulée le ${fmtDateTime(r.cancelled_at)}${cancelledByLabel}` : ''}
+                        </div>
+                      </div>
+                      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                        <button
+                          type="button"
+                          className="small"
+                          disabled={busyRefund === r.id}
+                          onClick={() => refundCancelled(r)}
+                        >
+                          Rembourser via Stripe
+                        </button>
+                        <button
+                          type="button"
+                          className="outline small"
+                          disabled={busyRefund === r.id}
+                          onClick={() => dismissCancelledRefund(r)}
+                        >
+                          Clôturer sans remboursement
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+
                 {tasks.unqualified_refunds.map((r) => (
                   <div
                     key={`refund-${r.id}`}
@@ -631,7 +732,7 @@ export default function AdminDashboard() {
           onChanged={(opts) => {
             loadTasks();
             loadUpcomingReservations();
-            api.get('/admin/dashboard').then(setD).catch(() => {});
+            load();
             if (!opts?.keepOpen) setSelectedTaskRes(null);
           }}
         />
