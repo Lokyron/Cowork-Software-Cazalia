@@ -19,9 +19,10 @@ process.env.APP_SECRET = crypto.randomBytes(32).toString('hex');
 process.env.SCRYPT_N = '16384';
 
 const settings = await import('../src/lib/settings.js');
-const { sendMail, getQuota } = await import('../src/lib/mailer.js');
+const { sendMail, sendToUser, getQuota } = await import('../src/lib/mailer.js');
 const { eventToStatus, normalizeMessageId } = await import('../src/lib/brevo.js');
 const { handleBrevoWebhook } = await import('../src/routes/webhooks.js');
+const { newsletterRouter } = await import('../src/routes/newsletter.js');
 const { parisDayStartUtc } = await import('../src/lib/time.js');
 const { db } = await import('../src/db.js');
 
@@ -379,4 +380,64 @@ test('un désabonnement coupe les communications commerciales du membre', () => 
   assert.equal(u.notify_marketing, 0);
   // Les e-mails liés à une réservation restent dus : ce n'est pas de la prospection.
   assert.equal(u.notify_booking, 1);
+});
+
+test('sendToUser avec bypassOptOut envoie sans List-Unsubscribe même si notify_marketing = 0', async () => {
+  clearLog();
+  configureBrevo({ dailyLimit: 300, reserve: 30 });
+  const stub = stubFetch({ messageId: '<imp-1@brevo>' });
+  try {
+    const uid = db.prepare(
+      `INSERT INTO users (email, password_hash, display_name, first_name, role, notify_marketing, notify_booking)
+       VALUES ('optout-imp@exemple.test', 'x', 'Paul', 'Paul', 'member', 0, 0)`
+    ).run().lastInsertRowid;
+
+    // Sans bypassOptOut, un envoi marketing est refusé (OPT_OUT).
+    const blocked = await sendToUser({ userId: uid, code: 'booking_confirmation', marketing: true });
+    assert.equal(blocked.sent, false);
+    assert.equal(blocked.reason, 'OPT_OUT');
+
+    // Avec bypassOptOut et marketing: false, l'envoi passe et sans en-tête List-Unsubscribe.
+    const sent = await sendToUser({ userId: uid, code: 'booking_confirmation', marketing: false, bypassOptOut: true });
+    assert.equal(sent.sent, true);
+    assert.equal(stub.calls.length, 1);
+    const payload = JSON.parse(stub.calls[0].opts.body);
+    assert.equal(payload.headers?.['List-Unsubscribe'], undefined);
+  } finally {
+    stub.restore();
+  }
+});
+
+test('POST /newsletter/subscribe enregistre et met à jour dans newsletter_subscribers', async () => {
+  configureBrevo({ dailyLimit: 300, reserve: 30 });
+  settings.setBrevo({ api_key: 'xkeysib-cle-de-test', newsletter_list_id: 42 });
+  const stub = stubFetch({});
+  try {
+    const callNewsletter = (body) => new Promise((resolve, reject) => {
+      const req = { method: 'POST', url: '/newsletter/subscribe', path: '/newsletter/subscribe', headers: {}, ip: '127.0.0.1', body };
+      const res = {
+        statusCode: 200,
+        status(c) { this.statusCode = c; return this; },
+        json(b) { resolve({ status: this.statusCode, body: b }); },
+      };
+      newsletterRouter.handle(req, res, (err) => (err ? reject(err) : resolve({ status: 404 })));
+    });
+
+    const r1 = await callNewsletter({ email: 'visiteur@exemple.test', first_name: 'Camille', consent: true });
+    assert.equal(r1.status, 201);
+    const row1 = db.prepare(`SELECT email, first_name, subscribed, source FROM newsletter_subscribers WHERE email = ?`).get('visiteur@exemple.test');
+    assert.equal(row1.first_name, 'Camille');
+    assert.equal(row1.subscribed, 1);
+    assert.equal(row1.source, 'public');
+
+    // Désabonnement simulé puis réinscription sans prénom : conserve le prénom existant et repasse subscribed = 1.
+    db.prepare(`UPDATE newsletter_subscribers SET subscribed = 0 WHERE email = ?`).run('visiteur@exemple.test');
+    const r2 = await callNewsletter({ email: 'visiteur@exemple.test', consent: true });
+    assert.equal(r2.status, 201);
+    const row2 = db.prepare(`SELECT first_name, subscribed FROM newsletter_subscribers WHERE email = ?`).get('visiteur@exemple.test');
+    assert.equal(row2.first_name, 'Camille');
+    assert.equal(row2.subscribed, 1);
+  } finally {
+    stub.restore();
+  }
 });

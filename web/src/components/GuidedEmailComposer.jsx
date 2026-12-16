@@ -12,10 +12,12 @@ import {
   IconX,
 } from './Icons.jsx';
 
+import { normalizeEmailKind } from './EmailRecipientsSelector.jsx';
+
 export const KIND_LABELS = {
   newsletter: 'Newsletter',
-  announcement: 'Annonce / Événement',
-  targeted: 'Message ciblé',
+  important: 'Communication importante',
+  announcement: 'Information générale / Annonce',
 };
 
 export const STARTERS = {
@@ -33,30 +35,30 @@ export const STARTERS = {
       { type: 'signature', text: 'À très vite chez Cazalia,\nL’équipe du coworking' },
     ],
   },
+  important: {
+    title: 'Communication importante',
+    kind: 'important',
+    subject: 'Information importante concernant votre espace Cazalia',
+    preheader: 'Note d’information importante de l’équipe Cazalia.',
+    blocks: [
+      { type: 'heading', eyebrow: 'Communication importante', text: 'Bonjour {{first_name}},' },
+      { type: 'paragraph', text: 'Nous vous partageons une information importante concernant le fonctionnement, les tarifs ou l’organisation de votre espace Cazalia.' },
+      { type: 'callout', tone: 'accent', title: 'À noter', text: 'Ajoutez ici le détail essentiel à retenir (dates, modalités, règlement…).' },
+      { type: 'button', label: 'Accéder à mon espace', url: '{{dashboard_url}}' },
+      { type: 'signature', text: 'Bien cordialement,\nL’équipe Cazalia' },
+    ],
+  },
   announcement: {
-    title: 'Annonce / Événement',
+    title: 'Information générale / Annonce',
     kind: 'announcement',
     subject: 'Invitation : rendez-vous chez Cazalia',
     preheader: 'Notez la date dans votre agenda et confirmez votre venue.',
     blocks: [
-      { type: 'heading', eyebrow: 'Événement', text: 'Rejoignez-nous pour un moment convivial' },
+      { type: 'heading', eyebrow: 'Annonce', text: 'Rejoignez-nous pour un moment convivial' },
       { type: 'paragraph', text: 'Bonjour {{first_name}},\nNous organisons un nouveau rendez-vous au coworking et serions ravis de vous y retrouver.' },
       { type: 'callout', tone: 'accent', title: 'Infos pratiques', text: 'Date : à préciser\nLieu : Cazalia, 99 rue du Faubourg Boutonnet\nAccès libre pour les membres.' },
       { type: 'button', label: 'Réserver ma place', url: '{{dashboard_url}}' },
       { type: 'signature', text: 'Au plaisir de vous accueillir,\nL’équipe Cazalia' },
-    ],
-  },
-  targeted: {
-    title: 'Message ciblé',
-    kind: 'targeted',
-    subject: 'Information importante concernant votre espace Cazalia',
-    preheader: 'Un message court de l’équipe Cazalia.',
-    blocks: [
-      { type: 'heading', eyebrow: 'Information', text: 'Bonjour {{first_name}},' },
-      { type: 'paragraph', text: 'Nous souhaitions vous partager une information pratique concernant votre venue ou votre formule au coworking.' },
-      { type: 'callout', tone: 'success', title: 'En résumé', text: 'Ajoutez ici le point clé à retenir.' },
-      { type: 'button', label: 'Voir mon espace', url: '{{dashboard_url}}' },
-      { type: 'signature', text: 'Bien cordialement,\nL’équipe Cazalia' },
     ],
   },
 };
@@ -183,13 +185,13 @@ export default function GuidedEmailComposer({
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
             <span className="muted" style={{ fontSize: 12, fontWeight: 600 }}>Nouveau modèle :</span>
             <button type="button" className="outline small" onClick={() => onNewStarter('newsletter')}>
-              <IconPlus size={14} /> Newsletter
+              <IconPlus size={14} /> {KIND_LABELS.newsletter}
+            </button>
+            <button type="button" className="outline small" onClick={() => onNewStarter('important')}>
+              <IconPlus size={14} /> {KIND_LABELS.important}
             </button>
             <button type="button" className="outline small" onClick={() => onNewStarter('announcement')}>
-              <IconPlus size={14} /> Annonce / Événement
-            </button>
-            <button type="button" className="outline small" onClick={() => onNewStarter('targeted')}>
-              <IconPlus size={14} /> Message ciblé
+              <IconPlus size={14} /> {KIND_LABELS.announcement}
             </button>
           </div>
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
@@ -297,7 +299,7 @@ export default function GuidedEmailComposer({
             <div className="field" style={{ flex: 1 }}>
               <label>Type</label>
               <select
-                value={draft.kind || 'newsletter'}
+                value={normalizeEmailKind(draft.kind)}
                 onChange={(e) => onChange({ ...draft, kind: e.target.value })}
               >
                 {Object.entries(KIND_LABELS).map(([k, lbl]) => (

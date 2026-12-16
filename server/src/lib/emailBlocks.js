@@ -6,7 +6,19 @@
 
 import { escapeHtml } from './html.js';
 
-export const CAMPAIGN_KINDS = ['newsletter', 'announcement', 'targeted'];
+export const CAMPAIGN_KINDS = ['newsletter', 'important', 'announcement'];
+
+/**
+ * Normalise un type de campagne (rétrocompatibilité `'targeted'` -> `'announcement'`).
+ * @param {unknown} raw
+ * @returns {'newsletter' | 'important' | 'announcement'}
+ */
+export function normalizeCampaignKind(raw) {
+  const v = String(raw ?? '').trim().toLowerCase();
+  if (v === 'targeted') return 'announcement';
+  if (CAMPAIGN_KINDS.includes(v)) return v;
+  return 'newsletter';
+}
 
 export const BLOCK_TYPES = [
   'heading',

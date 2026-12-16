@@ -2,6 +2,16 @@ import { useEffect, useMemo, useState } from 'react';
 import { api, msg } from '../api.js';
 import { useAuth } from '../auth.jsx';
 import ActionButton from '../components/ActionButton.jsx';
+import EmailRecipientsSelector, {
+  EMAIL_TYPE_DESCRIPTIONS,
+  EMAIL_TYPE_LABELS,
+  createEmptyTarget,
+  describeTarget,
+  hasAnyTarget,
+  normalizeEmailKind,
+  normalizeLoadedTarget,
+  sanitizeTargetForEmailType,
+} from '../components/EmailRecipientsSelector.jsx';
 import GuidedEmailComposer, { KIND_LABELS, STARTERS } from '../components/GuidedEmailComposer.jsx';
 import { useToast } from '../components/Toast.jsx';
 import {
@@ -495,10 +505,9 @@ function ManualSection({ templates, members, quota, beta, userEmail, onSent }) {
   const [draft, setDraft] = useState(() => cloneStarter('newsletter'));
   const [savingDraft, setSavingDraft] = useState(false);
 
-  // Ciblage
-  const [mode, setMode] = useState('subscribers'); // 'subscribers' | 'non_subscribers' | 'user' | 'users' | 'all'
-  const [selected, setSelected] = useState([]); // [{id, display_name, email}]
-  const [q, setQ] = useState('');
+  // Type & ciblage
+  const [manualEmailType, setManualEmailType] = useState('newsletter');
+  const [target, setTarget] = useState(() => createEmptyTarget());
   const [audience, setAudience] = useState(null);
 
   // Modes template / HTML libre
@@ -511,6 +520,8 @@ function ManualSection({ templates, members, quota, beta, userEmail, onSent }) {
   const [confirmAllChecked, setConfirmAllChecked] = useState(false);
   const [busy, setBusy] = useState(false);
 
+  const emailType = composeMode === 'guided' ? normalizeEmailKind(draft.kind) : manualEmailType;
+
   const loadCampaigns = () => {
     api.get('/admin/email/campaigns')
       .then((r) => setCampaigns(r.campaigns || []))
@@ -518,49 +529,80 @@ function ManualSection({ templates, members, quota, beta, userEmail, onSent }) {
   };
   useEffect(() => { loadCampaigns(); }, []);
 
-  const targetPayload = useMemo(() => {
-    if (mode === 'user') return { type: 'user', user_id: selected[0]?.id };
-    if (mode === 'users') return { type: 'users', user_ids: selected.map((s) => s.id) };
-    return { type: mode };
-  }, [mode, selected]);
+  const applyTargetForType = (prevTarget, nextType) => {
+    const { nextTarget, removedLabels } = sanitizeTargetForEmailType(prevTarget, nextType);
+    if (removedLabels.length > 0) {
+      toast.info(
+        'Destinataires ajustés',
+        `Incompatible avec « ${EMAIL_TYPE_LABELS[nextType]} » : ${removedLabels.join(', ')}.`
+      );
+    }
+    return nextTarget;
+  };
 
-  // Comptage explicite de l'audience à chaque changement de cible.
+  const handleDraftChange = (nextDraft) => {
+    const prevKind = normalizeEmailKind(draft.kind);
+    const nextKind = normalizeEmailKind(nextDraft.kind);
+    if (nextKind !== prevKind) {
+      setTarget((prev) => applyTargetForType(prev, nextKind));
+    }
+    setDraft(nextDraft);
+  };
+
+  const handleNewStarter = (kind) => {
+    const nextStarter = cloneStarter(kind);
+    setTarget((prev) => applyTargetForType(prev, nextStarter.kind));
+    setDraft(nextStarter);
+  };
+
+  const handleComposeModeChange = (nextMode) => {
+    const nextType = nextMode === 'guided' ? normalizeEmailKind(draft.kind) : manualEmailType;
+    setTarget((prev) => applyTargetForType(prev, nextType));
+    setComposeMode(nextMode);
+  };
+
+  const handleManualTypeChange = (nextType) => {
+    setManualEmailType(nextType);
+    setTarget((prev) => applyTargetForType(prev, nextType));
+  };
+
+  // Comptage explicite de l'audience à chaque changement de cible ou de type.
   useEffect(() => {
-    if ((mode === 'user' || mode === 'users') && selected.length === 0) {
-      setAudience({ total: 0, eligible: 0, opt_out: 0, beta_excluded: 0, beta_enabled: Boolean(beta?.enabled), beta_max_recipients: beta?.max_recipients ?? 15, beta_blocked: false });
+    if (!hasAnyTarget(target)) {
+      setAudience({
+        total: 0,
+        eligible: 0,
+        opt_out: 0,
+        beta_excluded: 0,
+        beta_enabled: Boolean(beta?.enabled),
+        beta_max_recipients: beta?.max_recipients ?? 15,
+        beta_blocked: false,
+      });
       return;
     }
     let cancelled = false;
-    api.post('/admin/email/audience', { target: targetPayload })
+    api.post('/admin/email/audience', { email_type: emailType, target })
       .then((r) => { if (!cancelled) setAudience(r); })
       .catch(() => { if (!cancelled) setAudience(null); });
     return () => { cancelled = true; };
-  }, [mode, selected, targetPayload, beta]);
-
-  const filtered = useMemo(() => {
-    const qq = q.trim().toLowerCase();
-    if (!qq) return [];
-    return members.filter((m) => `${m.display_name} ${m.email}`.toLowerCase().includes(qq) && !selected.some((s) => s.id === m.id)).slice(0, 8);
-  }, [members, q, selected]);
-
-  const add = (m) => { setSelected((s) => (mode === 'user' ? [m] : [...s, m])); setQ(''); };
-  const remove = (id) => setSelected((s) => s.filter((x) => x.id !== id));
+  }, [emailType, target, beta]);
 
   const saveDraft = async () => {
     setSavingDraft(true);
     try {
+      const normalizedKind = normalizeEmailKind(draft.kind);
       const payload = {
         title: draft.title,
-        kind: draft.kind,
+        kind: normalizedKind,
         subject: draft.subject,
         preheader: draft.preheader,
         blocks: draft.blocks,
-        target: targetPayload,
+        target,
       };
       const r = draft.id
         ? await api.put(`/admin/email/campaigns/${draft.id}`, payload)
         : await api.post('/admin/email/campaigns', payload);
-      setDraft(r.campaign);
+      setDraft({ ...r.campaign, kind: normalizeEmailKind(r.campaign.kind) });
       loadCampaigns();
       toast.ok('Brouillon enregistré');
     } catch (err) { toast.error('Enregistrement impossible', msg(err.code)); throw err; } finally { setSavingDraft(false); }
@@ -569,7 +611,7 @@ function ManualSection({ templates, members, quota, beta, userEmail, onSent }) {
   const duplicateDraft = async (id) => {
     try {
       const r = await api.post(`/admin/email/campaigns/${id}/duplicate`, {});
-      setDraft(r.campaign);
+      setDraft({ ...r.campaign, kind: normalizeEmailKind(r.campaign.kind) });
       loadCampaigns();
       toast.ok('Brouillon dupliqué', r.campaign.title);
     } catch (err) { toast.error('Duplication impossible', msg(err.code)); throw err; }
@@ -585,17 +627,19 @@ function ManualSection({ templates, members, quota, beta, userEmail, onSent }) {
   };
 
   const loadCampaign = (c) => {
+    const nextKind = normalizeEmailKind(c.kind);
     setDraft({
       id: c.id,
       title: c.title,
-      kind: c.kind,
+      kind: nextKind,
       subject: c.subject,
       preheader: c.preheader,
-      blocks: c.blocks?.length ? c.blocks : cloneStarter(c.kind).blocks,
+      blocks: c.blocks?.length ? c.blocks : cloneStarter(nextKind).blocks,
     });
-    if (c.target?.type) {
-      setMode(c.target.type);
-      setSelected([]);
+    if (c.target) {
+      setTarget(normalizeLoadedTarget(c.target, nextKind));
+    } else {
+      setTarget((prev) => applyTargetForType(prev, nextKind));
     }
   };
 
@@ -608,14 +652,15 @@ function ManualSection({ templates, members, quota, beta, userEmail, onSent }) {
           subject: draft.subject,
           preheader: draft.preheader,
           blocks: draft.blocks,
-          kind: draft.kind,
+          kind: emailType,
+          email_type: emailType,
           campaign_id: draft.id || undefined,
-          target: targetPayload,
+          target,
         };
       } else if (composeMode === 'template') {
-        payload = { code, target: targetPayload };
+        payload = { code, email_type: emailType, target };
       } else {
-        payload = { subject, body_html: body, target: targetPayload };
+        payload = { subject, body_html: body, email_type: emailType, target };
       }
       const r = await api.post('/admin/email/send', payload);
       const base = `${r.sent} envoyé(s), ${r.skipped} exclu(s) (opt-out/filtre), ${r.failed} échec(s).`;
@@ -626,7 +671,9 @@ function ManualSection({ templates, members, quota, beta, userEmail, onSent }) {
       }
       setConfirmOpen(false);
       setConfirmAllChecked(false);
-      if (mode === 'user' || mode === 'users') setSelected([]);
+      if (!target.all_members && !target.newsletter_subscribers && target.subscription_tiers.length === 0) {
+        setTarget((prev) => ({ ...prev, user_ids: [] }));
+      }
       loadCampaigns();
       onSent?.();
     } catch (err) { toast.error('Envoi impossible', msg(err.code)); throw err; } finally { setBusy(false); }
@@ -638,11 +685,13 @@ function ManualSection({ templates, members, quota, beta, userEmail, onSent }) {
       ? Boolean(code)
       : Boolean(subject.trim() && body.trim());
 
-  const hasAudience = (mode === 'user' || mode === 'users') ? selected.length > 0 : true;
+  const hasAudience = hasAnyTarget(target);
   const eligibleCount = audience?.eligible ?? 0;
   const betaBlocked = Boolean(audience?.beta_blocked);
   const canSend = hasContent && hasAudience && eligibleCount > 0 && !betaBlocked;
-  const isBulk = mode !== 'user' || eligibleCount > 1;
+  const hasGroups = target.all_members || target.newsletter_subscribers || target.subscription_tiers.length > 0;
+  const isBulk = hasGroups || target.user_ids.length > 1 || eligibleCount > 1;
+  const targetSummaryParts = useMemo(() => describeTarget(target, members), [target, members]);
 
   const handleSendClick = () => {
     if (!canSend) return;
@@ -654,27 +703,19 @@ function ManualSection({ templates, members, quota, beta, userEmail, onSent }) {
     }
   };
 
-  const segmentLabel = {
-    subscribers: 'Abonnés actifs',
-    non_subscribers: 'Membres sans abonnement actif',
-    user: selected[0]?.display_name || 'Un membre',
-    users: `${selected.length} membre(s) sélectionné(s)`,
-    all: 'Toute la base membres',
-  }[mode];
-
   return (
     <>
       <Section
         title="Envois & Newsletters"
         aside={
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-            <button type="button" className={composeMode === 'guided' ? '' : 'outline'} style={{ padding: '5px 11px', fontSize: 12 }} onClick={() => setComposeMode('guided')}>
+            <button type="button" className={composeMode === 'guided' ? '' : 'outline'} style={{ padding: '5px 11px', fontSize: 12 }} onClick={() => handleComposeModeChange('guided')}>
               <IconEdit size={13} /> Éditeur guidé
             </button>
-            <button type="button" className={composeMode === 'template' ? '' : 'outline'} style={{ padding: '5px 11px', fontSize: 12 }} onClick={() => setComposeMode('template')}>
+            <button type="button" className={composeMode === 'template' ? '' : 'outline'} style={{ padding: '5px 11px', fontSize: 12 }} onClick={() => handleComposeModeChange('template')}>
               <IconFileText size={13} /> Template existant
             </button>
-            <button type="button" className={composeMode === 'html' ? '' : 'outline'} style={{ padding: '5px 11px', fontSize: 12 }} onClick={() => setComposeMode('html')}>
+            <button type="button" className={composeMode === 'html' ? '' : 'outline'} style={{ padding: '5px 11px', fontSize: 12 }} onClick={() => handleComposeModeChange('html')}>
               HTML libre
             </button>
           </div>
@@ -683,16 +724,30 @@ function ManualSection({ templates, members, quota, beta, userEmail, onSent }) {
         {composeMode === 'guided' && (
           <GuidedEmailComposer
             draft={draft}
-            onChange={setDraft}
+            onChange={handleDraftChange}
             campaigns={campaigns}
             onLoadCampaign={loadCampaign}
-            onNewStarter={(kind) => setDraft(cloneStarter(kind))}
+            onNewStarter={handleNewStarter}
             onSaveDraft={saveDraft}
             onDuplicateDraft={duplicateDraft}
             onDeleteDraft={deleteDraft}
             savingDraft={savingDraft}
             userEmail={userEmail}
           />
+        )}
+
+        {(composeMode === 'template' || composeMode === 'html') && (
+          <div className="field" style={{ maxWidth: 420 }}>
+            <label>Type d&apos;e-mail</label>
+            <select value={manualEmailType} onChange={(e) => handleManualTypeChange(e.target.value)}>
+              {Object.entries(EMAIL_TYPE_LABELS).map(([k, lbl]) => (
+                <option key={k} value={k}>{lbl}</option>
+              ))}
+            </select>
+            <div className="muted" style={{ fontSize: 12, marginTop: 4 }}>
+              {EMAIL_TYPE_DESCRIPTIONS[manualEmailType]}
+            </div>
+          </div>
         )}
 
         {composeMode === 'template' && (
@@ -717,49 +772,24 @@ function ManualSection({ templates, members, quota, beta, userEmail, onSent }) {
           paddingTop: 16,
           borderTop: '1px solid var(--line)',
         }}>
-          <h3 style={{ margin: '0 0 10px', fontSize: 15, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-            <IconUsers size={16} /> Destinataires &amp; envoi
-          </h3>
-
-          <div className="row" style={{ alignItems: 'flex-end' }}>
-            <div className="field" style={{ maxWidth: 420, marginBottom: 8 }}>
-              <label>Qui doit recevoir cet e-mail ?</label>
-              <select value={mode} onChange={(e) => { setMode(e.target.value); setSelected([]); }}>
-                <option value="subscribers">Abonnés actifs (forfait mensuel)</option>
-                <option value="non_subscribers">Membres sans abonnement actif</option>
-                <option value="user">Un membre précis</option>
-                <option value="users">Plusieurs membres (sélection manuelle)</option>
-                <option value="all">Toute la base membres</option>
-              </select>
-            </div>
+          <div className="flex-between" style={{ marginBottom: 12, flexWrap: 'wrap', gap: 8 }}>
+            <h3 style={{ margin: 0, fontSize: 15, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+              <IconUsers size={16} /> Destinataires &amp; envoi
+            </h3>
+            <span className="badge" style={{ fontSize: 11.5 }}>
+              Type : {EMAIL_TYPE_LABELS[emailType] || KIND_LABELS[emailType]}
+            </span>
           </div>
 
-          {(mode === 'user' || mode === 'users') && (
-            <div style={{ marginBottom: 12 }}>
-              <div style={{ position: 'relative', maxWidth: 420 }}>
-                <input placeholder="Rechercher un membre par nom ou e-mail…" value={q} onChange={(e) => setQ(e.target.value)} />
-                {filtered.length > 0 && (
-                  <div className="ac-menu">
-                    {filtered.map((m) => (
-                      <button key={m.id} type="button" className="ac-item" onClick={() => add(m)}>
-                        {m.display_name} <span className="muted">· {m.email}</span>
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 8 }}>
-                {selected.map((s) => (
-                  <span key={s.id} className="chip">
-                    {s.display_name}
-                    <button type="button" className="chip-x" onClick={() => remove(s.id)} aria-label="Retirer">
-                      <IconX size={12} />
-                    </button>
-                  </span>
-                ))}
-              </div>
-            </div>
-          )}
+          <div style={{ marginBottom: 14 }}>
+            <EmailRecipientsSelector
+              emailType={emailType}
+              target={target}
+              onChangeTarget={setTarget}
+              members={members}
+              variant="desktop"
+            />
+          </div>
 
           {audience && (
             <div
@@ -771,9 +801,15 @@ function ManualSection({ templates, members, quota, beta, userEmail, onSent }) {
                   {audience.eligible} destinataire(s) éligible(s) pour l&apos;envoi
                 </div>
                 <div className="muted" style={{ fontSize: 12, marginTop: 2 }}>
-                  Segment « {segmentLabel} » : {audience.total} membre(s) · {audience.opt_out} exclu(s) (opt-out)
+                  {audience.total} destinataire(s) ciblé(s)
+                  {audience.opt_out > 0 && ` · ${audience.opt_out} exclu(s) (opt-out)`}
                   {audience.beta_excluded > 0 && ` · ${audience.beta_excluded} hors liste blanche bêta`}
                 </div>
+                {targetSummaryParts.length > 0 && (
+                  <div className="muted" style={{ fontSize: 12, marginTop: 2 }}>
+                    Sélection : {targetSummaryParts.join(' · ')}
+                  </div>
+                )}
                 {betaBlocked && (
                   <div style={{ fontSize: 12, marginTop: 4, fontWeight: 600 }}>
                     Mode bêta actif : les envois groupés sont plafonnés à {audience.beta_max_recipients} destinataires. Réduisez la sélection ou utilisez l&apos;envoi [TEST].
@@ -810,7 +846,7 @@ function ManualSection({ templates, members, quota, beta, userEmail, onSent }) {
       {/* ── Modale de confirmation avant envoi groupé ────────────────────────── */}
       {confirmOpen && (
         <div className="modal-overlay" role="dialog" aria-modal="true" aria-label="Confirmation d'envoi groupé">
-          <div className="modal" style={{ maxWidth: 480 }}>
+          <div className="modal" style={{ maxWidth: 500 }}>
             <div className="flex-between" style={{ marginBottom: 10 }}>
               <h3 style={{ margin: 0 }}>Confirmer l&apos;envoi groupé</h3>
               <button type="button" className="outline small" onClick={() => setConfirmOpen(false)} aria-label="Fermer">
@@ -818,19 +854,27 @@ function ManualSection({ templates, members, quota, beta, userEmail, onSent }) {
               </button>
             </div>
             <p style={{ margin: '0 0 10px', fontSize: 14 }}>
-              Vous êtes sur le point d&apos;envoyer cet e-mail à <strong>{eligibleCount} destinataire(s)</strong> ({segmentLabel}).
+              Vous êtes sur le point d&apos;envoyer cet e-mail à <strong>{eligibleCount} destinataire(s)</strong> éligible(s).
             </p>
             <div style={{ padding: 10, borderRadius: 10, background: 'rgba(64,86,106,0.06)', fontSize: 13, marginBottom: 12 }}>
               <div><strong>Objet :</strong> {composeMode === 'guided' ? draft.subject : composeMode === 'template' ? `Template ${code}` : subject}</div>
               {composeMode === 'guided' && draft.preheader && (
                 <div className="muted" style={{ marginTop: 2 }}><strong>Pré-header :</strong> {draft.preheader}</div>
               )}
-              {composeMode === 'guided' && (
-                <div className="muted" style={{ marginTop: 2 }}><strong>Type :</strong> {KIND_LABELS[draft.kind] || draft.kind}</div>
+              <div className="muted" style={{ marginTop: 2 }}>
+                <strong>Type :</strong> {EMAIL_TYPE_LABELS[emailType] || KIND_LABELS[emailType] || emailType}
+              </div>
+              {targetSummaryParts.length > 0 && (
+                <div className="muted" style={{ marginTop: 4 }}>
+                  <strong>Destinataires :</strong>
+                  <ul style={{ margin: '4px 0 0 18px', padding: 0 }}>
+                    {targetSummaryParts.map((part, idx) => <li key={idx}>{part}</li>)}
+                  </ul>
+                </div>
               )}
             </div>
 
-            {mode === 'all' && (
+            {target.all_members && (
               <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', fontSize: 13, marginBottom: 12, cursor: 'pointer' }}>
                 <input
                   type="checkbox"
@@ -848,7 +892,7 @@ function ManualSection({ templates, members, quota, beta, userEmail, onSent }) {
               </button>
               <ActionButton
                 onClick={executeSend}
-                disabled={busy || (mode === 'all' && !confirmAllChecked)}
+                disabled={busy || (target.all_members && !confirmAllChecked)}
                 loadingLabel="Envoi en cours…"
                 successLabel="Envoyé !"
                 celebrate

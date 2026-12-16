@@ -11,7 +11,7 @@ import {
   getMail, setMail, getBrevo, getBrevoPublic, setBrevo, rotateBrevoWebhookToken,
 } from '../lib/settings.js';
 import { TEMPLATE_VARIABLES } from '../lib/emailTemplates.js';
-import { CAMPAIGN_KINDS, normalizeBlocks, renderBlocksToHtml } from '../lib/emailBlocks.js';
+import { CAMPAIGN_KINDS, normalizeCampaignKind, normalizeBlocks, renderBlocksToHtml } from '../lib/emailBlocks.js';
 import { renderTemplate, renderRaw, sendTest, sendToUser, sendMail, getQuota, footerVariant } from '../lib/mailer.js';
 import { declareWebhook } from '../lib/brevo.js';
 import { syncAllMembers } from '../lib/newsletter.js';
@@ -226,19 +226,17 @@ emailsRouter.post('/preview', (req, res) => {
   const vars = sampleVars();
   const b = req.body || {};
   const preheader = String(b.preheader ?? '').trim().slice(0, 200);
-  // L'aperçu rend le pied qui PARTIRA : la seule voie d'envoi de masse (POST /send) passe
-  // `marketing: true` avec un code, et le gabarit `manual` en `marketing` sans code. Même source
-  // de vérité que les en-têtes (`footerVariant` → `mailKind`) : un code critique (réinitialisation,
-  // vérification) garde son pied « compte », tout le reste affiche le pied commercial.
+  const emailType = normalizeCampaignKind(b.email_type || b.kind);
+  const marketing = emailType !== 'important';
   let rendered;
   if (b.code) {
-    rendered = renderTemplate(b.code, vars, { marketing: true });
+    rendered = renderTemplate(b.code, vars, { marketing });
   } else {
     const bodyHtml = Array.isArray(b.blocks)
       ? renderBlocksToHtml(b.blocks, { baseUrl: baseUrl() })
       : (b.body_html || '');
     rendered = renderRaw(b.subject || '', bodyHtml, vars, {
-      footer: footerVariant('manual', true),
+      footer: marketing ? footerVariant('manual', true) : 'account',
       preheader,
     });
   }
@@ -257,6 +255,8 @@ emailsRouter.post('/send-test', async (req, res) => {
   try {
     const b = req.body || {};
     const preheader = String(b.preheader ?? '').trim().slice(0, 200);
+    const emailType = normalizeCampaignKind(b.email_type || b.kind);
+    const marketing = emailType !== 'important';
     const vars = {
       ...sampleVars(),
       client_name: req.user.display_name || 'Gestionnaire',
@@ -264,7 +264,7 @@ emailsRouter.post('/send-test', async (req, res) => {
     };
     let rendered;
     if (b.code) {
-      rendered = renderTemplate(b.code, vars, { marketing: true });
+      rendered = renderTemplate(b.code, vars, { marketing });
       if (!rendered) return res.status(404).json({ error: 'TEMPLATE_INTROUVABLE' });
     } else {
       const subjectRaw = String(b.subject ?? '').trim();
@@ -273,7 +273,7 @@ emailsRouter.post('/send-test', async (req, res) => {
         : String(b.body_html ?? '');
       if (!subjectRaw || !bodyHtml) return res.status(400).json({ error: 'CONTENU_REQUIS' });
       rendered = renderRaw(subjectRaw, bodyHtml, vars, {
-        footer: footerVariant('manual', true),
+        footer: marketing ? footerVariant('manual', true) : 'account',
         preheader,
       });
     }
@@ -302,7 +302,7 @@ function formatCampaignRow(row) {
   return {
     id: row.id,
     title: row.title,
-    kind: row.kind,
+    kind: normalizeCampaignKind(row.kind),
     subject: row.subject,
     preheader: row.preheader,
     blocks: normalizeBlocks(blocks),
@@ -325,11 +325,11 @@ emailsRouter.post('/campaigns', (req, res) => {
     const b = req.body || {};
     const title = String(b.title ?? '').trim().slice(0, 120);
     if (!title) return res.status(400).json({ error: 'CHAMPS_INVALIDES' });
-    const kind = CAMPAIGN_KINDS.includes(b.kind) ? b.kind : 'newsletter';
+    const kind = normalizeCampaignKind(b.kind);
     const subject = String(b.subject ?? '').trim().slice(0, 200);
     const preheader = String(b.preheader ?? '').trim().slice(0, 200);
     const blocks = normalizeBlocks(b.blocks);
-    const target = b.target && typeof b.target === 'object' ? b.target : { type: 'subscribers' };
+    const target = b.target && typeof b.target === 'object' ? b.target : { newsletter_subscribers: true };
     const info = db.prepare(
       `INSERT INTO email_campaigns (title, kind, subject, preheader, blocks_json, target_json, created_by)
        VALUES (?, ?, ?, ?, ?, ?, ?)`
@@ -347,7 +347,7 @@ emailsRouter.put('/campaigns/:id', (req, res) => {
     const b = req.body || {};
     const title = b.title !== undefined ? String(b.title ?? '').trim().slice(0, 120) : cur.title;
     if (!title) return res.status(400).json({ error: 'CHAMPS_INVALIDES' });
-    const kind = b.kind !== undefined && CAMPAIGN_KINDS.includes(b.kind) ? b.kind : cur.kind;
+    const kind = b.kind !== undefined ? normalizeCampaignKind(b.kind) : normalizeCampaignKind(cur.kind);
     const subject = b.subject !== undefined ? String(b.subject ?? '').trim().slice(0, 200) : cur.subject;
     const preheader = b.preheader !== undefined ? String(b.preheader ?? '').trim().slice(0, 200) : cur.preheader;
     const blocksJson = b.blocks !== undefined ? JSON.stringify(normalizeBlocks(b.blocks)) : cur.blocks_json;
@@ -385,6 +385,8 @@ emailsRouter.delete('/campaigns/:id', (req, res) => {
 });
 
 // ── Résolution d'audience & garde-fous bêta ──────────────────────────────────
+const VALID_SUBSCRIPTION_TIERS = new Set(['ESSENTIEL', 'CONFORT', 'PREMIUM']);
+
 function isBetaAllowedEmail(email) {
   const list = config.emailBeta.allowlist;
   if (!config.emailBeta.enabled || !list.length) return true;
@@ -393,65 +395,209 @@ function isBetaAllowedEmail(email) {
   return list.includes(lower) || (domain && list.includes(domain));
 }
 
-function resolveTargetUsers(target = {}) {
-  let rows = [];
-  if (target.type === 'all') {
-    rows = db.prepare(`SELECT id, email, display_name, first_name, notify_marketing FROM users WHERE role = 'member'`).all();
-  } else if (target.type === 'subscribers') {
-    rows = db.prepare(`SELECT id, email, display_name, first_name, notify_marketing FROM users WHERE role = 'member' AND subscription_status = 'active'`).all();
-  } else if (target.type === 'non_subscribers') {
-    rows = db.prepare(`SELECT id, email, display_name, first_name, notify_marketing FROM users WHERE role = 'member' AND subscription_status != 'active'`).all();
-  } else if (target.type === 'users' && Array.isArray(target.user_ids)) {
-    const ids = [...new Set(target.user_ids.map(Number).filter(Boolean))];
-    if (ids.length) {
-      const ph = ids.map(() => '?').join(',');
-      rows = db.prepare(`SELECT id, email, display_name, first_name, notify_marketing FROM users WHERE id IN (${ph})`).all(...ids);
+/**
+ * Normalise un objet de ciblage vers le format unifié, avec rétrocompatibilité
+ * de l'ancien format (`type: 'subscribers'|'non_subscribers'|'all'|'user'|'users'`).
+ * @param {unknown} rawTarget
+ */
+export function normalizeTarget(rawTarget = {}) {
+  const raw = rawTarget && typeof rawTarget === 'object' ? rawTarget : {};
+  const tiers = Array.isArray(raw.subscription_tiers)
+    ? [...new Set(raw.subscription_tiers.map((t) => String(t ?? '').trim().toUpperCase()).filter((t) => VALID_SUBSCRIPTION_TIERS.has(t)))]
+    : [];
+  const userIds = Array.isArray(raw.user_ids)
+    ? [...new Set(raw.user_ids.map(Number).filter((n) => Number.isInteger(n) && n > 0))]
+    : [];
+
+  const normalized = {
+    newsletter_subscribers: Boolean(raw.newsletter_subscribers),
+    all_members: Boolean(raw.all_members),
+    subscription_tiers: tiers,
+    user_ids: userIds,
+    _legacy_non_subscribers: Boolean(raw._legacy_non_subscribers),
+  };
+
+  // Rétrocompatibilité avec l'ancien format `{ type, user_id, user_ids }`.
+  if (typeof raw.type === 'string') {
+    if (raw.type === 'all') normalized.all_members = true;
+    else if (raw.type === 'subscribers') normalized.subscription_tiers = ['ESSENTIEL', 'CONFORT', 'PREMIUM'];
+    else if (raw.type === 'non_subscribers') normalized._legacy_non_subscribers = true;
+    else if (raw.type === 'user' && raw.user_id) {
+      const uid = Number(raw.user_id);
+      if (Number.isInteger(uid) && uid > 0 && !normalized.user_ids.includes(uid)) {
+        normalized.user_ids.push(uid);
+      }
     }
-  } else if (target.type === 'user' && target.user_id) {
-    const u = db.prepare(`SELECT id, email, display_name, first_name, notify_marketing FROM users WHERE id = ?`).get(Number(target.user_id));
-    if (u) rows = [u];
   }
-  return rows;
+
+  return normalized;
 }
 
-function evaluateAudience(users) {
+/**
+ * Valide la compatibilité d'un ciblage avec un type d'e-mail.
+ * @param {'newsletter' | 'important' | 'announcement'} emailType
+ * @param {ReturnType<typeof normalizeTarget>} target
+ * @returns {{valid: boolean, reason?: string}}
+ */
+export function validateTargetForEmailType(emailType, target) {
+  if (emailType === 'newsletter') {
+    if (target.all_members || target.subscription_tiers.length > 0 || target._legacy_non_subscribers) {
+      return {
+        valid: false,
+        reason: 'Une newsletter ne peut cibler que les abonnés newsletter ou des utilisateurs précis.',
+      };
+    }
+  } else if (emailType === 'important') {
+    if (target.newsletter_subscribers) {
+      return {
+        valid: false,
+        reason: 'Une communication importante ne peut pas cibler les abonnés newsletter publics.',
+      };
+    }
+  } else if (emailType === 'announcement') {
+    if (target.all_members) {
+      return {
+        valid: false,
+        reason: 'Une annonce ne peut pas cibler tous les membres.',
+      };
+    }
+  }
+  return { valid: true };
+}
+
+/**
+ * Résout et déduplique les destinataires par e-mail en minuscules (`Map<emailLower, recipient>`).
+ * Les fiches membres (`users`) sont ajoutées avant les abonnés publics (`newsletter_subscribers`)
+ * afin de toujours conserver `userId` et `notifyMarketing` lorsqu'un e-mail existe dans les deux tables.
+ * @param {unknown} rawTarget
+ */
+export function resolveTargetRecipients(rawTarget = {}) {
+  const target = normalizeTarget(rawTarget);
+  const recipients = new Map();
+
+  const addUser = (u) => {
+    const key = String(u.email || '').trim().toLowerCase();
+    if (!key || recipients.has(key)) return;
+    recipients.set(key, {
+      email: u.email,
+      emailLower: key,
+      userId: u.id,
+      displayName: u.display_name || '',
+      firstName: u.first_name || u.display_name || '',
+      notifyMarketing: Boolean(u.notify_marketing),
+      isMember: true,
+    });
+  };
+
+  const addSubscriber = (sub) => {
+    const key = String(sub.email || '').trim().toLowerCase();
+    if (!key || recipients.has(key)) return;
+    recipients.set(key, {
+      email: sub.email,
+      emailLower: key,
+      userId: null,
+      displayName: sub.first_name || '',
+      firstName: sub.first_name || '',
+      notifyMarketing: true,
+      isMember: false,
+    });
+  };
+
+  if (target.all_members) {
+    const rows = db.prepare(`SELECT id, email, display_name, first_name, notify_marketing FROM users WHERE role = 'member'`).all();
+    for (const u of rows) addUser(u);
+  }
+
+  if (target.subscription_tiers.length > 0) {
+    const ph = target.subscription_tiers.map(() => '?').join(',');
+    const rows = db.prepare(
+      `SELECT id, email, display_name, first_name, notify_marketing
+         FROM users
+        WHERE role = 'member' AND subscription_status = 'active' AND subscription_tier IN (${ph})`
+    ).all(...target.subscription_tiers);
+    for (const u of rows) addUser(u);
+  }
+
+  if (target._legacy_non_subscribers) {
+    const rows = db.prepare(
+      `SELECT id, email, display_name, first_name, notify_marketing
+         FROM users
+        WHERE role = 'member' AND subscription_status != 'active'`
+    ).all();
+    for (const u of rows) addUser(u);
+  }
+
+  if (target.user_ids.length > 0) {
+    const ph = target.user_ids.map(() => '?').join(',');
+    const rows = db.prepare(
+      `SELECT id, email, display_name, first_name, notify_marketing FROM users WHERE id IN (${ph})`
+    ).all(...target.user_ids);
+    for (const u of rows) addUser(u);
+  }
+
+  if (target.newsletter_subscribers) {
+    const memberSubs = db.prepare(
+      `SELECT id, email, display_name, first_name, notify_marketing
+         FROM users
+        WHERE role = 'member' AND notify_marketing = 1`
+    ).all();
+    for (const u of memberSubs) addUser(u);
+
+    const publicSubs = db.prepare(
+      `SELECT email, first_name FROM newsletter_subscribers WHERE subscribed = 1`
+    ).all();
+    for (const sub of publicSubs) addSubscriber(sub);
+  }
+
+  return Array.from(recipients.values());
+}
+
+function evaluateAudience(recipients, { bypassOptOut = false } = {}) {
   let optOut = 0;
   let betaExcluded = 0;
-  const eligibleUsers = [];
-  for (const u of users) {
-    if (!u.notify_marketing) {
+  const eligibleRecipients = [];
+  for (const r of recipients) {
+    if (!bypassOptOut && !r.notifyMarketing) {
       optOut++;
       continue;
     }
-    if (!isBetaAllowedEmail(u.email)) {
+    if (!isBetaAllowedEmail(r.email)) {
       betaExcluded++;
       continue;
     }
-    eligibleUsers.push(u);
+    eligibleRecipients.push(r);
   }
-  const eligible = eligibleUsers.length;
+  const eligible = eligibleRecipients.length;
   const betaEnabled = config.emailBeta.enabled;
   const betaMax = config.emailBeta.maxRecipients;
   return {
-    total: users.length,
+    total: recipients.length,
     eligible,
     opt_out: optOut,
     beta_excluded: betaExcluded,
     beta_enabled: betaEnabled,
     beta_max_recipients: betaMax,
     beta_blocked: betaEnabled && eligible > betaMax,
-    eligibleUsers,
+    eligibleRecipients,
   };
 }
 
 /**
- * POST /api/admin/email/audience - compte les destinataires d'un ciblage avant envoi.
- * @returns 200 `{total, eligible, opt_out, beta_excluded, beta_enabled, beta_max_recipients, beta_blocked}`
+ * POST /api/admin/email/audience - compte les destinataires d'un ciblage avant envoi
+ * et vérifie sa compatibilité avec `email_type`.
+ * @returns 200 `{compatible, incompatibility_reason?, email_type, total, eligible, opt_out, beta_excluded, beta_enabled, beta_max_recipients, beta_blocked}`
  */
 emailsRouter.post('/audience', (req, res) => {
-  const users = resolveTargetUsers(req.body?.target || {});
-  const summary = evaluateAudience(users);
+  const b = req.body || {};
+  const emailType = normalizeCampaignKind(b.email_type || b.kind);
+  const target = normalizeTarget(b.target || {});
+  const validation = validateTargetForEmailType(emailType, target);
+  const recipients = resolveTargetRecipients(target);
+  const summary = evaluateAudience(recipients, { bypassOptOut: emailType === 'important' });
   res.json({
+    compatible: validation.valid,
+    ...(validation.valid ? {} : { incompatibility_reason: validation.reason }),
+    email_type: emailType,
     total: summary.total,
     eligible: summary.eligible,
     opt_out: summary.opt_out,
@@ -465,19 +611,26 @@ emailsRouter.post('/audience', (req, res) => {
 /**
  * POST /api/admin/email/send - envoi manuel à un membre, une sélection, un segment ou tous.
  *
- * Corps attendu : `{code?, subject?, body_html?, blocks?, preheader?, campaign_id?, kind?,
- * target: {type:'user'|'users'|'subscribers'|'non_subscribers'|'all', user_id?, user_ids?}}`.
+ * Corps attendu : `{code?, subject?, body_html?, blocks?, preheader?, campaign_id?, email_type?, kind?,
+ * target: {newsletter_subscribers?, all_members?, subscription_tiers?, user_ids?}}`.
  * Les destinataires sont résolus DEPUIS LA BASE à partir d'identifiants : aucune adresse
- * arbitraire ne peut être injectée. L'opt-out marketing et les garde-fous bêta sont respectés.
+ * arbitraire ne peut être injectée. L'opt-out marketing (sauf `important`) et les garde-fous bêta sont respectés.
  *
- * @returns 200 `{ok, total, sent, skipped, failed, blocked, quota}` · 400 `AUCUN_DESTINATAIRE` · 400 `CONTENU_REQUIS` · 400 `BETA_PLAFOND_DESTINATAIRES`
+ * @returns 200 `{ok, total, sent, skipped, failed, blocked, quota}`
+ *          · 400 `CIBLAGE_INCOMPATIBLE` · 400 `AUCUN_DESTINATAIRE` · 400 `CONTENU_REQUIS` · 400 `BETA_PLAFOND_DESTINATAIRES`
  */
 emailsRouter.post('/send', async (req, res) => {
   try {
     const b = req.body || {};
-    const target = b.target || {};
-    const users = resolveTargetUsers(target);
-    if (!users.length) return res.status(400).json({ error: 'AUCUN_DESTINATAIRE' });
+    const emailType = normalizeCampaignKind(b.email_type || b.kind);
+    const target = normalizeTarget(b.target || {});
+    const validation = validateTargetForEmailType(emailType, target);
+    if (!validation.valid) {
+      return res.status(400).json({ error: 'CIBLAGE_INCOMPATIBLE', message: validation.reason });
+    }
+
+    const recipients = resolveTargetRecipients(target);
+    if (!recipients.length) return res.status(400).json({ error: 'AUCUN_DESTINATAIRE' });
 
     const preheader = String(b.preheader ?? '').trim().slice(0, 200);
     const compiledHtml = Array.isArray(b.blocks)
@@ -485,7 +638,11 @@ emailsRouter.post('/send', async (req, res) => {
       : String(b.body_html ?? '');
     if (!b.code && !(b.subject && compiledHtml)) return res.status(400).json({ error: 'CONTENU_REQUIS' });
 
-    const audience = evaluateAudience(users);
+    const isImportant = emailType === 'important';
+    const bypassOptOut = isImportant;
+    const marketing = !isImportant;
+
+    const audience = evaluateAudience(recipients, { bypassOptOut });
     if (audience.beta_blocked) {
       return res.status(400).json({
         error: 'BETA_PLAFOND_DESTINATAIRES',
@@ -494,31 +651,74 @@ emailsRouter.post('/send', async (req, res) => {
       });
     }
 
-    const templateCode = CAMPAIGN_KINDS.includes(b.kind) ? b.kind : 'manual';
+    const templateCode = emailType;
 
-    // Rendu par utilisateur (vars personnalisées : prénom, lien espace) via sendToUser.
+    // Rendu par destinataire (vars personnalisées : prénom, lien espace).
     let sent = 0, skipped = 0, failed = 0, blocked = 0;
-    for (const u of users) {
-      if (!b.code && u.notify_marketing && !isBetaAllowedEmail(u.email)) {
+    for (const rec of recipients) {
+      if (!bypassOptOut && !rec.notifyMarketing) {
         skipped++;
         continue;
       }
-      if (b.code && u.notify_marketing && !isBetaAllowedEmail(u.email)) {
+      if (!isBetaAllowedEmail(rec.email)) {
         skipped++;
         continue;
       }
       let r;
-      if (b.code) {
-        r = await sendToUser({ userId: u.id, code: b.code, marketing: true });
+      if (rec.userId) {
+        if (b.code) {
+          r = await sendToUser({ userId: rec.userId, code: b.code, marketing, bypassOptOut });
+        } else {
+          r = await sendCustomToUser(rec.userId, b.subject, compiledHtml, {
+            preheader,
+            templateCode,
+            marketing,
+            bypassOptOut,
+          });
+        }
       } else {
-        r = await sendCustomToUser(u.id, b.subject, compiledHtml, { preheader, templateCode });
+        // Abonné public `newsletter_subscribers` (sans compte utilisateur).
+        const vars = {
+          first_name: rec.firstName || '',
+          client_name: rec.firstName || '',
+          dashboard_url: `${baseUrl()}/mon-espace`,
+          site_name: 'Cazalia',
+        };
+        if (b.code) {
+          const rendered = renderTemplate(b.code, vars, { marketing: true });
+          if (!rendered) {
+            r = { sent: false, reason: 'TEMPLATE_INTROUVABLE' };
+          } else {
+            r = await sendMail({
+              to: rec.email,
+              toUserId: null,
+              subject: rendered.subject,
+              html: rendered.html,
+              templateCode: b.code,
+              marketing: true,
+            });
+          }
+        } else {
+          const rendered = renderRaw(b.subject, compiledHtml, vars, {
+            footer: 'marketing',
+            preheader,
+          });
+          r = await sendMail({
+            to: rec.email,
+            toUserId: null,
+            subject: rendered.subject,
+            html: rendered.html,
+            templateCode,
+            marketing: true,
+          });
+        }
       }
       if (r.sent) sent++;
       else if (r.reason === 'OPT_OUT') skipped++;
       else if (QUOTA_REASONS.has(r.reason)) {
         // Plafond du jour atteint : les destinataires suivants seraient refusés
         // de la même façon. On arrête et on rend compte du reste à envoyer.
-        blocked = users.length - sent - skipped - failed;
+        blocked = recipients.length - sent - skipped - failed;
         break;
       } else failed++;
     }
@@ -531,7 +731,7 @@ emailsRouter.post('/send', async (req, res) => {
       ).run(sent, Number(b.campaign_id));
     }
 
-    res.json({ ok: true, total: users.length, sent, skipped, failed, blocked, quota: getQuota() });
+    res.json({ ok: true, total: recipients.length, sent, skipped, failed, blocked, quota: getQuota() });
   } catch (err) { sendBusinessError(res, err); }
 });
 
@@ -541,21 +741,27 @@ const QUOTA_REASONS = new Set(['QUOTA_JOURNALIER_ATTEINT', 'QUOTA_RESERVE_TRANSA
 
 const getUser = db.prepare(`SELECT id, email, display_name, first_name, notify_marketing FROM users WHERE id = ?`);
 /**
- * Envoie un sujet/corps ad hoc à un utilisateur, en respectant son opt-out marketing.
+ * Envoie un sujet/corps ad hoc à un utilisateur, en respectant son opt-out marketing
+ * sauf si `bypassOptOut` est activé (communication importante de service).
  *
  * @param {number} userId Destinataire (résolu en base).
  * @param {string} subject Sujet, avec marqueurs `{{variable}}`.
  * @param {string} bodyHtml Corps HTML, avec marqueurs `{{variable}}`.
- * @param {{preheader?: string, templateCode?: string}} [options]
+ * @param {{preheader?: string, templateCode?: string, marketing?: boolean, bypassOptOut?: boolean}} [options]
  * @returns {Promise<{sent: boolean, reason?: string}>}
  */
-async function sendCustomToUser(userId, subject, bodyHtml, { preheader = '', templateCode = 'manual' } = {}) {
+async function sendCustomToUser(
+  userId,
+  subject,
+  bodyHtml,
+  { preheader = '', templateCode = 'manual', marketing = true, bypassOptOut = false } = {}
+) {
   const u = getUser.get(userId);
   if (!u) return { sent: false, reason: 'UTILISATEUR_INTROUVABLE' };
-  if (!u.notify_marketing) return { sent: false, reason: 'OPT_OUT' };
+  if (!bypassOptOut && marketing && !u.notify_marketing) return { sent: false, reason: 'OPT_OUT' };
   const vars = { client_name: u.display_name, first_name: u.first_name || u.display_name, dashboard_url: `${baseUrl()}/mon-espace`, site_name: 'Cazalia' };
-  const rendered = renderRaw(subject, bodyHtml, vars, { footer: 'marketing', preheader });
-  return sendMail({ to: u.email, toUserId: u.id, subject: rendered.subject, html: rendered.html, templateCode, marketing: true });
+  const rendered = renderRaw(subject, bodyHtml, vars, { footer: marketing ? 'marketing' : 'account', preheader });
+  return sendMail({ to: u.email, toUserId: u.id, subject: rendered.subject, html: rendered.html, templateCode, marketing });
 }
 
 // ── Journal ──────────────────────────────────────────────────────────────────

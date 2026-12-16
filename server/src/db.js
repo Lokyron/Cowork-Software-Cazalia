@@ -664,3 +664,47 @@ if (trashSchema?.sql && !trashSchema.sql.includes("'space'")) {
     `);
   })();
 }
+
+// Création explicite de `newsletter_subscribers` pour les bases existantes.
+db.exec(`
+  CREATE TABLE IF NOT EXISTS newsletter_subscribers (
+    id         INTEGER PRIMARY KEY,
+    email      TEXT    NOT NULL UNIQUE,
+    first_name TEXT,
+    subscribed INTEGER NOT NULL DEFAULT 1,
+    source     TEXT    DEFAULT 'public',
+    created_at TEXT    NOT NULL DEFAULT (datetime('now')),
+    updated_at TEXT    NOT NULL DEFAULT (datetime('now'))
+  );
+  CREATE INDEX IF NOT EXISTS idx_newsletter_subscribers_active ON newsletter_subscribers(subscribed);
+`);
+
+// Migration idempotente : autorise `kind = 'important'` dans `email_campaigns`
+// sur les bases existantes créées avant la refonte du ciblage.
+const campaignsSchema = db.prepare(`SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'email_campaigns'`).get();
+if (campaignsSchema?.sql && !campaignsSchema.sql.includes("'important'")) {
+  db.transaction(() => {
+    db.exec(`
+      CREATE TABLE email_campaigns_new (
+        id              INTEGER PRIMARY KEY,
+        title           TEXT    NOT NULL,
+        kind            TEXT    NOT NULL DEFAULT 'newsletter' CHECK (kind IN ('newsletter', 'important', 'announcement', 'targeted')),
+        subject         TEXT    NOT NULL DEFAULT '',
+        preheader       TEXT    NOT NULL DEFAULT '',
+        blocks_json     TEXT    NOT NULL DEFAULT '[]',
+        target_json     TEXT    NOT NULL DEFAULT '{}',
+        status          TEXT    NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'sent')),
+        last_sent_at    TEXT,
+        last_sent_count INTEGER NOT NULL DEFAULT 0,
+        created_by      INTEGER REFERENCES users(id) ON DELETE SET NULL,
+        created_at      TEXT    NOT NULL DEFAULT (datetime('now')),
+        updated_at      TEXT    NOT NULL DEFAULT (datetime('now'))
+      );
+      INSERT INTO email_campaigns_new (id, title, kind, subject, preheader, blocks_json, target_json, status, last_sent_at, last_sent_count, created_by, created_at, updated_at)
+        SELECT id, title, kind, subject, preheader, blocks_json, target_json, status, last_sent_at, last_sent_count, created_by, created_at, updated_at FROM email_campaigns;
+      DROP TABLE email_campaigns;
+      ALTER TABLE email_campaigns_new RENAME TO email_campaigns;
+      CREATE INDEX IF NOT EXISTS idx_email_campaigns_updated ON email_campaigns(updated_at DESC);
+    `);
+  })();
+}

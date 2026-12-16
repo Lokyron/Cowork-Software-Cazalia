@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { db } from '../db.js';
 import { syncContact } from '../lib/newsletter.js';
 import { getBrevo } from '../lib/settings.js';
 import { rateLimit } from '../security.js';
@@ -39,6 +40,17 @@ newsletterRouter.post('/newsletter/subscribe', subscribeLimiter, async (req, res
   if (!r.synced && (r.reason === 'BREVO_NON_CONFIGURE' || r.reason === 'NEWSLETTER_NON_CONFIGUREE')) {
     return res.status(503).json({ error: 'NEWSLETTER_INDISPONIBLE' });
   }
+
+  // Enregistrement local dans `newsletter_subscribers` pour le ciblage interne des campagnes.
+  db.prepare(
+    `INSERT INTO newsletter_subscribers (email, first_name, subscribed, source, created_at, updated_at)
+     VALUES (?, ?, 1, 'public', datetime('now'), datetime('now'))
+     ON CONFLICT(email) DO UPDATE SET
+       first_name = COALESCE(NULLIF(excluded.first_name, ''), newsletter_subscribers.first_name),
+       subscribed = 1,
+       updated_at = datetime('now')`
+  ).run(email, firstName || null);
+
   // Autres échecs Brevo : best-effort, on confirme quand même au visiteur (l'échec
   // est journalisé côté serveur) pour ne pas exposer d'état technique.
   return res.status(201).json({ ok: true });

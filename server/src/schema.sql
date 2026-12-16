@@ -377,11 +377,11 @@ CREATE TABLE IF NOT EXISTS trash_items (
 CREATE INDEX IF NOT EXISTS idx_trash_expires ON trash_items(expires_at);
 CREATE INDEX IF NOT EXISTS idx_trash_type ON trash_items(entity_type, deleted_at DESC);
 
--- Campagnes et brouillons de l'éditeur guidé (newsletters, annonces, messages ciblés).
+-- Campagnes et brouillons de l'éditeur guidé (newsletters, communications importantes, annonces).
 CREATE TABLE IF NOT EXISTS email_campaigns (
   id              INTEGER PRIMARY KEY,
   title           TEXT    NOT NULL,
-  kind            TEXT    NOT NULL DEFAULT 'newsletter' CHECK (kind IN ('newsletter', 'announcement', 'targeted')),
+  kind            TEXT    NOT NULL DEFAULT 'newsletter' CHECK (kind IN ('newsletter', 'important', 'announcement', 'targeted')),
   subject         TEXT    NOT NULL DEFAULT '',
   preheader       TEXT    NOT NULL DEFAULT '',
   blocks_json     TEXT    NOT NULL DEFAULT '[]',
@@ -394,3 +394,15 @@ CREATE TABLE IF NOT EXISTS email_campaigns (
   updated_at      TEXT    NOT NULL DEFAULT (datetime('now'))
 );
 CREATE INDEX IF NOT EXISTS idx_email_campaigns_updated ON email_campaigns(updated_at DESC);
+
+-- Abonnés publics à la newsletter (inscrits sans compte membre).
+CREATE TABLE IF NOT EXISTS newsletter_subscribers (
+  id         INTEGER PRIMARY KEY,
+  email      TEXT    NOT NULL UNIQUE,
+  first_name TEXT,
+  subscribed INTEGER NOT NULL DEFAULT 1,
+  source     TEXT    DEFAULT 'public',
+  created_at TEXT    NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT    NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_newsletter_subscribers_active ON newsletter_subscribers(subscribed);

@@ -432,20 +432,22 @@ export async function sendTest(toEmail) {
 // ── Envois orientés utilisateur (préférences + vars) ─────────────────────────
 const getUserStmt = db.prepare(`SELECT id, email, display_name, first_name, notify_booking, notify_marketing FROM users WHERE id = ?`);
 
-// Détermine si l'utilisateur accepte cette catégorie. Le reset part toujours.
-function allowed(user, code, marketing) {
+// Détermine si l'utilisateur accepte cette catégorie. Le reset part toujours,
+// et `bypassOptOut` permet d'envoyer les communications importantes de service.
+function allowed(user, code, marketing, bypassOptOut = false) {
+  if (bypassOptOut) return true;
   if (code === 'password_reset' || code === 'email_verification') return true;
   if (marketing || code === 'manual') return !!user.notify_marketing;
   return !!user.notify_booking; // transactionnels réservation
 }
 
-export async function sendToUser({ userId, code, vars = {}, marketing = false }) {
+export async function sendToUser({ userId, code, vars = {}, marketing = false, bypassOptOut = false }) {
   const user = getUserStmt.get(userId);
   if (!user) {
     logSkipped({ toEmail: `utilisateur#${userId}`, templateCode: code, reason: 'UTILISATEUR_INTROUVABLE' });
     return { sent: false, reason: 'UTILISATEUR_INTROUVABLE' };
   }
-  if (!allowed(user, code, marketing)) {
+  if (!allowed(user, code, marketing, bypassOptOut)) {
     logEmail({ to_email: user.email, to_user_id: user.id, template_code: code, subject: null, status: 'skipped', error: 'OPT_OUT' });
     return { sent: false, reason: 'OPT_OUT' };
   }
