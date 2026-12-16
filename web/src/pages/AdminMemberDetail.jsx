@@ -115,6 +115,10 @@ export default function AdminMemberDetail() {
       last_name: r.member.last_name || '',
       email: r.member.email || '',
       phone: r.member.phone || '',
+      client_type: r.member.client_type || 'individual',
+      company_name: r.member.company_name || '',
+      siren: r.member.siren || '',
+      vat_number: r.member.vat_number || '',
       billing_address: r.member.billing_address || '',
       role: r.member.role || 'member',
       notify_booking: Boolean(r.member.notify_booking),
@@ -336,6 +340,15 @@ export default function AdminMemberDetail() {
                 <span className={`badge ${m.notify_booking ? 'green' : 'grey'}`}>
                   {m.notify_booking ? 'E-mails réservation : Activés' : 'E-mails réservation : Désactivés'}
                 </span>
+                {m.client_type === 'company' ? (
+                  <span className="badge" style={{ background: 'rgba(37, 52, 65, 0.12)', color: 'var(--ink)' }}>
+                    Professionnel / Société
+                    {m.company_name ? ` · ${m.company_name}` : ''}
+                    {m.siren ? ` (${m.siren})` : ''}
+                  </span>
+                ) : (
+                  <span className="badge grey">Particulier</span>
+                )}
               </h1>
               <div className="crm-client-meta">
                 <CopyableMeta Icon={IconMail} value={m.email} title="l’e-mail" />
@@ -536,13 +549,38 @@ export default function AdminMemberDetail() {
                 placeholder="N°, rue, code postal, ville"
               />
             </div>
-            <div className="field" style={{ marginTop: 12, maxWidth: 220 }}>
-              <label>Rôle sur la plateforme</label>
-              <select value={info.role} onChange={setI('role')}>
-                <option value="member">Membre</option>
-                <option value="admin">Administrateur</option>
-              </select>
+            <div className="row" style={{ marginTop: 12 }}>
+              <div className="field" style={{ maxWidth: 240 }}>
+                <label>Statut client</label>
+                <select value={info.client_type || 'individual'} onChange={setI('client_type')}>
+                  <option value="individual">Particulier</option>
+                  <option value="company">Professionnel / Société</option>
+                </select>
+              </div>
+              <div className="field" style={{ maxWidth: 220 }}>
+                <label>Rôle sur la plateforme</label>
+                <select value={info.role} onChange={setI('role')}>
+                  <option value="member">Membre</option>
+                  <option value="admin">Administrateur</option>
+                </select>
+              </div>
             </div>
+            {info.client_type === 'company' && (
+              <div className="row" style={{ marginTop: 12 }}>
+                <div className="field">
+                  <label>Raison sociale</label>
+                  <input value={info.company_name || ''} onChange={setI('company_name')} placeholder="Nom de la société" />
+                </div>
+                <div className="field">
+                  <label>SIREN / SIRET</label>
+                  <input value={info.siren || ''} onChange={setI('siren')} placeholder="9 ou 14 chiffres" />
+                </div>
+                <div className="field">
+                  <label>N° TVA intracommunautaire</label>
+                  <input value={info.vat_number || ''} onChange={setI('vat_number')} placeholder="FR..." />
+                </div>
+              </div>
+            )}
             <div style={{ marginTop: 16, paddingTop: 14, borderTop: '1px solid var(--border, #e5e7eb)' }}>
               <label style={{ display: 'block', marginBottom: 8, fontWeight: 600 }}>
                 Préférences d’e-mails (avec l’accord du membre)
