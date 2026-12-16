@@ -7,7 +7,7 @@ import { IconCalendar } from '../components/Icons.jsx';
 import PublicHeader from '../components/PublicHeader.jsx';
 import ReservationNotice from '../components/ReservationNotice.jsx';
 import { fmtDate } from '../time.js';
-import { CONFIDENTIELLE, bureauForfaitsLabel, eurc, ponctuelColumns, ponctuelFrom, samediNote } from '../vitrine-tarifs.js';
+import { CONFIDENTIELLE, bureauForfaitsLabel, eurc, privateOfficeCard, samediNote } from '../vitrine-tarifs.js';
 import { useToast } from '../components/Toast.jsx';
 import ActionButton from '../components/ActionButton.jsx';
 
@@ -99,6 +99,8 @@ export default function Pricing() {
   const [tarifs, setTarifs] = useState(DEFAULTS);
   // Univers affiché via le sélecteur segmenté. Vue par défaut : l'abonnement.
   const [tab, setTab] = useState('abonnement');
+  const [durationFilter, setDurationFilter] = useState('all');
+  const [officeHighlight, setOfficeHighlight] = useState(false);
   const tabIndex = SEGMENTS.findIndex((s) => s.id === tab);
 
   // Grille tarifaire servie par l'API. En cas d'échec, on garde DEFAULTS.
@@ -206,7 +208,9 @@ export default function Pricing() {
   };
 
   const plans = plansFrom(tarifs);
-  const ponctuel = ponctuelFrom(tarifs);
+  const officeCard = privateOfficeCard(tarifs.private_office);
+  const officeHalfCents = tarifs.private_office?.half_day_cents > 0 ? Number(tarifs.private_office.half_day_cents) : null;
+  const officeDayCents = tarifs.private_office?.day_cents > 0 ? Number(tarifs.private_office.day_cents) : null;
   const bureauForfaits = bureauForfaitsLabel(tarifs.private_office);
   const noteSamedi = samediNote(tarifs.samedi);
   const goReserver = () => navigate(user ? '/reserver' : '/login');
@@ -249,7 +253,7 @@ export default function Pricing() {
           <span>
             Passage vers <strong>{TIER_NAMES[pendingTier] || pendingTier}</strong> prévu le{' '}
             <strong>{user.current_period_end ? fmtDate(user.current_period_end) : 'prochaine facturation'}</strong>
-            {' '}— vos avantages actuels restent actifs jusque-là.
+            {' '}- vos avantages actuels restent actifs jusque-là.
           </span>
           <ActionButton
             type="button"
@@ -347,38 +351,260 @@ export default function Pricing() {
       </>
       )}
 
-      {/* ── Ponctuel : une carte par espace, au format des formules ───────── */}
-      {tab === 'ponctuel' && (
-      <>
-      <div className={`plan-grid ${ponctuelColumns(ponctuel.length) === 2 ? 'plan-grid-quad' : ''}`}>
-        {ponctuel.map((o) => (
-          <div key={o.name} className="card plan-card">
-            <h2 className="plan-name">{o.name}</h2>
-            <div className="plan-price">
-              {o.from && <span className="muted">à partir de </span>}
-              <strong>{o.price}</strong>
-              {o.unit && <span className="muted"> {o.unit}</span>}
-            </div>
-            <ul className="plan-features">
-              {o.lines.map((l) => (
-                <li key={l}><span className="plan-check">✓</span> <span>{l}</span></li>
+      {/* ── Ponctuel : comparateur par durée + 3 espaces + salle confidentielle ── */}
+      {tab === 'ponctuel' && (() => {
+        const openSpaceUnavailable = durationFilter === 'heure';
+        const openSpacePrice = durationFilter === 'demi' ? eurc(tarifs.open_space.demi_journee) : eurc(tarifs.open_space.journee);
+        const openSpaceUnit = durationFilter === 'demi' ? '/ demi-journée' : '/ journée';
+
+        const meetingPrice = durationFilter === 'demi'
+          ? eurc(tarifs.meeting_room.demi_journee)
+          : durationFilter === 'journee'
+            ? eurc(tarifs.meeting_room.journee)
+            : eurc(tarifs.meeting_room.heure);
+        const meetingUnit = durationFilter === 'demi'
+          ? '/ demi-journée'
+          : durationFilter === 'journee'
+            ? '/ journée'
+            : '/ heure';
+
+        let officeUnavailable = false;
+        let officeUnavailableUnit = '';
+        let officeUnavailableNote = '';
+        let officePrice = officeCard?.price || '';
+        let officeUnit = officeCard?.unit || '';
+
+        if (officeCard) {
+          if (durationFilter === 'heure') {
+            officeUnavailable = true;
+            officeUnavailableUnit = "à l'heure";
+            officeUnavailableNote = `Non proposé à l'heure - disponible dès ${officeHalfCents != null ? 'la demi-journée' : 'la journée'}.`;
+          } else if (durationFilter === 'demi') {
+            if (officeHalfCents != null) {
+              officePrice = eurc(officeHalfCents);
+              officeUnit = '/ demi-journée';
+            } else {
+              officeUnavailable = true;
+              officeUnavailableUnit = 'en demi-journée';
+              officeUnavailableNote = 'Non proposé en demi-journée - disponible à la journée.';
+            }
+          } else if (durationFilter === 'journee') {
+            if (officeDayCents != null) {
+              officePrice = eurc(officeDayCents);
+              officeUnit = '/ journée';
+            } else {
+              officeUnavailable = true;
+              officeUnavailableUnit = 'à la journée';
+              officeUnavailableNote = 'Non proposé à la journée - disponible en demi-journée.';
+            }
+          }
+        }
+
+        return (
+          <>
+            <div className="duration-bar" role="group" aria-label="Filtrer les tarifs par durée">
+              <span className="duration-label">Comparer pour :</span>
+              {[
+                { id: 'all', label: 'Toutes les durées' },
+                { id: 'heure', label: "À l'heure" },
+                { id: 'demi', label: 'Demi-journée' },
+                { id: 'journee', label: 'Journée' },
+              ].map((d) => (
+                <button
+                  key={d.id}
+                  type="button"
+                  className={`duration-pill ${durationFilter === d.id ? 'active' : ''}`}
+                  onClick={() => setDurationFilter(d.id)}
+                >
+                  {d.label}
+                </button>
               ))}
-            </ul>
-          </div>
-        ))}
-      </div>
-      <div className="card ponctuel-foot">
-        <div>
-          <strong>Accès ponctuel - sans abonnement</strong>
-          <p className="muted" style={{ margin: '4px 0 0', fontSize: 14 }}>
-            Réservez à la séance, payez en ligne au moment de réserver.
-            {noteSamedi && ` ${noteSamedi}`}
-          </p>
-        </div>
-        <button className="outline" onClick={goReserver}>Réserver une session ponctuelle →</button>
-      </div>
-      </>
-      )}
+            </div>
+
+            <div className={officeCard ? 'ponctuel-grid' : 'ponctuel-grid is-duo'}>
+              {/* Open Space */}
+              <article className={`card space-card ${openSpaceUnavailable ? 'is-unavailable' : ''}`}>
+                <div className="space-kicker-row">
+                  <span className="space-kicker">Espace partagé</span>
+                </div>
+                <h2 className="space-title">Open Space</h2>
+                <p className="space-sub">Un poste lumineux et calme au cœur du coworking.</p>
+
+                <div className={`hero-price ${openSpaceUnavailable ? 'unavailable-price' : ''}`}>
+                  <strong>{openSpaceUnavailable ? 'Non proposé' : openSpacePrice}</strong>
+                  <span className="unit">{openSpaceUnavailable ? "à l'heure" : openSpaceUnit}</span>
+                </div>
+
+                <div className="rate-rows" aria-label="Tarifs Open Space">
+                  <div className={`rate-row ${durationFilter === 'demi' ? 'is-highlighted' : ''}`}>
+                    <strong>{eurc(tarifs.open_space.demi_journee)}</strong>
+                    <span>Demi-journée</span>
+                  </div>
+                  <div className={`rate-row ${durationFilter === 'journee' ? 'is-highlighted' : ''}`}>
+                    <strong>{eurc(tarifs.open_space.journee)}</strong>
+                    <span>Journée</span>
+                  </div>
+                </div>
+
+                {openSpaceUnavailable && (
+                  <div className="space-unavailable-note">
+                    Non proposé à l'heure - disponible dès la demi-journée.
+                  </div>
+                )}
+
+                <ul className="plan-features">
+                  <li><span className="plan-check">✓</span> <span>Poste de travail en espace partagé</span></li>
+                  <li><span className="plan-check">✓</span> <span>Accès libre-service à la salle confidentielle (bureau privatif), si disponible</span></li>
+                </ul>
+
+                <button
+                  type="button"
+                  className="outline space-cta"
+                  disabled={openSpaceUnavailable}
+                  onClick={goReserver}
+                >
+                  Réserver l'Open Space →
+                </button>
+              </article>
+
+              {/* Salle de réunion */}
+              <article className="card space-card featured">
+                <span className="plan-badge">Idéal équipe</span>
+                <div className="space-kicker-row">
+                  <span className="space-kicker">Privatif · Sur réservation</span>
+                </div>
+                <h2 className="space-title">Salle de réunion</h2>
+                <p className="space-sub">Pour vos réunions, ateliers ou rendez-vous clients.</p>
+
+                <div className="hero-price">
+                  <strong>{meetingPrice}</strong>
+                  <span className="unit">{meetingUnit}</span>
+                </div>
+
+                <div className="rate-rows" aria-label="Tarifs Salle de réunion">
+                  <div className={`rate-row ${durationFilter === 'heure' ? 'is-highlighted' : ''}`}>
+                    <strong>{eurc(tarifs.meeting_room.heure)}</strong>
+                    <span>1 heure</span>
+                  </div>
+                  <div className={`rate-row ${durationFilter === 'demi' ? 'is-highlighted' : ''}`}>
+                    <strong>{eurc(tarifs.meeting_room.demi_journee)}</strong>
+                    <span>Demi-journée</span>
+                  </div>
+                  <div className={`rate-row ${durationFilter === 'journee' ? 'is-highlighted' : ''}`}>
+                    <strong>{eurc(tarifs.meeting_room.journee)}</strong>
+                    <span>Journée</span>
+                  </div>
+                </div>
+
+                <ul className="plan-features">
+                  <li><span className="plan-check">✓</span> <span>Salle privative, réservée pour vous seul</span></li>
+                  <li><span className="plan-check">✓</span> <span>Réservable à l'heure, demi-journée ou journée</span></li>
+                </ul>
+
+                <button
+                  type="button"
+                  className="space-cta"
+                  onClick={goReserver}
+                >
+                  Réserver la salle →
+                </button>
+              </article>
+
+              {/* Bureau privatif (conditionnel selon GET /api/pricing) */}
+              {officeCard && (
+                <article
+                  className={`card space-card ${officeUnavailable ? 'is-unavailable' : ''} ${officeHighlight ? 'is-linked-highlight' : ''}`}
+                >
+                  <div className="space-kicker-row">
+                    <span className="space-kicker">Bureau fermé · Sur disponibilité</span>
+                  </div>
+                  <h2 className="space-title">Bureau privatif</h2>
+                  <p className="space-sub">
+                    <span className="space-shared-tag">Même pièce que la salle confidentielle</span>
+                  </p>
+
+                  <div className={`hero-price ${officeUnavailable ? 'unavailable-price' : ''}`}>
+                    {!officeUnavailable && officeCard.from && <span className="from-prefix">à partir de</span>}
+                    <strong>{officeUnavailable ? 'Non proposé' : officePrice}</strong>
+                    <span className="unit">{officeUnavailable ? officeUnavailableUnit : officeUnit}</span>
+                  </div>
+
+                  <div className="rate-rows" aria-label="Tarifs Bureau privatif">
+                    {officeHalfCents != null && (
+                      <div className={`rate-row ${durationFilter === 'demi' ? 'is-highlighted' : ''}`}>
+                        <strong>{eurc(officeHalfCents)}</strong>
+                        <span>Demi-journée</span>
+                      </div>
+                    )}
+                    {officeDayCents != null && (
+                      <div className={`rate-row ${durationFilter === 'journee' ? 'is-highlighted' : ''}`}>
+                        <strong>{eurc(officeDayCents)}</strong>
+                        <span>Journée</span>
+                      </div>
+                    )}
+                  </div>
+
+                  {officeUnavailable && (
+                    <div className="space-unavailable-note">
+                      {officeUnavailableNote}
+                    </div>
+                  )}
+
+                  <ul className="plan-features">
+                    <li><span className="plan-check">✓</span> <span>En réservation : vous privatisez la pièce rien que pour vous</span></li>
+                    <li><span className="plan-check">·</span> <span className="muted">Non réservée : devient la salle confidentielle en libre-service pour l'Open Space</span></li>
+                  </ul>
+
+                  <button
+                    type="button"
+                    className="outline space-cta"
+                    disabled={officeUnavailable}
+                    onClick={goReserver}
+                  >
+                    Réserver le bureau →
+                  </button>
+                </article>
+              )}
+            </div>
+
+            {/* Bandeau Salle confidentielle */}
+            <div
+              className="card included-banner"
+              onMouseEnter={() => officeCard && setOfficeHighlight(true)}
+              onMouseLeave={() => setOfficeHighlight(false)}
+            >
+              <div className="included-main">
+                <div className="included-icon" aria-hidden="true">✓</div>
+                <div>
+                  <div className="included-eyebrow">Inclus avec votre venue</div>
+                  <h3 className="included-title">Salle confidentielle - le bureau privatif en libre-service</h3>
+                  <p className="included-desc">
+                    Avec votre place en Open Space, profitez de cette pièce pour vos appels et moments de tranquillité, uniquement lorsqu'elle est disponible (non réservée et non occupée) - rien à réserver.
+                  </p>
+                </div>
+              </div>
+              <span className="included-pill">0 € · Libre-service</span>
+            </div>
+
+            {/* Bandeau de réassurance */}
+            <div className="card reassurance-bar">
+              <div>
+                <h3 className="reassurance-title">Accès ponctuel - sans abonnement</h3>
+                <p className="reassurance-text">
+                  Réservez à la séance, payez en ligne au moment de réserver.{noteSamedi && ` ${noteSamedi}`}
+                </p>
+              </div>
+              <button
+                type="button"
+                className="reassurance-link"
+                onClick={() => setTab('abonnement')}
+              >
+                Voir les abonnements →
+              </button>
+            </div>
+          </>
+        );
+      })()}
 
       {/* ── Privatisation : Bureau Privé sur devis ────────────────────────── */}
       {tab === 'privatisation' && (
