@@ -1,6 +1,7 @@
 // Client HTTP pour l'API tierce Qonto v2 (organisation, clients, devis, factures, pièces jointes).
 
 import { config } from '../config.js';
+import { db } from '../db.js';
 
 const QONTO_TIMEOUT_MS = 15_000;
 
@@ -185,6 +186,137 @@ export async function listClients(query) {
  */
 export async function createClient(payload) {
   return qontoRequest('POST', '/clients', { body: payload });
+}
+
+/**
+ * Met à jour un client existant dans Qonto.
+ *
+ * @param {string} id
+ * @param {Record<string, unknown>} payload
+ * @returns {Promise<any>}
+ */
+export async function updateClient(id, payload) {
+  return qontoRequest('PATCH', `/clients/${encodeURIComponent(id)}`, { body: payload });
+}
+
+/**
+ * Construit le payload client Qonto à partir d'un profil utilisateur Cazalia.
+ *
+ * @param {Record<string, any>} u
+ * @returns {Record<string, unknown>}
+ */
+function buildQontoClientPayload(u) {
+  const payload = {
+    kind: u.company_name ? 'company' : 'individual',
+    name: u.company_name || u.display_name || u.email,
+    email: u.email,
+    currency: 'EUR',
+    locale: 'fr',
+  };
+  if (u.first_name) payload.first_name = u.first_name;
+  if (u.last_name) payload.last_name = u.last_name;
+  if (u.vat_number) payload.vat_number = u.vat_number;
+  if (u.billing_address) payload.address = u.billing_address;
+  return payload;
+}
+
+/**
+ * Crée un client dans Qonto et enregistre son identifiant sur l'utilisateur local.
+ *
+ * @param {number} userId
+ * @param {Record<string, unknown>} payload
+ * @returns {Promise<{ synced: boolean, qontoClientId: string | null, action: 'created' }>}
+ */
+async function createAndStoreQontoClient(userId, payload) {
+  const created = await createClient(payload);
+  const createdId = created?.client?.id || created?.id || null;
+  if (createdId) {
+    db.prepare(`UPDATE users SET qonto_client_id = ? WHERE id = ?`).run(createdId, userId);
+  }
+  return { synced: true, qontoClientId: createdId, action: 'created' };
+}
+
+/**
+ * Synchronise un membre Cazalia vers Qonto (création ou mise à jour).
+ * Best-effort : ne lève jamais d'exception et journalise les échecs via `console.warn`.
+ *
+ * @param {number} userId
+ * @returns {Promise<{ synced: boolean, reason?: string, qontoClientId?: string | null, action?: 'created' | 'updated' }>}
+ */
+export async function syncUserToQonto(userId) {
+  if (!isQontoConfigured()) {
+    return { synced: false, reason: 'QONTO_NON_CONFIGURE' };
+  }
+
+  try {
+    const u = db
+      .prepare(
+        `SELECT id, email, display_name, first_name, last_name, phone,
+                company_name, vat_number, billing_address, qonto_client_id, role
+           FROM users WHERE id = ?`
+      )
+      .get(userId);
+
+    if (!u) return { synced: false, reason: 'UTILISATEUR_INTROUVABLE' };
+    if (u.role !== 'member') return { synced: false, reason: 'NON_MEMBRE' };
+
+    const payload = buildQontoClientPayload(u);
+
+    if (u.qonto_client_id) {
+      try {
+        await updateClient(u.qonto_client_id, payload);
+        return { synced: true, qontoClientId: u.qonto_client_id, action: 'updated' };
+      } catch (err) {
+        if (err?.status !== 404) throw err;
+        // Client supprimé côté Qonto : on le recrée et on met à jour l'identifiant local.
+        return await createAndStoreQontoClient(u.id, payload);
+      }
+    }
+
+    const email = String(u.email || '').trim().toLowerCase();
+    const listRes = await listClients(email ? { 'filter[email]': email } : undefined);
+    const clients = Array.isArray(listRes?.clients)
+      ? listRes.clients
+      : Array.isArray(listRes)
+        ? listRes
+        : [];
+    const existing = clients.find(
+      (c) => String(c?.email || '').trim().toLowerCase() === email
+    );
+
+    if (existing?.id) {
+      db.prepare(`UPDATE users SET qonto_client_id = ? WHERE id = ?`).run(existing.id, u.id);
+      await updateClient(existing.id, payload);
+      return { synced: true, qontoClientId: existing.id, action: 'updated' };
+    }
+
+    return await createAndStoreQontoClient(u.id, payload);
+  } catch (err) {
+    console.warn(`[qonto] sync membre échec (user #${userId}) : ${err.message}`);
+    return { synced: false, reason: err.message };
+  }
+}
+
+/**
+ * Resynchronise séquentiellement tous les membres (`role = 'member'`) vers Qonto.
+ *
+ * @returns {Promise<{ total: number, ok: number, failed: number, reason?: string }>}
+ */
+export async function syncAllMembersToQonto() {
+  if (!isQontoConfigured()) {
+    return { total: 0, ok: 0, failed: 0, reason: 'QONTO_NON_CONFIGURE' };
+  }
+
+  const rows = db.prepare(`SELECT id FROM users WHERE role = 'member' ORDER BY id`).all();
+  let ok = 0;
+  let failed = 0;
+  for (const row of rows) {
+    // eslint-disable-next-line no-await-in-loop
+    const res = await syncUserToQonto(row.id);
+    if (res.synced) ok += 1;
+    else failed += 1;
+  }
+  return { total: rows.length, ok, failed };
 }
 
 /**

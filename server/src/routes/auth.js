@@ -38,6 +38,7 @@ import {
   verifyOAuthStateToken,
 } from '../lib/googleOAuth.js';
 import { syncUser } from '../lib/newsletter.js';
+import { syncUserToQonto } from '../lib/qonto.js';
 import { sendPasswordResetEmail, sendEmailVerificationEmail } from '../lib/mailer.js';
 import { createVerificationToken, settleVerificationToken, getVerificationInfo, consumeVerificationToken } from '../lib/emailVerification.js';
 import { generateSecret, sealSecret, otpauthUri, qrDataUrl, verifyToken } from '../lib/twofactor.js';
@@ -247,6 +248,8 @@ authRouter.post('/register', registerLimiter, (req, res) => {
     sendVerificationLink(req, user.id).catch(() => {});
     // Synchronisation Brevo (contact + liste newsletter éventuelle) : best-effort, hors réponse.
     syncUser(user.id).catch(() => {});
+    // Synchronisation Qonto (fiche client membre) : best-effort, hors réponse.
+    syncUserToQonto(user.id).catch(() => {});
     return res.status(201).json({ user: { ...user, email_verified: false } });
   } catch (err) {
     return sendBusinessError(res, err, 500);
@@ -402,6 +405,7 @@ authRouter.post('/complete-profile', requireAuth, (req, res) => {
   try {
     completeOAuthProfile(req.user.id, req.body || {});
     syncUser(req.user.id).catch(() => {});
+    syncUserToQonto(req.user.id).catch(() => {});
     const user = resolveSession(req.cookies?.[config.cookieName]);
     return res.json({ user });
   } catch (err) {
@@ -426,6 +430,8 @@ authRouter.patch('/me', requireAuth, (req, res) => {
     }
     // Reflète l'opt-in/opt-out newsletter dans Brevo (best-effort, hors réponse).
     syncUser(req.user.id).catch(() => {});
+    // Synchronisation Qonto (fiche client membre) : best-effort, hors réponse.
+    syncUserToQonto(req.user.id).catch(() => {});
     return res.json({ profile });
   } catch (err) { return sendBusinessError(res, err); }
 });

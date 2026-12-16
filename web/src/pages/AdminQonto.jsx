@@ -198,6 +198,7 @@ export default function AdminQonto() {
   const [search, setSearch] = useState('');
 
   const [busyKey, setBusyKey] = useState(null);
+  const [syncingClients, setSyncingClients] = useState(false);
 
   // Modales création Devis / Facture et Client Qonto
   const [docModal, setDocModal] = useState(null); // null | { kind: 'quote' | 'invoice', ... }
@@ -236,6 +237,21 @@ export default function AdminQonto() {
       setDataLoading(false);
     }
   }, [toast]);
+
+  const handleSyncClients = async () => {
+    setSyncingClients(true);
+    try {
+      const res = await api.post('/admin/qonto/clients/sync', {});
+      const okCount = res?.ok ?? 0;
+      const totalCount = res?.total ?? okCount;
+      toast.ok(`${okCount} / ${totalCount} membre(s) synchronisé(s)`);
+      await loadQontoData();
+    } catch (err) {
+      toast.error('Synchronisation impossible', msg(err.code, err.serverMessage));
+    } finally {
+      setSyncingClients(false);
+    }
+  };
 
   useEffect(() => {
     loadStatus();
@@ -551,9 +567,19 @@ export default function AdminQonto() {
                 </button>
               )}
               {tab === 'clients' && (
-                <button type="button" onClick={() => setClientModalOpen(true)}>
-                  <IconUserPlus size={15} /> Nouveau client
-                </button>
+                <>
+                  <button
+                    type="button"
+                    className="outline"
+                    onClick={handleSyncClients}
+                    disabled={syncingClients}
+                  >
+                    <IconRefresh size={15} /> {syncingClients ? 'Synchronisation…' : 'Synchroniser les membres'}
+                  </button>
+                  <button type="button" onClick={() => setClientModalOpen(true)}>
+                    <IconUserPlus size={15} /> Nouveau client
+                  </button>
+                </>
               )}
             </div>
           </div>
@@ -945,7 +971,6 @@ function DocumentFormModal({ initial, clients, members = [], onClose, onOpenNewC
   const isQuote = initial.kind === 'quote';
 
   const [clientId, setClientId] = useState(initial.client_id || '');
-  const [selectedMemberId, setSelectedMemberId] = useState('');
   const [importFrom, setImportFrom] = useState('');
   const [importTo, setImportTo] = useState('');
   const [importingPeriod, setImportingPeriod] = useState(false);
@@ -969,25 +994,28 @@ function DocumentFormModal({ initial, clients, members = [], onClose, onOpenNewC
     }
   }, [initial.client_id, clientId]);
 
-  // Auto-associe le client Qonto sélectionné à un membre Cazalia par e-mail
-  useEffect(() => {
-    if (!clientId) {
-      setSelectedMemberId('');
-      setManualReservations(null);
-      setCheckedResIds([]);
-      setImportError(null);
-      return;
-    }
+  // Déduit automatiquement le membre Cazalia associé au client Qonto sélectionné
+  const matchedMember = useMemo(() => {
+    if (!clientId) return null;
     const selectedQontoClient = clients.find((c) => String(c.id) === String(clientId));
-    const clientEmail = selectedQontoClient?.email?.trim().toLowerCase();
-    const matched = clientEmail
-      ? members.find((m) => (m.email || '').trim().toLowerCase() === clientEmail)
-      : null;
-    setSelectedMemberId(matched ? String(matched.id) : '');
+    if (!selectedQontoClient) return null;
+    const clientEmail = selectedQontoClient.email?.trim().toLowerCase();
+    return (
+      members.find(
+        (m) =>
+          (m.qonto_client_id && String(m.qonto_client_id) === String(selectedQontoClient.id)) ||
+          (m.email && clientEmail && m.email.trim().toLowerCase() === clientEmail),
+      ) || null
+    );
+  }, [clientId, clients, members]);
+
+  const selectedMemberId = matchedMember ? String(matchedMember.id) : '';
+
+  useEffect(() => {
     setManualReservations(null);
     setCheckedResIds([]);
     setImportError(null);
-  }, [clientId, clients, members]);
+  }, [clientId]);
 
   const appendImportedLines = (newLines) => {
     if (!newLines.length) return;
@@ -1148,7 +1176,7 @@ function DocumentFormModal({ initial, clients, members = [], onClose, onOpenNewC
         <form onSubmit={handleSubmit}>
           <div className="field">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
-              <label style={{ margin: 0 }}>Client Qonto</label>
+              <label style={{ margin: 0 }}>Client</label>
               <button
                 type="button"
                 className="section-link"
@@ -1167,26 +1195,6 @@ function DocumentFormModal({ initial, clients, members = [], onClose, onOpenNewC
               {clients.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.name || `${c.first_name || ''} ${c.last_name || ''}`.trim()} {c.email ? `(${c.email})` : ''}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="field">
-            <label>Membre Cazalia associé (optionnel)</label>
-            <select
-              value={selectedMemberId}
-              onChange={(e) => {
-                setSelectedMemberId(e.target.value);
-                setManualReservations(null);
-                setCheckedResIds([]);
-                setImportError(null);
-              }}
-            >
-              <option value="">-- Aucun membre associé --</option>
-              {members.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.display_name || m.email} ({m.email})
                 </option>
               ))}
             </select>

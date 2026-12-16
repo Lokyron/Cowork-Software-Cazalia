@@ -17,6 +17,7 @@ const { config } = await import('../src/config.js');
 const { createSession } = await import('../src/auth.js');
 const { attachUser } = await import('../src/middleware.js');
 const { qontoRouter } = await import('../src/routes/qonto.js');
+const { syncUserToQonto, syncAllMembersToQonto } = await import('../src/lib/qonto.js');
 
 // Création d'un admin et d'un membre pour vérifier le contrôle d'accès.
 const adminId = Number(
@@ -461,6 +462,142 @@ test('GET /member-reservations : recherche par email, filtrage from/to, exclusio
       payment_status: 'paid',
     });
   } finally {
+    restore();
+  }
+});
+
+test('syncUserToQonto : création puis mise à jour PATCH /v2/clients/:id, ignore admin et non-configuré', async () => {
+  // 1. Qonto non configuré
+  const restoreUnconf = setQontoConfig({ login: null, secret: null, iban: null, stagingToken: null });
+  try {
+    const unconf = await syncUserToQonto(memberId);
+    assert.deepEqual(unconf, { synced: false, reason: 'QONTO_NON_CONFIGURE' });
+  } finally {
+    restoreUnconf();
+  }
+
+  const restore = setQontoConfig({
+    login: 'cazalia-slug',
+    secret: 'secret-123',
+    iban: null,
+    baseUrl: 'https://thirdparty.qonto.com/v2',
+    stagingToken: null,
+  });
+
+  // Met à jour le profil du membre avec entreprise / TVA / adresse
+  db.prepare(
+    `UPDATE users SET company_name = ?, vat_number = ?, billing_address = ?, qonto_client_id = NULL WHERE id = ?`
+  ).run('Atelier Lumière', 'FR12345678901', '10 rue de la Paix, 75002 Paris', memberId);
+
+  const calls = stubFetch((call) => {
+    if (call.method === 'GET' && call.url.includes('/clients')) {
+      return makeJsonResponse(200, { clients: [] });
+    }
+    if (call.method === 'POST' && call.url.endsWith('/clients')) {
+      return makeJsonResponse(201, { client: { id: 'qcli_created_1', name: 'Atelier Lumière' } });
+    }
+    if (call.method === 'PATCH' && call.url.endsWith('/clients/qcli_created_1')) {
+      return makeJsonResponse(200, { client: { id: 'qcli_created_1', name: 'Atelier Lumière v2' } });
+    }
+    return makeJsonResponse(404, { message: 'Not found' });
+  });
+
+  try {
+    // Admin ignoré (role !== 'member')
+    const adminSkip = await syncUserToQonto(adminId);
+    assert.deepEqual(adminSkip, { synced: false, reason: 'NON_MEMBRE' });
+    assert.equal(calls.length, 0);
+
+    // 1re synchro : GET /clients (vide) puis POST /clients -> sauvegarde qonto_client_id
+    const first = await syncUserToQonto(memberId);
+    assert.deepEqual(first, { synced: true, qontoClientId: 'qcli_created_1', action: 'created' });
+    const saved = db.prepare('SELECT qonto_client_id FROM users WHERE id = ?').get(memberId);
+    assert.equal(saved.qonto_client_id, 'qcli_created_1');
+
+    const postBody = JSON.parse(calls[1].body);
+    assert.deepEqual(postBody, {
+      kind: 'company',
+      name: 'Atelier Lumière',
+      email: 'member.qonto@cazalia.fr',
+      currency: 'EUR',
+      locale: 'fr',
+      first_name: 'Membre',
+      last_name: 'Qonto',
+      vat_number: 'FR12345678901',
+      address: '10 rue de la Paix, 75002 Paris',
+    });
+
+    // 2e synchro : PATCH /clients/qcli_created_1 directement (sans GET /clients)
+    db.prepare(`UPDATE users SET company_name = ? WHERE id = ?`).run('Atelier Lumière v2', memberId);
+    const second = await syncUserToQonto(memberId);
+    assert.deepEqual(second, { synced: true, qontoClientId: 'qcli_created_1', action: 'updated' });
+    assert.equal(calls.length, 3);
+    assert.equal(calls[2].method, 'PATCH');
+    assert.equal(calls[2].url, 'https://thirdparty.qonto.com/v2/clients/qcli_created_1');
+    assert.equal(JSON.parse(calls[2].body).name, 'Atelier Lumière v2');
+  } finally {
+    globalThis.fetch = origFetch;
+    restore();
+  }
+});
+
+test('syncAllMembersToQonto et POST /api/admin/qonto/clients/sync', async () => {
+  const restore = setQontoConfig({
+    login: 'cazalia-slug',
+    secret: 'secret-123',
+    iban: null,
+    baseUrl: 'https://thirdparty.qonto.com/v2',
+    stagingToken: null,
+  });
+
+  // Ajoute un 2e membre sans qonto_client_id (retrouvé par email dans GET /clients)
+  const member2Id = Number(
+    db.prepare(
+      `INSERT INTO users (email, display_name, first_name, last_name, phone, password_hash, role, email_verified)
+       VALUES ('member2.qonto@cazalia.fr', 'Second Membre', 'Second', 'Membre', '0600000003', 'h', 'member', 1)`
+    ).run().lastInsertRowid
+  );
+  // Et un 3e membre dont la synchro échouera (HTTP 500)
+  const member3Id = Number(
+    db.prepare(
+      `INSERT INTO users (email, display_name, first_name, last_name, phone, password_hash, role, email_verified)
+       VALUES ('member3.qonto@cazalia.fr', 'Troisième Membre', 'Troisième', 'Membre', '0600000004', 'h', 'member', 1)`
+    ).run().lastInsertRowid
+  );
+
+  stubFetch((call) => {
+    if (call.method === 'PATCH' && call.url.endsWith('/clients/qcli_created_1')) {
+      return makeJsonResponse(200, { client: { id: 'qcli_created_1' } });
+    }
+    if (call.method === 'GET' && call.url.includes('member2.qonto%40cazalia.fr')) {
+      return makeJsonResponse(200, {
+        clients: [{ id: 'qcli_existing_2', email: 'member2.qonto@cazalia.fr' }],
+      });
+    }
+    if (call.method === 'PATCH' && call.url.endsWith('/clients/qcli_existing_2')) {
+      return makeJsonResponse(200, { client: { id: 'qcli_existing_2' } });
+    }
+    if (call.method === 'GET' && call.url.includes('member3.qonto%40cazalia.fr')) {
+      return makeJsonResponse(500, { message: 'Qonto down' });
+    }
+    return makeJsonResponse(404, { message: 'Not found' });
+  });
+
+  try {
+    const directRes = await syncAllMembersToQonto();
+    assert.deepEqual(directRes, { total: 3, ok: 2, failed: 1 });
+
+    // Vérifie que member2Id a bien enregistré l'ID trouvé via listClients
+    const m2 = db.prepare('SELECT qonto_client_id FROM users WHERE id = ?').get(member2Id);
+    assert.equal(m2.qonto_client_id, 'qcli_existing_2');
+
+    // Vérifie la route HTTP admin POST /api/admin/qonto/clients/sync
+    const routeRes = await apiCall('/api/admin/qonto/clients/sync', { method: 'POST' });
+    assert.equal(routeRes.status, 200);
+    assert.deepEqual(routeRes.data, { total: 3, ok: 2, failed: 1 });
+  } finally {
+    db.prepare('DELETE FROM users WHERE id IN (?, ?)').run(member2Id, member3Id);
+    globalThis.fetch = origFetch;
     restore();
   }
 });

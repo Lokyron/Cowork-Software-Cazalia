@@ -11,6 +11,7 @@ import {
   getDefaultIban,
   listClients,
   createClient,
+  syncAllMembersToQonto,
   listQuotes,
   createQuote,
   sendQuote,
@@ -217,6 +218,15 @@ qontoRouter.post('/clients', async (req, res) => {
   try {
     const data = await createClient(req.body || {});
     res.status(201).json(data);
+  } catch (err) {
+    handleQontoError(res, err);
+  }
+});
+
+qontoRouter.post('/clients/sync', async (_req, res) => {
+  try {
+    const result = await syncAllMembersToQonto();
+    res.json(result);
   } catch (err) {
     handleQontoError(res, err);
   }

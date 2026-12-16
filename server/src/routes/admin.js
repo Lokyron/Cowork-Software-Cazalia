@@ -63,6 +63,7 @@ import {
 } from '../lib/prospects.js';
 import { listPromos, createPromo, updatePromo, deletePromo } from '../lib/promos.js';
 import { syncUser } from '../lib/newsletter.js';
+import { syncUserToQonto } from '../lib/qonto.js';
 
 export const adminRouter = Router();
 
@@ -317,7 +318,7 @@ adminRouter.get('/members', (_req, res) => {
       `SELECT id, email, display_name, first_name, last_name, phone, role, created_at,
               email_verified, totp_enabled, notify_booking, notify_marketing, open_space_quota_used,
               subscription_tier, subscription_status, subscription_source,
-              subscription_admin_note, current_period_end,
+              subscription_admin_note, current_period_end, qonto_client_id,
               (SELECT COUNT(*) FROM reservations r WHERE r.user_id = users.id) AS reservation_count,
               (SELECT MAX(r.start_at) FROM reservations r WHERE r.user_id = users.id AND r.status = 'confirmed') AS last_visit_at
          FROM users ORDER BY display_name`
@@ -440,7 +441,7 @@ adminRouter.get('/members/:id', (req, res) => {
   const id = Number(req.params.id);
   const raw = db
     .prepare(
-      `SELECT id, email, display_name, first_name, last_name, phone, billing_address, discovery_source, company_name, vat_number, role, created_at, email_verified,
+      `SELECT id, email, display_name, first_name, last_name, phone, billing_address, discovery_source, company_name, vat_number, qonto_client_id, role, created_at, email_verified,
               totp_enabled, notify_booking, notify_marketing, subscription_tier, subscription_status, subscription_source, subscription_admin_note,
               current_period_start, current_period_end, open_space_quota_used,
               subscription_cancel_at_period_end, stripe_subscription_id
@@ -494,6 +495,8 @@ adminRouter.post('/users', (req, res) => {
     });
     // Synchronisation Brevo (contact + listes configurées) : best-effort, hors réponse.
     syncUser(result.user.id).catch(() => {});
+    // Synchronisation Qonto (fiche client membre) : best-effort, hors réponse.
+    syncUserToQonto(result.user.id).catch(() => {});
     res.status(201).json(result);
   } catch (err) {
     sendBusinessError(res, err);
@@ -513,6 +516,8 @@ adminRouter.put('/users/:id', (req, res) => {
     }
     // Synchronisation Brevo (attributs et e-mail à jour) : best-effort, hors réponse.
     syncUser(user.id).catch(() => {});
+    // Synchronisation Qonto (fiche client membre) : best-effort, hors réponse.
+    syncUserToQonto(user.id).catch(() => {});
     res.json({ user });
   } catch (err) {
     sendBusinessError(res, err);

@@ -89,6 +89,8 @@ db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_users_google_sub ON users(google_
 if (!userCols.includes('profile_completed')) {
   db.exec(`ALTER TABLE users ADD COLUMN profile_completed INTEGER NOT NULL DEFAULT 1`);
 }
+// Synchronisation Qonto : identifiant du client correspondant dans Qonto.
+if (!userCols.includes('qonto_client_id')) db.exec(`ALTER TABLE users ADD COLUMN qonto_client_id TEXT`);
 
 // Migration ponctuelle : chiffrement des secrets TOTP restés en clair.
 // Le secret TOTP est un facteur d'authentification à part entière ; stocké en
