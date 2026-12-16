@@ -7,6 +7,7 @@ import { useToast } from '../components/Toast.jsx';
 import {
   IconCheckCircle,
   IconDownload,
+  IconRefresh,
   IconSearch,
   IconTrash,
   IconUserPlus,
@@ -53,6 +54,21 @@ const fmtProspectDate = (iso) => {
 };
 
 function ChevronRight() {
+  const syncBrevo = async () => {
+    setSyncingBrevo(true);
+    try {
+      const r = await api.post('/admin/email/newsletter/sync', {});
+      toast.ok(
+        'Contacts & newsletter synchronisés (Brevo)',
+        `${r.synced}/${r.total} membres (${r.subscribed} abonnés)${r.failed ? `, ${r.failed} échec(s)` : ''}.`,
+      );
+    } catch (err) {
+      toast.error('Synchronisation Brevo impossible', msg(err.code));
+    } finally {
+      setSyncingBrevo(false);
+    }
+  };
+
   return (
     <svg className="ma-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="m9 18 6-6-6-6" />
@@ -76,6 +92,7 @@ export default function MobileClients({ initialSegment = 'members' }) {
   const [memberQuery, setMemberQuery] = useState('');
   const [memberFilter, setMemberFilter] = useState('all'); // 'all' | 'sub' | 'active30' | 'unverified'
   const [creating, setCreating] = useState(false);
+  const [syncingBrevo, setSyncingBrevo] = useState(false);
 
   // ── Prospects state ──
   const [prospects, setProspects] = useState([]);
@@ -189,6 +206,21 @@ export default function MobileClients({ initialSegment = 'members' }) {
 
   const openProspect = prospects.find((p) => p.id === openProspectId) || null;
 
+  const syncBrevo = async () => {
+    setSyncingBrevo(true);
+    try {
+      const r = await api.post('/admin/email/newsletter/sync', {});
+      toast.ok(
+        'Contacts & newsletter synchronisés (Brevo)',
+        `${r.synced}/${r.total} membres (${r.subscribed} abonnés)${r.failed ? `, ${r.failed} échec(s)` : ''}.`,
+      );
+    } catch (err) {
+      toast.error('Synchronisation Brevo impossible', msg(err.code));
+    } finally {
+      setSyncingBrevo(false);
+    }
+  };
+
   return (
     <div className="ma-root">
       <div className="ma-header">
@@ -269,6 +301,14 @@ export default function MobileClients({ initialSegment = 'members' }) {
             >
               <IconDownload size={13} /> CSV
             </button>
+            <button
+              type="button"
+              className="ma-chip"
+              onClick={syncBrevo}
+              disabled={syncingBrevo}
+            >
+              <IconRefresh size={13} /> {syncingBrevo ? 'Brevo…' : 'Synchro Brevo'}
+            </button>
           </div>
 
           {membersLoading ? (
@@ -282,7 +322,22 @@ export default function MobileClients({ initialSegment = 'members' }) {
                 const tierLabel = TIER_LABELS[m.subscription_tier];
                 const unverified = m.role !== 'admin' && !m.email_verified;
 
-                return (
+                const syncBrevo = async () => {
+    setSyncingBrevo(true);
+    try {
+      const r = await api.post('/admin/email/newsletter/sync', {});
+      toast.ok(
+        'Contacts & newsletter synchronisés (Brevo)',
+        `${r.synced}/${r.total} membres (${r.subscribed} abonnés)${r.failed ? `, ${r.failed} échec(s)` : ''}.`,
+      );
+    } catch (err) {
+      toast.error('Synchronisation Brevo impossible', msg(err.code));
+    } finally {
+      setSyncingBrevo(false);
+    }
+  };
+
+  return (
                   <button
                     key={m.id}
                     type="button"
@@ -369,7 +424,22 @@ export default function MobileClients({ initialSegment = 'members' }) {
               {filteredProspects.map((p) => {
                 const st = PROSPECT_STATUS_MAP[p.status] || { label: p.status, cls: 'grey' };
                 const initials = `${(p.first_name || '')[0] || ''}${(p.last_name || '')[0] || ''}`.toUpperCase() || 'P';
-                return (
+                const syncBrevo = async () => {
+    setSyncingBrevo(true);
+    try {
+      const r = await api.post('/admin/email/newsletter/sync', {});
+      toast.ok(
+        'Contacts & newsletter synchronisés (Brevo)',
+        `${r.synced}/${r.total} membres (${r.subscribed} abonnés)${r.failed ? `, ${r.failed} échec(s)` : ''}.`,
+      );
+    } catch (err) {
+      toast.error('Synchronisation Brevo impossible', msg(err.code));
+    } finally {
+      setSyncingBrevo(false);
+    }
+  };
+
+  return (
                   <button
                     key={p.id}
                     type="button"
@@ -461,6 +531,21 @@ function ProspectBottomSheet({ prospect, onClose, onChanged, onDeleted }) {
       toast.error('Suppression impossible', msg(err.code));
       setBusy(false);
       throw err;
+    }
+  };
+
+  const syncBrevo = async () => {
+    setSyncingBrevo(true);
+    try {
+      const r = await api.post('/admin/email/newsletter/sync', {});
+      toast.ok(
+        'Contacts & newsletter synchronisés (Brevo)',
+        `${r.synced}/${r.total} membres (${r.subscribed} abonnés)${r.failed ? `, ${r.failed} échec(s)` : ''}.`,
+      );
+    } catch (err) {
+      toast.error('Synchronisation Brevo impossible', msg(err.code));
+    } finally {
+      setSyncingBrevo(false);
     }
   };
 

@@ -9,6 +9,7 @@ import {
   IconCreditCard,
   IconDownload,
   IconPlus,
+  IconRefresh,
   IconSearch,
   IconTicket,
   IconUserPlus,
@@ -42,6 +43,7 @@ export default function AdminMembers() {
   const [sortBy, setSortBy] = useState('name');
   const [creating, setCreating] = useState(false);
   const [booking, setBooking] = useState(null);
+  const [syncingBrevo, setSyncingBrevo] = useState(false);
   const [params, setParams] = useSearchParams();
 
   const load = useCallback(async () => {
@@ -135,6 +137,21 @@ export default function AdminMembers() {
     toast.ok('Export CSV téléchargé', `${filtered.length} membre(s) exporté(s).`);
   };
 
+  const syncBrevo = async () => {
+    setSyncingBrevo(true);
+    try {
+      const r = await api.post('/admin/email/newsletter/sync', {});
+      toast.ok(
+        'Contacts & newsletter synchronisés (Brevo)',
+        `${r.synced}/${r.total} membres traités (${r.subscribed} abonnés)${r.failed ? `, ${r.failed} en échec` : ''}.`,
+      );
+    } catch (err) {
+      toast.error('Synchronisation Brevo impossible', msg(err.code));
+    } finally {
+      setSyncingBrevo(false);
+    }
+  };
+
   return (
     <div className="crm-page">
       <div className="crm-page-header">
@@ -145,6 +162,9 @@ export default function AdminMembers() {
           </p>
         </div>
         <div className="crm-header-actions">
+          <button type="button" className="outline" onClick={syncBrevo} disabled={syncingBrevo}>
+            <IconRefresh size={15} /> {syncingBrevo ? 'Synchro Brevo…' : 'Synchroniser Brevo'}
+          </button>
           <button type="button" className="outline" onClick={exportCsv} disabled={filtered.length === 0}>
             <IconDownload size={15} /> Exporter CSV
           </button>
