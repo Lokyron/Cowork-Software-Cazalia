@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { config } from '../config.js';
-import { cancelReservation, listMyReservations } from '../lib/booking.js';
+import { cancelReservation, listMyReservations, processStripeRefundForReservation } from '../lib/booking.js';
 import { listMyTransactions, listMyPendingOrders } from '../lib/orders.js';
 import { addHold, startBookingCheckout, checkoutFree } from '../lib/cart.js';
 import { getStripe } from '../lib/settings.js';
@@ -118,9 +118,21 @@ reservationsRouter.delete('/reservations/:id', requireAuth, async (req, res) => 
     const result = cancelReservation(id, req.user);
     await revokeVoucherForReservation(id); // best-effort
     await revokeAccessForReservation(id);  // révoque le PIN de porte (best-effort)
+    let stripeRefund = { stripe_refunded: false, stripe_refund_id: null, stripe_refund_error: null };
+    if (result.refunded && result.amount > 0) {
+      stripeRefund = await processStripeRefundForReservation({
+        reservationId: id,
+        paymentIntent: result.paymentIntent,
+        amountCents: result.amount,
+      });
+      if (!stripeRefund.stripe_refunded) {
+        // Repli : si le remboursement automatique échoue (ex. PI absent), on alerte l'admin.
+        sendRefundRequestToAdmin(id, { amount: result.amount }).catch(() => {});
+      }
+    }
     sendBookingCancelled(id, { refunded: result.refunded, amount: result.amount, inWindow: result.inWindow }).catch(() => {});
-    if (result.refunded) sendRefundRequestToAdmin(id, { amount: result.amount }).catch(() => {});
-    res.json(result);
+    const { paymentIntent: _pi, ...publicResult } = result;
+    res.json({ ...publicResult, ...stripeRefund });
   } catch (err) {
     sendBusinessError(res, err);
   }

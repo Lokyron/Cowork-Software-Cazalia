@@ -353,6 +353,39 @@ export async function getReceiptUrl(paymentIntentId) {
 }
 
 /**
+ * Déclenche un remboursement sur Stripe pour un PaymentIntent donné.
+ * Ne lève pas d'exception : renvoie `{ ok: false, error, code }` en cas
+ * d'échec ou de configuration manquante afin de ne jamais bloquer l'annulation.
+ *
+ * @param {{paymentIntentId:string|null, amountCents:number, idempotencyKey?:string, reason?:string, metadata?:Record<string,string>}} p
+ * @returns {Promise<{ok:boolean, refundId?:string, status?:string, amount?:number, error?:string, code?:string}>}
+ */
+export async function refundPaymentIntent({
+  paymentIntentId,
+  amountCents,
+  idempotencyKey = undefined,
+  reason = 'requested_by_customer',
+  metadata = {},
+}) {
+  if (!paymentIntentId) return { ok: false, code: 'PAYMENT_INTENT_ABSENT', error: 'Aucun PaymentIntent associé' };
+  const amount = Math.round(Number(amountCents));
+  if (!Number.isFinite(amount) || amount <= 0) {
+    return { ok: false, code: 'MONTANT_INVALIDE', error: 'Montant de remboursement invalide' };
+  }
+  const stripe = client();
+  if (!stripe) return { ok: false, code: 'STRIPE_NON_CONFIGURE', error: 'Stripe non configuré' };
+  try {
+    const refund = await stripe.refunds.create(
+      { payment_intent: paymentIntentId, amount, reason, metadata },
+      idempotencyKey ? { idempotencyKey } : undefined
+    );
+    return { ok: true, refundId: refund.id, status: refund.status, amount: refund.amount };
+  } catch (err) {
+    return { ok: false, code: err?.code || 'STRIPE_REFUND_FAILED', error: err?.message || 'Échec du remboursement Stripe' };
+  }
+}
+
+/**
  * Clôt une session Checkout encore ouverte (tentative de paiement caduque).
  * Sans effet si la session est déjà expirée ou payée - l'appelant ignore l'échec.
  *

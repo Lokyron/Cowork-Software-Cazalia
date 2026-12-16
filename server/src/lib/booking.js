@@ -1,6 +1,10 @@
 import { db } from '../db.js';
 import { config } from '../config.js';
 import { fail } from './errors.js';
+
+// Chargement paresseux de stripe.js : les fonctions purement BDD restent
+// utilisables même dans un contexte où le SDK Stripe n'est pas installé.
+const loadStripeLib = () => import('./stripe.js');
 import {
   billedHours, toUtcIso, isBeforeRefundWindow, parisWeekday, parisMinutes, parisDateKey, parisLocalToUtcIso,
 } from './time.js';
@@ -669,7 +673,13 @@ const cancelTx = db.transaction((reservationId, actor) => {
       quota_recredited: quotaRecredited ? Number(res.quota_days) : 0,
     },
   });
-  return { cancelled: true, refunded: refundDue, amount: refundDue ? encaisse : 0, inWindow };
+  return {
+    cancelled: true,
+    refunded: refundDue,
+    amount: refundDue ? encaisse : 0,
+    inWindow,
+    paymentIntent: res.payment_intent || null,
+  };
 });
 
 /**
@@ -870,10 +880,66 @@ const adminCancelTx = db.transaction((id, actorId) => {
       quota_recredited: quotaRecredited ? Number(res.quota_days) : 0,
     },
   });
-  return { cancelled: true, refunded: refundDue, amount: refundDue ? encaisse : 0 };
+  return {
+    cancelled: true,
+    refunded: refundDue,
+    amount: refundDue ? encaisse : 0,
+    paymentIntent: res.payment_intent || null,
+  };
 });
 export function adminCancelReservation(id, actorId) {
   return adminCancelTx(id, actorId);
+}
+
+const markRefundedStmt = db.prepare(
+  `UPDATE reservations
+      SET payment_status = 'refunded',
+          refunded_cents = @cents,
+          refunded_at = COALESCE(refunded_at, @at),
+          refund_resolution = COALESCE(refund_resolution, 'cancelled')
+    WHERE id = @id`
+);
+
+/**
+ * Exécute le remboursement réel sur Stripe après annulation d'une réservation
+ * payée en ligne, puis met à jour la trace locale. Ne lève jamais d'erreur.
+ *
+ * @param {{reservationId:number, paymentIntent:string|null, amountCents:number}} p
+ * @returns {Promise<{stripe_refunded:boolean, stripe_refund_id:string|null, stripe_refund_error:string|null}>}
+ */
+export async function processStripeRefundForReservation({ reservationId, paymentIntent, amountCents }) {
+  let res;
+  try {
+    const { refundPaymentIntent } = await loadStripeLib();
+    res = await refundPaymentIntent({
+      paymentIntentId: paymentIntent,
+      amountCents,
+      idempotencyKey: `refund-res-${reservationId}`,
+      metadata: { reservation_id: String(reservationId) },
+    });
+  } catch (err) {
+    res = { ok: false, code: 'STRIPE_NON_DISPONIBLE', error: err?.message || 'SDK Stripe indisponible' };
+  }
+  if (!res.ok) {
+    return {
+      stripe_refunded: false,
+      stripe_refund_id: null,
+      stripe_refund_error: res.error || res.code || 'STRIPE_REFUND_FAILED',
+    };
+  }
+  const at = new Date().toISOString();
+  markRefundedStmt.run({ id: reservationId, cents: res.amount ?? amountCents, at });
+  logReservationEvent({
+    reservationId,
+    eventType: 'refunded',
+    actorRole: 'system',
+    details: { amount_refunded_cents: res.amount ?? amountCents, source: 'stripe_auto', refund_id: res.refundId },
+  });
+  return {
+    stripe_refunded: true,
+    stripe_refund_id: res.refundId || null,
+    stripe_refund_error: null,
+  };
 }
 
 // ── Historique complet (Admin global & par membre) ────────────────────────────

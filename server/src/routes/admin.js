@@ -7,6 +7,7 @@ import {
   moveReservation,
   adminCancelReservation,
   adminDeleteReservation,
+  processStripeRefundForReservation,
   resolveRefundedReservation,
   reserve,
   reserveBatch,
@@ -766,6 +767,14 @@ adminRouter.post('/reservations/:id/cancel', async (req, res) => {
     const result = adminCancelReservation(id, req.user.id);
     await revokeVoucherForReservation(id); // révoque le voucher sur le UDM (best-effort)
     await revokeAccessForReservation(id); // révoque le PIN de porte (best-effort)
+    let stripeRefund = { stripe_refunded: false, stripe_refund_id: null, stripe_refund_error: null };
+    if (result.refunded && result.amount > 0) {
+      stripeRefund = await processStripeRefundForReservation({
+        reservationId: id,
+        paymentIntent: result.paymentIntent,
+        amountCents: result.amount,
+      });
+    }
 
     let notifyResult = null;
     if (req.body?.notify && reservation) {
@@ -777,7 +786,8 @@ adminRouter.post('/reservations/:id/cancel', async (req, res) => {
         refund: { refunded: result.refunded, amount: result.amount },
       });
     }
-    res.json({ ok: true, ...result, notify: notifyResult });
+    const { paymentIntent: _pi, ...publicResult } = result;
+    res.json({ ok: true, ...publicResult, ...stripeRefund, notify: notifyResult });
   } catch (err) {
     sendBusinessError(res, err);
   }
