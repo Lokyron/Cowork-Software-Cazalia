@@ -376,3 +376,91 @@ test('Proxy PDF /attachments/:id et remontée d’erreur HTTP Qonto', async () =
     restore();
   }
 });
+
+test('GET /member-reservations : recherche par email, filtrage from/to, exclusion des annulées (sans config Qonto)', async () => {
+  const restore = setQontoConfig({ login: null, secret: null, iban: null, stagingToken: null });
+  try {
+    // Création d'un espace et de réservations sur plusieurs jours + une annulée.
+    const spaceId = Number(
+      db.prepare(
+        `INSERT INTO spaces (name, kind, category, capacity, credits_per_hour, price_per_hour_cents)
+         VALUES ('Salle Verrière', 'room', 'MEETING_ROOM', 8, 25, 2500)`
+      ).run().lastInsertRowid
+    );
+
+    const insertRes = db.prepare(
+      `INSERT INTO reservations (
+         user_id, space_id, start_at, end_at, status, seats, tarif_type,
+         price_cents, paid_cents, payment_method, payment_status, ref
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    );
+
+    // Hors période (avant from : 2026-06-14 14:00 Paris = 12:00Z)
+    insertRes.run(
+      memberId, spaceId, '2026-06-14T12:00:00.000Z', '2026-06-14T14:00:00.000Z',
+      'confirmed', 1, 'heure', 5000, 5000, 'STRIPE_ONE_OFF', 'paid', 'CAZ-2026-0001'
+    );
+    // Dans la période (2026-06-15 00:30 Paris = 2026-06-14T22:30:00Z -> test borne début Paris)
+    const r2Id = Number(insertRes.run(
+      memberId, spaceId, '2026-06-14T22:30:00.000Z', '2026-06-15T00:30:00.000Z',
+      'confirmed', 2, 'heure', 10000, 9000, 'STRIPE_ONE_OFF', 'paid', 'CAZ-2026-0002'
+    ).lastInsertRowid);
+    // Dans la période (2026-06-16 10:00 Paris = 08:00Z)
+    const r3Id = Number(insertRes.run(
+      memberId, spaceId, '2026-06-16T08:00:00.000Z', '2026-06-16T12:00:00.000Z',
+      'confirmed', 1, 'demi_journee', 8000, 8000, 'FREE_ADMIN', 'free', 'CAZ-2026-0003'
+    ).lastInsertRowid);
+    // Annulée dans la période -> doit être exclue
+    insertRes.run(
+      memberId, spaceId, '2026-06-15T09:00:00.000Z', '2026-06-15T11:00:00.000Z',
+      'cancelled', 1, 'heure', 5000, 0, 'STRIPE_ONE_OFF', 'refunded', 'CAZ-2026-0004'
+    );
+    // Hors période (après to : 2026-06-17 00:30 Paris = 2026-06-16T22:30:00Z -> test borne fin Paris)
+    insertRes.run(
+      memberId, spaceId, '2026-06-16T22:30:00.000Z', '2026-06-16T23:30:00.000Z',
+      'confirmed', 1, 'heure', 2500, 2500, 'STRIPE_ONE_OFF', 'paid', 'CAZ-2026-0005'
+    );
+
+    // Contrôle d'accès admin
+    const forbidden = await apiCall('/api/admin/qonto/member-reservations?email=member.qonto@cazalia.fr', { sid: memberSid });
+    assert.equal(forbidden.status, 403);
+
+    // Membre introuvable -> 200 { member: null, reservations: [] }
+    const unknown = await apiCall('/api/admin/qonto/member-reservations?email=inconnu@cazalia.fr');
+    assert.equal(unknown.status, 200);
+    assert.deepEqual(unknown.data, { member: null, reservations: [] });
+
+    // Recherche par email (insensible à la casse) + filtrage from/to
+    const res = await apiCall(
+      '/api/admin/qonto/member-reservations?email=MEMBER.QONTO@CAZALIA.FR&from=2026-06-15&to=2026-06-16'
+    );
+    assert.equal(res.status, 200);
+    assert.deepEqual(res.data.member, {
+      id: memberId,
+      display_name: 'Membre Qonto',
+      email: 'member.qonto@cazalia.fr',
+    });
+    assert.equal(res.data.reservations.length, 2);
+    assert.deepEqual(
+      res.data.reservations.map((r) => r.id),
+      [r2Id, r3Id]
+    );
+    assert.deepEqual(res.data.reservations[0], {
+      id: r2Id,
+      ref: 'CAZ-2026-0002',
+      space_id: spaceId,
+      space_name: 'Salle Verrière',
+      space_category: 'MEETING_ROOM',
+      start_at: '2026-06-14T22:30:00.000Z',
+      end_at: '2026-06-15T00:30:00.000Z',
+      seats: 2,
+      tarif_type: 'heure',
+      price_cents: 10000,
+      paid_cents: 9000,
+      payment_method: 'STRIPE_ONE_OFF',
+      payment_status: 'paid',
+    });
+  } finally {
+    restore();
+  }
+});

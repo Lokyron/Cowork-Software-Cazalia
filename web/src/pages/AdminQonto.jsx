@@ -125,6 +125,42 @@ function newEmptyLine() {
   };
 }
 
+function isLineBlank(it) {
+  return (
+    !it?.title?.trim() &&
+    !it?.description?.trim() &&
+    (it?.unit_price === '' || it?.unit_price == null)
+  );
+}
+
+function fmtReservationParts(r) {
+  const start = r?.start_at ? new Date(r.start_at) : null;
+  const end = r?.end_at ? new Date(r.end_at) : null;
+  const validStart = start && !Number.isNaN(start.getTime());
+  const validEnd = end && !Number.isNaN(end.getTime());
+  const dateFormatee = validStart
+    ? start.toLocaleDateString('fr-FR', { timeZone: 'Europe/Paris' })
+    : '—';
+  const heureDebut = validStart
+    ? start.toLocaleTimeString('fr-FR', { timeZone: 'Europe/Paris', hour: '2-digit', minute: '2-digit' })
+    : '—';
+  const heureFin = validEnd
+    ? end.toLocaleTimeString('fr-FR', { timeZone: 'Europe/Paris', hour: '2-digit', minute: '2-digit' })
+    : '—';
+  return { dateFormatee, heureDebut, heureFin };
+}
+
+function reservationToLine(r) {
+  const { dateFormatee, heureDebut, heureFin } = fmtReservationParts(r);
+  return {
+    title: `${r.space_name} — ${dateFormatee} (${heureDebut}–${heureFin})`,
+    description: `Réf. ${r.ref || '#' + r.id} · ${r.seats || 1} poste(s)`,
+    quantity: '1',
+    unit_price: (((r.paid_cents ?? r.price_cents) || 0) / 100).toFixed(2),
+    vat_rate: '0',
+  };
+}
+
 function getClientName(doc, clientsById) {
   if (doc?.client?.name) return doc.client.name;
   const cid = doc?.client_id || doc?.client?.id;
@@ -158,6 +194,7 @@ export default function AdminQonto() {
   const [quotes, setQuotes] = useState([]);
   const [invoices, setInvoices] = useState([]);
   const [clients, setClients] = useState([]);
+  const [members, setMembers] = useState([]);
   const [search, setSearch] = useState('');
 
   const [busyKey, setBusyKey] = useState(null);
@@ -183,14 +220,16 @@ export default function AdminQonto() {
   const loadQontoData = useCallback(async () => {
     setDataLoading(true);
     try {
-      const [qRes, iRes, cRes] = await Promise.all([
+      const [qRes, iRes, cRes, mRes] = await Promise.all([
         api.get('/admin/qonto/quotes').catch(() => ({ quotes: [] })),
         api.get('/admin/qonto/invoices').catch(() => ({ invoices: [] })),
         api.get('/admin/qonto/clients').catch(() => ({ clients: [] })),
+        api.get('/admin/members').catch(() => ({ members: [] })),
       ]);
       setQuotes(Array.isArray(qRes) ? qRes : qRes?.quotes || []);
       setInvoices(Array.isArray(iRes) ? iRes : iRes?.invoices || []);
       setClients(Array.isArray(cRes) ? cRes : cRes?.clients || []);
+      setMembers(Array.isArray(mRes) ? mRes : mRes?.members || []);
     } catch (err) {
       toast.error('Chargement Qonto impossible', msg(err.code, err.serverMessage));
     } finally {
@@ -330,7 +369,7 @@ export default function AdminQonto() {
   const openNewQuote = () => {
     setDocModal({
       kind: 'quote',
-      client_id: clients[0]?.id || '',
+      client_id: '',
       issue_date: todayISO(0),
       expiry_date: todayISO(30),
       items: [newEmptyLine()],
@@ -341,7 +380,7 @@ export default function AdminQonto() {
   const openNewInvoice = () => {
     setDocModal({
       kind: 'invoice',
-      client_id: clients[0]?.id || '',
+      client_id: '',
       issue_date: todayISO(0),
       due_date: todayISO(30),
       items: [newEmptyLine()],
@@ -372,20 +411,20 @@ export default function AdminQonto() {
           <div className="crm-header-actions">
             <button
               type="button"
-              className="btn ghost"
+              className="outline"
               onClick={loadQontoData}
               disabled={dataLoading}
               title="Rafraîchir les données Qonto"
             >
               <IconRefresh size={15} /> {dataLoading ? 'Actualisation…' : 'Actualiser'}
             </button>
-            <button type="button" className="btn ghost" onClick={() => setClientModalOpen(true)}>
+            <button type="button" onClick={() => setClientModalOpen(true)}>
               <IconUserPlus size={15} /> Nouveau client
             </button>
-            <button type="button" className="btn ghost" onClick={openNewQuote}>
+            <button type="button" onClick={openNewQuote}>
               <IconPlus size={15} /> Nouveau devis
             </button>
-            <button type="button" className="btn" onClick={openNewInvoice}>
+            <button type="button" onClick={openNewInvoice}>
               <IconPlus size={15} /> Nouvelle facture
             </button>
           </div>
@@ -419,7 +458,7 @@ export default function AdminQonto() {
               </p>
             </div>
           </div>
-          <button type="button" className="btn ghost" onClick={loadStatus}>
+          <button type="button" className="outline" onClick={loadStatus}>
             <IconRefresh size={15} /> Réessayer la connexion
           </button>
         </div>
@@ -502,17 +541,17 @@ export default function AdminQonto() {
                 />
               </div>
               {tab === 'quotes' && (
-                <button type="button" className="btn" onClick={openNewQuote}>
+                <button type="button" onClick={openNewQuote}>
                   <IconPlus size={15} /> Nouveau devis
                 </button>
               )}
               {tab === 'invoices' && (
-                <button type="button" className="btn" onClick={openNewInvoice}>
+                <button type="button" onClick={openNewInvoice}>
                   <IconPlus size={15} /> Nouvelle facture
                 </button>
               )}
               {tab === 'clients' && (
-                <button type="button" className="btn" onClick={() => setClientModalOpen(true)}>
+                <button type="button" onClick={() => setClientModalOpen(true)}>
                   <IconUserPlus size={15} /> Nouveau client
                 </button>
               )}
@@ -554,7 +593,7 @@ export default function AdminQonto() {
                       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 4 }}>
                         <button
                           type="button"
-                          className="btn ghost small"
+                          className="outline small"
                           onClick={() => handleSendQuote(q)}
                           disabled={busyKey === `quote-send-${q.id}`}
                         >
@@ -562,20 +601,20 @@ export default function AdminQonto() {
                         </button>
                         <button
                           type="button"
-                          className="btn ghost small"
+                          className="outline small"
                           onClick={() => handleConvertQuote(q)}
                         >
                           Convertir en facture
                         </button>
                         {q.attachment_id && (
-                          <button type="button" className="btn ghost small" onClick={() => openPdf(q)}>
+                          <button type="button" className="outline small" onClick={() => openPdf(q)}>
                             <IconDownload size={14} /> PDF
                           </button>
                         )}
                         {q.status === 'draft' && (
                           <button
                             type="button"
-                            className="btn danger small"
+                            className="danger small"
                             onClick={() => handleDeleteQuote(q)}
                             disabled={busyKey === `quote-del-${q.id}`}
                           >
@@ -613,7 +652,7 @@ export default function AdminQonto() {
                             <div style={{ display: 'inline-flex', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
                               <button
                                 type="button"
-                                className="btn ghost small"
+                                className="outline small"
                                 onClick={() => handleSendQuote(q)}
                                 disabled={busyKey === `quote-send-${q.id}`}
                                 title="Envoyer par e-mail"
@@ -622,7 +661,7 @@ export default function AdminQonto() {
                               </button>
                               <button
                                 type="button"
-                                className="btn ghost small"
+                                className="outline small"
                                 onClick={() => handleConvertQuote(q)}
                                 title="Convertir ce devis en facture"
                               >
@@ -631,7 +670,7 @@ export default function AdminQonto() {
                               {q.attachment_id && (
                                 <button
                                   type="button"
-                                  className="btn ghost small"
+                                  className="outline small"
                                   onClick={() => openPdf(q)}
                                   title="Télécharger le PDF"
                                 >
@@ -641,7 +680,7 @@ export default function AdminQonto() {
                               {q.status === 'draft' && (
                                 <button
                                   type="button"
-                                  className="btn danger small"
+                                  className="danger small"
                                   onClick={() => handleDeleteQuote(q)}
                                   disabled={busyKey === `quote-del-${q.id}`}
                                   title="Supprimer ce brouillon"
@@ -696,7 +735,7 @@ export default function AdminQonto() {
                         {inv.status === 'draft' && (
                           <button
                             type="button"
-                            className="btn small"
+                            className="small"
                             onClick={() => handleFinalizeInvoice(inv)}
                             disabled={busyKey === `inv-fin-${inv.id}`}
                           >
@@ -706,7 +745,7 @@ export default function AdminQonto() {
                         {inv.status !== 'draft' && (
                           <button
                             type="button"
-                            className="btn ghost small"
+                            className="outline small"
                             onClick={() => handleSendInvoice(inv)}
                             disabled={busyKey === `inv-send-${inv.id}`}
                           >
@@ -714,7 +753,7 @@ export default function AdminQonto() {
                           </button>
                         )}
                         {inv.attachment_id && (
-                          <button type="button" className="btn ghost small" onClick={() => openPdf(inv)}>
+                          <button type="button" className="outline small" onClick={() => openPdf(inv)}>
                             <IconDownload size={14} /> PDF
                           </button>
                         )}
@@ -750,7 +789,7 @@ export default function AdminQonto() {
                               {inv.status === 'draft' && (
                                 <button
                                   type="button"
-                                  className="btn small"
+                                  className="small"
                                   onClick={() => handleFinalizeInvoice(inv)}
                                   disabled={busyKey === `inv-fin-${inv.id}`}
                                 >
@@ -760,7 +799,7 @@ export default function AdminQonto() {
                               {inv.status !== 'draft' && (
                                 <button
                                   type="button"
-                                  className="btn ghost small"
+                                  className="outline small"
                                   onClick={() => handleSendInvoice(inv)}
                                   disabled={busyKey === `inv-send-${inv.id}`}
                                   title="Envoyer par e-mail"
@@ -771,7 +810,7 @@ export default function AdminQonto() {
                               {inv.attachment_id && (
                                 <button
                                   type="button"
-                                  className="btn ghost small"
+                                  className="outline small"
                                   onClick={() => openPdf(inv)}
                                   title="Télécharger le PDF"
                                 >
@@ -873,6 +912,7 @@ export default function AdminQonto() {
         <DocumentFormModal
           initial={docModal}
           clients={clients}
+          members={members}
           onClose={() => setDocModal(null)}
           onOpenNewClient={() => setClientModalOpen(true)}
           onCreated={async (kind) => {
@@ -900,11 +940,20 @@ export default function AdminQonto() {
   );
 }
 
-function DocumentFormModal({ initial, clients, onClose, onOpenNewClient, onCreated }) {
+function DocumentFormModal({ initial, clients, members = [], onClose, onOpenNewClient, onCreated }) {
   const { toast } = useToast();
   const isQuote = initial.kind === 'quote';
 
   const [clientId, setClientId] = useState(initial.client_id || '');
+  const [selectedMemberId, setSelectedMemberId] = useState('');
+  const [importFrom, setImportFrom] = useState('');
+  const [importTo, setImportTo] = useState('');
+  const [importingPeriod, setImportingPeriod] = useState(false);
+  const [loadingManualRes, setLoadingManualRes] = useState(false);
+  const [manualReservations, setManualReservations] = useState(null);
+  const [checkedResIds, setCheckedResIds] = useState([]);
+  const [importError, setImportError] = useState(null);
+
   const [issueDate, setIssueDate] = useState(initial.issue_date || todayISO(0));
   const [dueOrExpiryDate, setDueOrExpiryDate] = useState(
     isQuote ? initial.expiry_date || todayISO(30) : initial.due_date || todayISO(30),
@@ -919,6 +968,91 @@ function DocumentFormModal({ initial, clients, onClose, onOpenNewClient, onCreat
       setClientId(initial.client_id);
     }
   }, [initial.client_id, clientId]);
+
+  // Auto-associe le client Qonto sélectionné à un membre Cazalia par e-mail
+  useEffect(() => {
+    if (!clientId) {
+      setSelectedMemberId('');
+      setManualReservations(null);
+      setCheckedResIds([]);
+      setImportError(null);
+      return;
+    }
+    const selectedQontoClient = clients.find((c) => String(c.id) === String(clientId));
+    const clientEmail = selectedQontoClient?.email?.trim().toLowerCase();
+    const matched = clientEmail
+      ? members.find((m) => (m.email || '').trim().toLowerCase() === clientEmail)
+      : null;
+    setSelectedMemberId(matched ? String(matched.id) : '');
+    setManualReservations(null);
+    setCheckedResIds([]);
+    setImportError(null);
+  }, [clientId, clients, members]);
+
+  const appendImportedLines = (newLines) => {
+    if (!newLines.length) return;
+    setItems((prev) => {
+      if (prev.length === 1 && isLineBlank(prev[0])) {
+        return newLines;
+      }
+      return [...prev, ...newLines];
+    });
+  };
+
+  const handleImportPeriod = async () => {
+    if (!selectedMemberId) return;
+    setImportError(null);
+    setImportingPeriod(true);
+    try {
+      const params = new URLSearchParams({ user_id: selectedMemberId });
+      if (importFrom) params.set('from', importFrom);
+      if (importTo) params.set('to', importTo);
+      const res = await api.get(`/admin/qonto/member-reservations?${params.toString()}`);
+      const list = Array.isArray(res?.reservations) ? res.reservations : [];
+      if (list.length === 0) {
+        setImportError('Aucune réservation trouvée sur cette période.');
+        return;
+      }
+      appendImportedLines(list.map(reservationToLine));
+      toast.ok(`${list.length} réservation(s) importée(s)`);
+    } catch (err) {
+      setImportError(msg(err.code, err.serverMessage));
+    } finally {
+      setImportingPeriod(false);
+    }
+  };
+
+  const handleLoadManualReservations = async () => {
+    if (!selectedMemberId) return;
+    setImportError(null);
+    setLoadingManualRes(true);
+    try {
+      const params = new URLSearchParams({ user_id: selectedMemberId });
+      const res = await api.get(`/admin/qonto/member-reservations?${params.toString()}`);
+      const list = Array.isArray(res?.reservations) ? res.reservations : [];
+      setManualReservations(list);
+      setCheckedResIds([]);
+    } catch (err) {
+      setImportError(msg(err.code, err.serverMessage));
+    } finally {
+      setLoadingManualRes(false);
+    }
+  };
+
+  const toggleCheckedRes = (resId) => {
+    setCheckedResIds((prev) =>
+      prev.includes(resId) ? prev.filter((id) => id !== resId) : [...prev, resId],
+    );
+  };
+
+  const handleAddCheckedReservations = () => {
+    if (!manualReservations?.length || checkedResIds.length === 0) return;
+    const selected = manualReservations.filter((r) => checkedResIds.includes(r.id));
+    appendImportedLines(selected.map(reservationToLine));
+    toast.ok(`${selected.length} réservation(s) ajoutée(s)`);
+    setManualReservations(null);
+    setCheckedResIds([]);
+  };
 
   const totals = useMemo(() => computeItemsTotals(items), [items]);
 
@@ -999,8 +1133,8 @@ function DocumentFormModal({ initial, clients, onClose, onOpenNewClient, onCreat
           </h2>
           <button
             type="button"
-            className="ghost small"
-            style={{ color: 'var(--ink)', border: '1px solid var(--line)', padding: '6px 8px' }}
+            className="outline small"
+            style={{ padding: '6px 8px' }}
             onClick={onClose}
             disabled={saving}
             aria-label="Fermer"
@@ -1029,7 +1163,7 @@ function DocumentFormModal({ initial, clients, onClose, onOpenNewClient, onCreat
               onChange={(e) => setClientId(e.target.value)}
               required
             >
-              <option value="">— Sélectionner un client —</option>
+              <option value="">-- Sélectionner un client --</option>
               {clients.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.name || `${c.first_name || ''} ${c.last_name || ''}`.trim()} {c.email ? `(${c.email})` : ''}
@@ -1037,6 +1171,166 @@ function DocumentFormModal({ initial, clients, onClose, onOpenNewClient, onCreat
               ))}
             </select>
           </div>
+
+          <div className="field">
+            <label>Membre Cazalia associé (optionnel)</label>
+            <select
+              value={selectedMemberId}
+              onChange={(e) => {
+                setSelectedMemberId(e.target.value);
+                setManualReservations(null);
+                setCheckedResIds([]);
+                setImportError(null);
+              }}
+            >
+              <option value="">-- Aucun membre associé --</option>
+              {members.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.display_name || m.email} ({m.email})
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {selectedMemberId && (
+            <div
+              style={{
+                border: '1px solid var(--line)',
+                borderRadius: 10,
+                padding: 12,
+                marginBottom: 14,
+                background: 'rgba(64, 86, 106, 0.04)',
+              }}
+            >
+              <div style={{ fontWeight: 600, fontSize: 13, marginBottom: 8 }}>
+                Importer des réservations du client
+              </div>
+
+              {importError && (
+                <div className="alert error" style={{ marginTop: 0, marginBottom: 8, padding: '8px 10px', fontSize: 13 }}>
+                  {importError}
+                </div>
+              )}
+
+              <div className="row" style={{ alignItems: 'flex-end', gap: 8, marginBottom: 8 }}>
+                <div className="field" style={{ flex: 1, marginBottom: 0 }}>
+                  <label style={{ fontSize: 12 }}>Du</label>
+                  <input
+                    type="date"
+                    value={importFrom}
+                    onChange={(e) => setImportFrom(e.target.value)}
+                  />
+                </div>
+                <div className="field" style={{ flex: 1, marginBottom: 0 }}>
+                  <label style={{ fontSize: 12 }}>Au</label>
+                  <input
+                    type="date"
+                    value={importTo}
+                    onChange={(e) => setImportTo(e.target.value)}
+                  />
+                </div>
+                <button
+                  type="button"
+                  className="outline small"
+                  onClick={handleImportPeriod}
+                  disabled={importingPeriod || loadingManualRes}
+                >
+                  {importingPeriod ? 'Import…' : 'Importer la période'}
+                </button>
+                <button
+                  type="button"
+                  className="outline small"
+                  onClick={handleLoadManualReservations}
+                  disabled={loadingManualRes || importingPeriod}
+                >
+                  {loadingManualRes ? 'Chargement…' : 'Choisir des réservations'}
+                </button>
+              </div>
+
+              {Array.isArray(manualReservations) && (
+                <div style={{ marginTop: 10, borderTop: '1px solid var(--line)', paddingTop: 10 }}>
+                  {manualReservations.length === 0 ? (
+                    <p className="muted" style={{ margin: 0, fontSize: 13 }}>
+                      Aucune réservation trouvée pour ce membre.
+                    </p>
+                  ) : (
+                    <>
+                      <div
+                        style={{
+                          maxHeight: 190,
+                          overflowY: 'auto',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: 6,
+                          marginBottom: 8,
+                        }}
+                      >
+                        {manualReservations.map((r) => {
+                          const { dateFormatee, heureDebut, heureFin } = fmtReservationParts(r);
+                          const amountEur = fmtEur(((r.paid_cents ?? r.price_cents) || 0) / 100);
+                          const checked = checkedResIds.includes(r.id);
+                          return (
+                            <label
+                              key={r.id}
+                              style={{
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'space-between',
+                                gap: 8,
+                                padding: '6px 8px',
+                                border: '1px solid var(--line)',
+                                borderRadius: 8,
+                                background: '#fff',
+                                cursor: 'pointer',
+                                fontSize: 13,
+                                margin: 0,
+                              }}
+                            >
+                              <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                                <input
+                                  type="checkbox"
+                                  checked={checked}
+                                  onChange={() => toggleCheckedRes(r.id)}
+                                  style={{ width: 'auto', margin: 0 }}
+                                />
+                                <span>
+                                  <strong>{r.space_name}</strong> · {dateFormatee} ({heureDebut}–{heureFin})
+                                  <span className="muted" style={{ marginLeft: 6 }}>
+                                    Réf. {r.ref || `#${r.id}`}
+                                  </span>
+                                </span>
+                              </span>
+                              <strong style={{ whiteSpace: 'nowrap' }}>{amountEur}</strong>
+                            </label>
+                          );
+                        })}
+                      </div>
+                      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+                        <button
+                          type="button"
+                          className="outline small"
+                          onClick={() => {
+                            setManualReservations(null);
+                            setCheckedResIds([]);
+                          }}
+                        >
+                          Fermer la liste
+                        </button>
+                        <button
+                          type="button"
+                          className="small"
+                          onClick={handleAddCheckedReservations}
+                          disabled={checkedResIds.length === 0}
+                        >
+                          Ajouter les réservations cochées ({checkedResIds.length})
+                        </button>
+                      </div>
+                    </>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
 
           <div className="row" style={{ marginBottom: 14 }}>
             <div className="field">
@@ -1062,7 +1356,7 @@ function DocumentFormModal({ initial, clients, onClose, onOpenNewClient, onCreat
           <div style={{ marginBottom: 14 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
               <label style={{ margin: 0, fontWeight: 600 }}>Lignes de facturation</label>
-              <button type="button" className="btn ghost small" onClick={addLine}>
+              <button type="button" className="outline small" onClick={addLine}>
                 <IconPlus size={14} /> Ajouter une ligne
               </button>
             </div>
@@ -1137,7 +1431,7 @@ function DocumentFormModal({ initial, clients, onClose, onOpenNewClient, onCreat
                     {items.length > 1 && (
                       <button
                         type="button"
-                        className="btn danger small"
+                        className="danger small"
                         onClick={() => removeLine(idx)}
                         title="Supprimer cette ligne"
                       >
@@ -1178,10 +1472,10 @@ function DocumentFormModal({ initial, clients, onClose, onOpenNewClient, onCreat
           </div>
 
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 14 }}>
-            <button type="button" className="btn ghost" onClick={onClose} disabled={saving}>
+            <button type="button" className="outline" onClick={onClose} disabled={saving}>
               Annuler
             </button>
-            <button type="submit" className="btn" disabled={saving}>
+            <button type="submit" disabled={saving || !clientId}>
               {saving ? 'Création…' : isQuote ? 'Créer le devis' : 'Créer la facture'}
             </button>
           </div>
@@ -1284,8 +1578,8 @@ function ClientFormModal({ onClose, onCreated }) {
           <h2 style={{ margin: 0 }}>Nouveau client Qonto</h2>
           <button
             type="button"
-            className="ghost small"
-            style={{ color: 'var(--ink)', border: '1px solid var(--line)', padding: '6px 8px' }}
+            className="outline small"
+            style={{ padding: '6px 8px' }}
             onClick={onClose}
             disabled={saving}
             aria-label="Fermer"
@@ -1441,10 +1735,10 @@ function ClientFormModal({ onClose, onCreated }) {
           </div>
 
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
-            <button type="button" className="btn ghost" onClick={onClose} disabled={saving}>
+            <button type="button" className="outline" onClick={onClose} disabled={saving}>
               Annuler
             </button>
-            <button type="submit" className="btn" disabled={saving}>
+            <button type="submit" disabled={saving}>
               {saving ? 'Création…' : 'Créer le client'}
             </button>
           </div>
