@@ -21,6 +21,10 @@ const updateStmt = db.prepare(
       email            = @email,
       phone            = @phone,
       billing_address  = @billing_address,
+      client_type      = @client_type,
+      siren            = @siren,
+      company_name     = @company_name,
+      vat_number       = @vat_number,
       role             = @role,
       display_name     = @display_name,
       notify_booking   = @notify_booking,
@@ -151,6 +155,10 @@ export function publicUser(u) {
     last_name: u.last_name,
     phone: u.phone,
     billing_address: u.billing_address || null,
+    client_type: u.client_type || 'individual',
+    siren: u.siren || null,
+    company_name: u.company_name || null,
+    vat_number: u.vat_number || null,
     role: u.role,
     must_change_password: !!u.must_change_password,
     email_verified: !!u.email_verified,
@@ -262,13 +270,41 @@ function parseNotifyFlag(value, current) {
 }
 
 /**
+ * Valide et normalise le type de client et le SIREN/SIRET soumis par l'admin.
+ *
+ * @param {Record<string, unknown>} body
+ * @param {object} user Ligne utilisateur existante.
+ * @returns {{ clientType: 'individual' | 'company', siren: string | null }}
+ */
+function parseAdminBillingIdentity(body, user) {
+  let clientType = user.client_type || 'individual';
+  if (body?.client_type !== undefined) {
+    if (body.client_type !== 'individual' && body.client_type !== 'company') {
+      throw fail('CHAMPS_INVALIDES');
+    }
+    clientType = body.client_type;
+  }
+
+  let siren = user.siren ?? null;
+  if (body?.siren !== undefined) {
+    const cleaned = String(body.siren ?? '').replace(/\s+/g, '');
+    if (cleaned.length > 0 && !/^\d{9}(\d{5})?$/.test(cleaned)) {
+      throw fail('SIREN_INVALIDE');
+    }
+    siren = cleaned || null;
+  }
+
+  return { clientType, siren };
+}
+
+/**
  * Édition complète d'un compte par un administrateur, rôle et préférences compris.
  *
  * @param {number} id Compte visé.
  * @param {Record<string, unknown>} body Champs soumis (les absents sont conservés).
  * @returns {object} Compte après mise à jour.
- * @throws {Error} `UTILISATEUR_INTROUVABLE`, `CHAMPS_INVALIDES`, `EMAIL_DEJA_PRIS`,
- *         `DERNIER_ADMIN` si l'opération retirerait le dernier administrateur.
+ * @throws {Error} `UTILISATEUR_INTROUVABLE`, `CHAMPS_INVALIDES`, `SIREN_INVALIDE`,
+ *         `EMAIL_DEJA_PRIS`, `DERNIER_ADMIN` si l'opération retirerait le dernier administrateur.
  */
 export function adminUpdateUser(id, body) {
   const user = getById.get(id);
@@ -281,6 +317,13 @@ export function adminUpdateUser(id, body) {
   const billingAddress = body?.billing_address !== undefined
     ? (String(body.billing_address || '').trim().slice(0, 300) || null)
     : (user.billing_address ?? null);
+  const { clientType, siren } = parseAdminBillingIdentity(body, user);
+  const companyName = body?.company_name !== undefined
+    ? (String(body.company_name || '').trim().slice(0, 150) || null)
+    : (user.company_name ?? null);
+  const vatNumber = body?.vat_number !== undefined
+    ? (String(body.vat_number || '').trim().slice(0, 32) || null)
+    : (user.vat_number ?? null);
   const role = body?.role === 'admin' ? 'admin' : body?.role === 'member' ? 'member' : user.role;
   const notifyBooking = parseNotifyFlag(body?.notify_booking, user.notify_booking);
   const notifyMarketing = parseNotifyFlag(body?.notify_marketing, user.notify_marketing);
@@ -299,6 +342,10 @@ export function adminUpdateUser(id, body) {
     email,
     phone,
     billing_address: billingAddress,
+    client_type: clientType,
+    siren,
+    company_name: companyName,
+    vat_number: vatNumber,
     role,
     display_name: displayName,
     notify_booking: notifyBooking,

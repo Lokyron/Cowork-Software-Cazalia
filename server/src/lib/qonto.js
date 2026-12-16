@@ -200,23 +200,74 @@ export async function updateClient(id, payload) {
 }
 
 /**
+ * Découpe une adresse de facturation libre en champs Qonto (`address`, `zip_code`, `city`).
+ * Si aucun code postal à 5 chiffres suivi d'une ville n'est détecté, conserve `address` brut.
+ *
+ * @param {string | null | undefined} rawAddress
+ * @returns {{ address?: string, zip_code?: string, city?: string }}
+ */
+function parseBillingAddress(rawAddress) {
+  const trimmed = String(rawAddress || '').trim();
+  if (!trimmed) return {};
+  const match = trimmed.match(/^(.*?)(?:[,\n]+|\s+)(\d{5})\s+([^\n,]+)$/);
+  if (!match) {
+    return { address: trimmed };
+  }
+  const street = match[1].replace(/[,\s]+$/, '').trim();
+  const zipCode = match[2];
+  const city = match[3].trim();
+  const result = { zip_code: zipCode, city };
+  if (street) result.address = street;
+  return result;
+}
+
+/**
+ * Extrait prénom et nom depuis `first_name` / `last_name` ou, à défaut, `display_name`.
+ *
+ * @param {Record<string, any>} u
+ * @returns {{ firstName?: string, lastName?: string }}
+ */
+function extractIndividualNames(u) {
+  let firstName = String(u.first_name || '').trim();
+  let lastName = String(u.last_name || '').trim();
+  if ((!firstName || !lastName) && u.display_name) {
+    const parts = String(u.display_name).trim().split(/\s+/).filter(Boolean);
+    if (!firstName && parts.length > 0) firstName = parts[0];
+    if (!lastName && parts.length > 1) lastName = parts.slice(1).join(' ');
+  }
+  return {
+    ...(firstName ? { firstName } : {}),
+    ...(lastName ? { lastName } : {}),
+  };
+}
+
+/**
  * Construit le payload client Qonto à partir d'un profil utilisateur Cazalia.
  *
  * @param {Record<string, any>} u
  * @returns {Record<string, unknown>}
  */
 function buildQontoClientPayload(u) {
+  const isCompany = u.client_type ? u.client_type === 'company' : Boolean(u.company_name);
   const payload = {
-    kind: u.company_name ? 'company' : 'individual',
-    name: u.company_name || u.display_name || u.email,
+    kind: isCompany ? 'company' : 'individual',
     email: u.email,
+    country_code: 'FR',
     currency: 'EUR',
     locale: 'fr',
   };
-  if (u.first_name) payload.first_name = u.first_name;
-  if (u.last_name) payload.last_name = u.last_name;
-  if (u.vat_number) payload.vat_number = u.vat_number;
-  if (u.billing_address) payload.address = u.billing_address;
+
+  if (isCompany) {
+    payload.name = u.company_name || u.display_name || u.email;
+    if (u.siren) payload.tax_identification_number = u.siren;
+    if (u.vat_number) payload.vat_number = u.vat_number;
+  } else {
+    const { firstName, lastName } = extractIndividualNames(u);
+    if (firstName) payload.first_name = firstName;
+    if (lastName) payload.last_name = lastName;
+  }
+
+  Object.assign(payload, parseBillingAddress(u.billing_address));
   return payload;
 }
 
@@ -252,7 +303,7 @@ export async function syncUserToQonto(userId) {
     const u = db
       .prepare(
         `SELECT id, email, display_name, first_name, last_name, phone,
-                company_name, vat_number, billing_address, qonto_client_id, role
+                client_type, siren, company_name, vat_number, billing_address, qonto_client_id, role
            FROM users WHERE id = ?`
       )
       .get(userId);

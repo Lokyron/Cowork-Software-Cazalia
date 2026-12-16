@@ -33,6 +33,8 @@ CREATE TABLE IF NOT EXISTS users (
   subscription_pending_tier TEXT,
   subscription_pending_at   TEXT,
   discovery_source          TEXT,
+  client_type               TEXT    NOT NULL DEFAULT 'individual', -- 'individual' | 'company'
+  siren                     TEXT,
   qonto_client_id           TEXT,
   created_at    TEXT    NOT NULL DEFAULT (datetime('now'))
 );

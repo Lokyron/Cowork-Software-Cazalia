@@ -18,6 +18,7 @@ const { createSession } = await import('../src/auth.js');
 const { attachUser } = await import('../src/middleware.js');
 const { qontoRouter } = await import('../src/routes/qonto.js');
 const { syncUserToQonto, syncAllMembersToQonto } = await import('../src/lib/qonto.js');
+const { adminUpdateUser, updateOwnProfile } = await import('../src/lib/users.js');
 
 // Création d'un admin et d'un membre pour vérifier le contrôle d'accès.
 const adminId = Number(
@@ -484,10 +485,10 @@ test('syncUserToQonto : création puis mise à jour PATCH /v2/clients/:id, ignor
     stagingToken: null,
   });
 
-  // Met à jour le profil du membre avec entreprise / TVA / adresse
+  // Met à jour le profil du membre avec statut société / SIREN / TVA / adresse
   db.prepare(
-    `UPDATE users SET company_name = ?, vat_number = ?, billing_address = ?, qonto_client_id = NULL WHERE id = ?`
-  ).run('Atelier Lumière', 'FR12345678901', '10 rue de la Paix, 75002 Paris', memberId);
+    `UPDATE users SET client_type = 'company', siren = ?, company_name = ?, vat_number = ?, billing_address = ?, qonto_client_id = NULL WHERE id = ?`
+  ).run('123456789', 'Atelier Lumière', 'FR12345678901', '10 rue de la Paix, 75002 Paris', memberId);
 
   const calls = stubFetch((call) => {
     if (call.method === 'GET' && call.url.includes('/clients')) {
@@ -519,12 +520,14 @@ test('syncUserToQonto : création puis mise à jour PATCH /v2/clients/:id, ignor
       kind: 'company',
       name: 'Atelier Lumière',
       email: 'member.qonto@cazalia.fr',
+      country_code: 'FR',
       currency: 'EUR',
       locale: 'fr',
-      first_name: 'Membre',
-      last_name: 'Qonto',
+      tax_identification_number: '123456789',
       vat_number: 'FR12345678901',
-      address: '10 rue de la Paix, 75002 Paris',
+      address: '10 rue de la Paix',
+      zip_code: '75002',
+      city: 'Paris',
     });
 
     // 2e synchro : PATCH /clients/qcli_created_1 directement (sans GET /clients)
@@ -597,6 +600,106 @@ test('syncAllMembersToQonto et POST /api/admin/qonto/clients/sync', async () => 
     assert.deepEqual(routeRes.data, { total: 3, ok: 2, failed: 1 });
   } finally {
     db.prepare('DELETE FROM users WHERE id IN (?, ?)').run(member2Id, member3Id);
+    globalThis.fetch = origFetch;
+    restore();
+  }
+});
+
+test('adminUpdateUser : validation client_type / siren et protection updateOwnProfile', () => {
+  // Rejet d'un client_type invalide
+  assert.throws(
+    () => adminUpdateUser(memberId, { client_type: 'association' }),
+    (err) => err.code === 'CHAMPS_INVALIDES'
+  );
+
+  // Rejet d'un SIREN invalide (ni 9 ni 14 chiffres)
+  assert.throws(
+    () => adminUpdateUser(memberId, { siren: '12345' }),
+    (err) => err.code === 'SIREN_INVALIDE'
+  );
+  assert.throws(
+    () => adminUpdateUser(memberId, { siren: '12345678A' }),
+    (err) => err.code === 'SIREN_INVALIDE'
+  );
+
+  // Acceptation d'un SIREN (9 chiffres) ou SIRET (14 chiffres) avec espaces
+  const updatedCompany = adminUpdateUser(memberId, {
+    client_type: 'company',
+    siren: '123 456 789 00012',
+    company_name: 'Cazalia Studio SAS',
+    vat_number: 'FR99123456789',
+    billing_address: '5 avenue Jean Jaurès, 34000 Montpellier',
+  });
+  assert.equal(updatedCompany.client_type, 'company');
+  assert.equal(updatedCompany.siren, '12345678900012');
+  assert.equal(updatedCompany.company_name, 'Cazalia Studio SAS');
+  assert.equal(updatedCompany.vat_number, 'FR99123456789');
+
+  // L'utilisateur public (PATCH /auth/me -> updateOwnProfile) ne peut modifier ni client_type ni siren
+  updateOwnProfile(memberId, {
+    first_name: 'Membre',
+    last_name: 'Qonto',
+    email: 'member.qonto@cazalia.fr',
+    phone: '0600000002',
+    client_type: 'individual',
+    siren: '999999999',
+  });
+  const afterOwn = db.prepare('SELECT client_type, siren FROM users WHERE id = ?').get(memberId);
+  assert.equal(afterOwn.client_type, 'company');
+  assert.equal(afterOwn.siren, '12345678900012');
+
+  // Retour en particulier et remise à vide du SIREN
+  const updatedIndiv = adminUpdateUser(memberId, { client_type: 'individual', siren: '' });
+  assert.equal(updatedIndiv.client_type, 'individual');
+  assert.equal(updatedIndiv.siren, null);
+});
+
+test('syncUserToQonto : mode individual (sans SIREN/TVA, noms depuis display_name, adresse libre)', async () => {
+  const restore = setQontoConfig({
+    login: 'cazalia-slug',
+    secret: 'secret-123',
+    iban: null,
+    baseUrl: 'https://thirdparty.qonto.com/v2',
+    stagingToken: null,
+  });
+
+  const indivId = Number(
+    db.prepare(
+      `INSERT INTO users (email, display_name, first_name, last_name, phone, password_hash, role, email_verified,
+                          client_type, siren, company_name, vat_number, billing_address)
+       VALUES ('indiv.qonto@cazalia.fr', 'Claire Martin', NULL, NULL, '0600000009', 'h', 'member', 1,
+               'individual', '123456789', 'Entreprise Ignorée', 'FR11111111111', 'Lieu-dit Les Vignes')`
+    ).run().lastInsertRowid
+  );
+
+  const calls = stubFetch((call) => {
+    if (call.method === 'GET' && call.url.includes('/clients')) {
+      return makeJsonResponse(200, { clients: [] });
+    }
+    if (call.method === 'POST' && call.url.endsWith('/clients')) {
+      return makeJsonResponse(201, { client: { id: 'qcli_indiv_1' } });
+    }
+    return makeJsonResponse(404, { message: 'Not found' });
+  });
+
+  try {
+    const res = await syncUserToQonto(indivId);
+    assert.deepEqual(res, { synced: true, qontoClientId: 'qcli_indiv_1', action: 'created' });
+    const postBody = JSON.parse(calls[1].body);
+    assert.deepEqual(postBody, {
+      kind: 'individual',
+      email: 'indiv.qonto@cazalia.fr',
+      country_code: 'FR',
+      currency: 'EUR',
+      locale: 'fr',
+      first_name: 'Claire',
+      last_name: 'Martin',
+      address: 'Lieu-dit Les Vignes',
+    });
+    assert.equal('tax_identification_number' in postBody, false);
+    assert.equal('vat_number' in postBody, false);
+  } finally {
+    db.prepare('DELETE FROM users WHERE id = ?').run(indivId);
     globalThis.fetch = origFetch;
     restore();
   }

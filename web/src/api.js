@@ -113,6 +113,7 @@ const MESSAGES = {
   IDENTIFIANTS_INVALIDES: 'Email ou mot de passe incorrect.',
   EMAIL_DEJA_PRIS: 'Cet email est déjà utilisé.',
   CHAMPS_INVALIDES: 'Champs manquants ou invalides.',
+  SIREN_INVALIDE: 'Numéro SIREN / SIRET invalide (9 ou 14 chiffres attendus).',
   CGU_NON_ACCEPTEES: 'Vous devez accepter les CGU pour créer un compte.',
   STRIPE_NON_CONFIGURE: 'Le paiement en ligne n’est pas disponible pour le moment.',
   PROMO_TYPE_INVALIDE: 'Type de réduction invalide.',

@@ -74,6 +74,10 @@ export default function MobileMemberDetail() {
         last_name: r.member.last_name || '',
         email: r.member.email || '',
         phone: r.member.phone || '',
+        client_type: r.member.client_type || 'individual',
+        company_name: r.member.company_name || '',
+        siren: r.member.siren || '',
+        vat_number: r.member.vat_number || '',
         billing_address: r.member.billing_address || '',
         role: r.member.role || 'member',
         notify_booking: Boolean(r.member.notify_booking),
@@ -315,6 +319,15 @@ export default function MobileMemberDetail() {
               ? <span className="ma-badge green">E-mail vérifié</span>
               : <span className="ma-badge red">E-mail non vérifié</span>
           )}
+          {m.client_type === 'company' ? (
+            <span className="ma-badge navy">
+              Professionnel / Société
+              {m.company_name ? ` · ${m.company_name}` : ''}
+              {m.siren ? ` (${m.siren})` : ''}
+            </span>
+          ) : (
+            <span className="ma-badge grey">Particulier</span>
+          )}
           {subActive ? (
             <span className={`ma-badge ${m.subscription_status === 'past_due' ? 'red' : 'olive'}`}>
               {TIER_NAMES[m.subscription_tier] || m.subscription_tier} · {isAdminSub ? 'Offert' : 'Stripe'}
@@ -438,6 +451,28 @@ export default function MobileMemberDetail() {
               <span className="ma-kv-label">Membre depuis</span>
               <span className="ma-kv-val">{frDateFmt.format(new Date(m.created_at))}</span>
             </div>
+            <div className="ma-kv">
+              <span className="ma-kv-label">Statut client</span>
+              <span className="ma-kv-val">{m.client_type === 'company' ? 'Professionnel / Société' : 'Particulier'}</span>
+            </div>
+            {m.client_type === 'company' && m.company_name && (
+              <div className="ma-kv">
+                <span className="ma-kv-label">Raison sociale</span>
+                <span className="ma-kv-val">{m.company_name}</span>
+              </div>
+            )}
+            {m.client_type === 'company' && m.siren && (
+              <div className="ma-kv">
+                <span className="ma-kv-label">SIREN / SIRET</span>
+                <span className="ma-kv-val ma-mono">{m.siren}</span>
+              </div>
+            )}
+            {m.client_type === 'company' && m.vat_number && (
+              <div className="ma-kv">
+                <span className="ma-kv-label">N° TVA</span>
+                <span className="ma-kv-val ma-mono">{m.vat_number}</span>
+              </div>
+            )}
             <div className="ma-kv">
               <span className="ma-kv-label">Facturation</span>
               <span className="ma-kv-val">{m.billing_address || 'Non renseignée'}</span>
@@ -656,8 +691,33 @@ export default function MobileMemberDetail() {
             <div className="ma-field"><label>E-mail</label><input type="email" value={info.email} onChange={setI('email')} required /></div>
             <div className="ma-field"><label>Téléphone</label><input type="tel" value={info.phone} onChange={setI('phone')} required /></div>
             <div className="ma-field">
+              <label>Statut client</label>
+              <select value={info.client_type} onChange={setI('client_type')}>
+                <option value="individual">Particulier</option>
+                <option value="company">Professionnel / Société</option>
+              </select>
+            </div>
+            {info.client_type === 'company' && (
+              <>
+                <div className="ma-field">
+                  <label>Raison sociale</label>
+                  <input value={info.company_name} onChange={setI('company_name')} placeholder="Nom de la société" />
+                </div>
+                <div className="ma-row-2">
+                  <div className="ma-field">
+                    <label>SIREN / SIRET</label>
+                    <input value={info.siren} onChange={setI('siren')} placeholder="9 ou 14 chiffres" inputMode="numeric" maxLength={18} />
+                  </div>
+                  <div className="ma-field">
+                    <label>N° TVA intracommunautaire</label>
+                    <input value={info.vat_number} onChange={setI('vat_number')} placeholder="FR..." />
+                  </div>
+                </div>
+              </>
+            )}
+            <div className="ma-field">
               <label>Adresse de facturation</label>
-              <textarea rows={2} value={info.billing_address} onChange={setI('billing_address')} placeholder="N°, rue, code postal, ville" />
+              <textarea rows={2} value={info.billing_address} onChange={setI('billing_address')} placeholder="10 rue Exemple, 34000 Montpellier" />
             </div>
             <div className="ma-field">
               <label>Rôle sur la plateforme</label>

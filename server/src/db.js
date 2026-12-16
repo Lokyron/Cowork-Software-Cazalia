@@ -57,6 +57,8 @@ if (!userCols.includes('must_change_password')) {
 if (!userCols.includes('totp_secret')) db.exec(`ALTER TABLE users ADD COLUMN totp_secret TEXT`);
 if (!userCols.includes('totp_enabled')) db.exec(`ALTER TABLE users ADD COLUMN totp_enabled INTEGER NOT NULL DEFAULT 0`);
 // Facturation / entreprise (page « Mon compte »).
+if (!userCols.includes('client_type')) db.exec(`ALTER TABLE users ADD COLUMN client_type TEXT NOT NULL DEFAULT 'individual'`);
+if (!userCols.includes('siren')) db.exec(`ALTER TABLE users ADD COLUMN siren TEXT`);
 if (!userCols.includes('company_name')) db.exec(`ALTER TABLE users ADD COLUMN company_name TEXT`);
 if (!userCols.includes('vat_number')) db.exec(`ALTER TABLE users ADD COLUMN vat_number TEXT`);
 if (!userCols.includes('billing_address')) db.exec(`ALTER TABLE users ADD COLUMN billing_address TEXT`);

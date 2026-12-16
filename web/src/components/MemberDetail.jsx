@@ -40,6 +40,11 @@ export default function MemberDetail({ memberId, onClose, onChanged, onBook }) {
       last_name: r.member.last_name || '',
       email: r.member.email || '',
       phone: r.member.phone || '',
+      client_type: r.member.client_type || 'individual',
+      company_name: r.member.company_name || '',
+      siren: r.member.siren || '',
+      vat_number: r.member.vat_number || '',
+      billing_address: r.member.billing_address || '',
       role: r.member.role || 'member',
     });
     const isAdminSub = r.member.subscription_source === 'admin' && r.member.subscription_status === 'active';
@@ -165,7 +170,16 @@ export default function MemberDetail({ memberId, onClose, onChanged, onBook }) {
             {m.email}{' '}
             {m.role !== 'admin' && (m.email_verified
               ? <span className="badge green">adresse vérifiée</span>
-              : <span className="badge grey">adresse non vérifiée</span>)}
+              : <span className="badge grey">adresse non vérifiée</span>)}{' '}
+            {m.client_type === 'company' ? (
+              <span className="badge" style={{ background: 'rgba(37, 52, 65, 0.12)', color: 'var(--ink)' }}>
+                Professionnel / Société
+                {m.company_name ? ` · ${m.company_name}` : ''}
+                {m.siren ? ` (${m.siren})` : ''}
+              </span>
+            ) : (
+              <span className="badge grey">Particulier</span>
+            )}
           </p>
           {onBook && <button className="small" onClick={() => onBook(m)}>＋ Réserver un créneau</button>}
         </div>
@@ -188,6 +202,35 @@ export default function MemberDetail({ memberId, onClose, onChanged, onBook }) {
               </select>
             </div>
           </div>
+          <div className="row" style={{ marginTop: 12 }}>
+            <div className="field" style={{ maxWidth: 240 }}>
+              <label>Statut client</label>
+              <select value={info.client_type} onChange={setI('client_type')}>
+                <option value="individual">Particulier</option>
+                <option value="company">Professionnel / Société</option>
+              </select>
+            </div>
+            <div className="field">
+              <label>Adresse de facturation</label>
+              <input value={info.billing_address} onChange={setI('billing_address')} placeholder="10 rue Exemple, 34000 Montpellier" />
+            </div>
+          </div>
+          {info.client_type === 'company' && (
+            <div className="row" style={{ marginTop: 12 }}>
+              <div className="field">
+                <label>Raison sociale</label>
+                <input value={info.company_name} onChange={setI('company_name')} placeholder="Nom de la société" />
+              </div>
+              <div className="field">
+                <label>SIREN / SIRET</label>
+                <input value={info.siren} onChange={setI('siren')} placeholder="9 ou 14 chiffres" inputMode="numeric" maxLength={18} />
+              </div>
+              <div className="field">
+                <label>N° TVA intracommunautaire</label>
+                <input value={info.vat_number} onChange={setI('vat_number')} placeholder="FR..." />
+              </div>
+            </div>
+          )}
           <ActionButton type="submit" actionState={infoAct.state} successLabel="Enregistré !" style={{ marginTop: 14 }}>
             Enregistrer les informations
           </ActionButton>
