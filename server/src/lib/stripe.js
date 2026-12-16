@@ -10,7 +10,55 @@
 //     effet sans redémarrage.
 
 import Stripe from 'stripe';
+import { config } from '../config.js';
 import { getStripe } from './settings.js';
+
+/**
+ * Résout l'URL de base utilisée par Stripe pour `success_url` / `cancel_url`.
+ *
+ * Quand `config.publicBaseUrl` est défini (ex. `https://cazalia.fr`), un client
+ * accédant au site via l'alias `www.` (ou inversement à l'apex) possède un
+ * cookie de session lié à ce `Host` exact. Si le `Host` entrant correspond au
+ * même domaine racine (`www.` vs apex) et au même port, on conserve l'origine
+ * demandée afin que le cookie reste valide au retour de Stripe. Tout autre
+ * `Host` est ignoré pour prévenir l'injection d'en-tête `Host`.
+ *
+ * @param {import('express').Request} req Requête Express entrante.
+ * @returns {string} Origine sans slash final.
+ */
+export function resolveCheckoutBaseUrl(req) {
+  const fallbackReqOrigin = () => `${req.protocol}://${req.get('host')}`;
+  if (!config.publicBaseUrl) return fallbackReqOrigin();
+
+  let configured;
+  try {
+    configured = new URL(config.publicBaseUrl);
+  } catch {
+    return fallbackReqOrigin();
+  }
+
+  const rawHost = String(req.get('host') || '').trim();
+  if (!rawHost || /[\s@/\\?#]/.test(rawHost)) return configured.origin;
+
+  let incoming;
+  try {
+    incoming = new URL(`${configured.protocol}//${rawHost}`);
+  } catch {
+    return configured.origin;
+  }
+
+  if (incoming.username || incoming.password || incoming.pathname !== '/' || incoming.search || incoming.hash) {
+    return configured.origin;
+  }
+
+  const apex = configured.hostname.replace(/^www\./, '');
+  const sameRoot = incoming.hostname === apex || incoming.hostname === `www.${apex}`;
+  if (!sameRoot || incoming.port !== configured.port) {
+    return configured.origin;
+  }
+
+  return incoming.origin;
+}
 
 /**
  * Client Stripe construit avec la clé secrète courante, ou `null` si absente.

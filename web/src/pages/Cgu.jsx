@@ -54,8 +54,9 @@ export default function Cgu() {
       <ul>
         <li><strong>Service</strong> : la plateforme en ligne accessible à l'adresse cazalia.fr,
           permettant de découvrir l'espace, créer un compte, réserver et payer des espaces.</li>
-        <li><strong>Éditeur</strong> / <strong>Exploitant</strong> : la structure identifiée à l'article
-          « Mentions légales », qui édite le Service et exploite l'espace de coworking.</li>
+        <li><strong>Exploitant</strong> : désigne la structure identifiée à l'article
+          « Mentions légales », qui exploite le Service et assure la gestion et la mise à disposition
+          des espaces de coworking.</li>
         <li><strong>Utilisateur</strong> : toute personne qui accède au Service, qu'elle dispose ou non d'un compte.</li>
         <li><strong>Membre</strong> : utilisateur titulaire d'un compte.</li>
         <li><strong>Espace</strong> : poste en open-space, bureau ou salle réservable au sein du lieu.</li>
@@ -111,7 +112,7 @@ export default function Cgu() {
         <li>le cas échéant, d'obtenir un accès Wi-Fi associé à une réservation.</li>
       </ul>
       <p>
-        L'Éditeur se réserve le droit de faire évoluer, d'ajouter ou de supprimer des fonctionnalités à
+        L'Exploitant se réserve le droit de faire évoluer, d'ajouter ou de supprimer des fonctionnalités à
         tout moment, dans le respect des présentes.
       </p>
 
@@ -126,7 +127,7 @@ export default function Cgu() {
         téléphone et adresse de facturation) et à les tenir à jour. Il peut créer un compte directement
         ou via la connexion Google&nbsp;; dans ce dernier cas, les informations obligatoires manquantes
         (adresse de facturation, numéro de téléphone le cas échéant, acceptation des présentes CGU) sont
-        demandées avant l'accès à l'espace membre. L'Éditeur peut refuser ou clôturer un compte comportant
+        demandées avant l'accès à l'espace membre. L'Exploitant peut refuser ou clôturer un compte comportant
         des informations manifestement fausses, incomplètes ou frauduleuses.
       </p>
       <p>
@@ -142,7 +143,7 @@ export default function Cgu() {
         identifiants et de toute activité réalisée depuis son compte. Il s'engage à choisir un mot de
         passe robuste et à ne pas le partager. Une authentification à deux facteurs (2FA) peut être
         activée pour renforcer la sécurité. En cas d'utilisation non autorisée de son compte,
-        l'utilisateur doit en informer sans délai l'Éditeur et modifier son mot de passe.
+        l'utilisateur doit en informer sans délai l'Exploitant et modifier son mot de passe.
       </p>
 
       <h2 id="reservations">7. Réservations</h2>
@@ -154,7 +155,7 @@ export default function Cgu() {
       </p>
       <p>
         Le Membre s'engage à utiliser l'espace réservé conformément à sa destination et au règlement
-        intérieur, et pour la seule durée réservée. L'Éditeur peut fixer des règles particulières
+        intérieur, et pour la seule durée réservée. L'Exploitant peut fixer des règles particulières
         (durée minimale, plages horaires, nombre de places) affichées lors de la réservation.
       </p>
 
@@ -163,14 +164,14 @@ export default function Cgu() {
         Les réservations sont payées <strong>à l'acte, en euros</strong>, au tarif affiché sur le Service au
         moment de la réservation, ou sont <strong>couvertes par l'abonnement</strong> du Membre selon la
         formule souscrite (quota ou accès illimité, dans les conditions affichées). Les prix sont indiqués
-        en euros&nbsp;; TVA non applicable, article 293&nbsp;B du Code général des impôts. L'Éditeur peut
+        en euros&nbsp;; TVA non applicable, article 293&nbsp;B du Code général des impôts. L'Exploitant peut
         modifier ses tarifs à tout moment ; les modifications sont sans effet sur les réservations déjà
         validées.
       </p>
       <p>
         Le paiement en ligne est assuré par <strong>Stripe</strong> (Stripe Payments Europe, Ltd),
         prestataire de paiement sécurisé. Les données de carte bancaire sont saisies directement sur
-        l'infrastructure de Stripe et ne transitent ni ne sont stockées sur les serveurs de l'Éditeur. Les
+        l'infrastructure de Stripe et ne transitent ni ne sont stockées sur les serveurs de l'Exploitant. Les
         paiements font l'objet d'une authentification forte conforme à la directive DSP2 (3-D&nbsp;Secure).
         Un reçu est mis à disposition du Membre après chaque paiement. Les abonnements sont prélevés
         périodiquement selon la formule souscrite, jusqu'à leur résiliation.
@@ -178,15 +179,18 @@ export default function Cgu() {
 
       <h2 id="annulation">9. Annulation, modification et remboursement</h2>
       <p>
-        Sauf conditions particulières affichées lors de la réservation, l'annulation par le Membre donne
+        Sans préjudice du droit légal de rétractation prévu à l'article 10 lorsqu'il est applicable, et
+        sauf conditions particulières affichées lors de la réservation, l'annulation par le Membre donne
         lieu au <strong>remboursement du paiement</strong> correspondant si elle intervient <strong>plus de
-        24&nbsp;heures</strong> avant le début du créneau. Passé ce délai, ou en cas d'absence, aucun
-        remboursement n'est dû&nbsp;; il n'existe pas de remboursement partiel. Seules les réservations
-        ponctuelles réglées à l'unité sont remboursables&nbsp;: une réservation incluse dans un abonnement
-        n'ouvre pas droit à remboursement (le jour de quota est restitué si le créneau est encore à venir).
-        Le remboursement est traité par la gestionnaire puis recrédité via Stripe. Une annulation à
-        l'initiative de l'Éditeur (fermeture, indisponibilité, force majeure) donne lieu au
-        remboursement intégral des sommes versées pour les créneaux concernés.
+        48&nbsp;heures</strong> avant le début du créneau pour l'espace coworking (Open Space), et{' '}
+        <strong>plus de 24&nbsp;heures</strong> avant le début du créneau pour la salle de réunion et le
+        bureau privatif. Passé ce délai, ou en cas d'absence, aucun remboursement n'est dû&nbsp;; il
+        n'existe pas de remboursement partiel. Seules les réservations ponctuelles réglées à l'unité sont
+        remboursables&nbsp;: une réservation incluse dans un abonnement n'ouvre pas droit à remboursement
+        (le jour de quota est restitué si le créneau est encore à venir). Le remboursement est traité par
+        la gestionnaire puis recrédité via Stripe. Une annulation à l'initiative de l'Exploitant
+        (fermeture, indisponibilité, force majeure) donne lieu au remboursement intégral des sommes
+        versées pour les créneaux concernés.
       </p>
 
       <h2 id="retractation">10. Droit de rétractation</h2>
@@ -199,8 +203,10 @@ export default function Cgu() {
         Conformément à l'article L.221-25 du Code de la consommation, le Membre qui demande l'exécution du
         Service (notamment une réservation) avant la fin du délai de rétractation reconnaît que, en cas de
         rétractation, il restera redevable du montant correspondant aux prestations déjà fournies.
-        Le droit de rétractation ne peut plus être exercé pour les prestations de service pleinement
-        exécutées avant la fin du délai avec l'accord préalable exprès du consommateur.
+        Conformément à l'article L.221-28, 1° du Code de la consommation, le droit de rétractation ne peut
+        plus être exercé pour les prestations de service pleinement exécutées avant la fin du délai avec
+        l’accord préalable exprès du consommateur et que celui-ci a expressément reconnu qu'il perdrait son
+        droit de rétractation une fois le contrat pleinement exécuté.
       </p>
 
       <h2 id="preinscription">11. Contact, devis et offre découverte</h2>
@@ -213,7 +219,7 @@ export default function Cgu() {
       <h2 id="reglement">12. Règles d'utilisation des espaces (règlement intérieur)</h2>
       <p>En accédant au Lieu, l'utilisateur s'engage à :</p>
       <ul>
-        <li>respecter les horaires d'ouverture et les conditions d'accès communiqués par l'Éditeur ;</li>
+        <li>respecter les horaires d'ouverture et les conditions d'accès communiqués par l'Exploitant ;</li>
         <li>adopter un comportement courtois et respectueux envers les autres occupants et le personnel,
           et préserver le calme nécessaire au travail ;</li>
         <li>utiliser le mobilier, le matériel et les équipements avec soin, et laisser les espaces propres
@@ -221,7 +227,7 @@ export default function Cgu() {
         <li>ne pas céder, sous-louer ou partager son accès, et ne pas introduire de tiers non déclarés
           dans les espaces privatifs ;</li>
         <li>respecter les consignes de sécurité et d'évacuation, ne pas encombrer les issues de secours ;</li>
-        <li>ne stocker aucun bien de valeur : l'Éditeur décline toute responsabilité en cas de perte,
+        <li>ne stocker aucun bien de valeur : l'Exploitant décline toute responsabilité en cas de perte,
           de vol ou de détérioration des effets personnels ;</li>
         <li>s'abstenir de toute activité illicite, dangereuse, nuisible ou contraire à l'ordre public.</li>
       </ul>
@@ -236,13 +242,17 @@ export default function Cgu() {
         Un accès à Internet par Wi-Fi peut être mis à disposition, le cas échéant via un code ou un accès
         associé à une réservation. L'utilisateur s'engage à un usage raisonnable, licite et conforme au
         présent document. Il est seul responsable des contenus auxquels il accède, qu'il publie ou qu'il
-        échange. L'Éditeur peut suspendre l'accès en cas d'usage abusif, frauduleux ou portant atteinte à
-        la sécurité ou à la qualité du réseau, et ne garantit ni un débit ni une continuité de service.
+        échange. L'Exploitant peut suspendre l'accès en cas d'usage abusif, frauduleux ou portant atteinte à
+        la sécurité ou à la qualité du réseau. L'Exploitant ne garantit ni débit minimal ni disponibilité
+        permanente de la connexion Internet, notamment en cas d'incident technique ou de panne dès lors que
+        ces événements ne résultent pas d'un manquement de sa part. Il s'efforce néanmoins d'en assurer le
+        bon fonctionnement et reste responsable de ses propres manquements à ses obligations légales et
+        contractuelles.
       </p>
 
       <h2 id="communications">14. Communications électroniques</h2>
       <p>
-        Dans le cadre de l'utilisation du Service, l'Éditeur adresse au Membre des courriers électroniques
+        Dans le cadre de l'utilisation du Service, l'Exploitant adresse au Membre des courriers électroniques
         <strong> transactionnels</strong> nécessaires au fonctionnement (confirmation et modification de
         réservation, réinitialisation de mot de passe, information de compte). Ces messages ne constituent
         pas de la prospection commerciale. Toute communication à caractère promotionnel éventuelle ne
@@ -261,7 +271,7 @@ export default function Cgu() {
 
       <h2 id="suspension">16. Suspension et résiliation</h2>
       <p>
-        En cas de manquement aux présentes CGU ou au règlement intérieur, l'Éditeur peut, après mise en
+        En cas de manquement aux présentes CGU ou au règlement intérieur, l'Exploitant peut, après mise en
         demeure restée sans effet lorsque la nature du manquement le permet, suspendre ou clôturer le
         compte concerné et/ou l'accès au Lieu. Les manquements graves (atteinte à la sécurité, fraude,
         comportement dangereux) peuvent justifier une mesure immédiate. Le Membre peut de son côté
@@ -270,12 +280,12 @@ export default function Cgu() {
 
       <h2 id="disponibilite">17. Disponibilité et responsabilité</h2>
       <p>
-        L'Éditeur met en œuvre les moyens raisonnables pour assurer la disponibilité et le bon
+        L'Exploitant met en œuvre les moyens raisonnables pour assurer la disponibilité et le bon
         fonctionnement du Service, sans garantie d'absence d'interruption, et peut procéder à des
-        opérations de maintenance. La responsabilité de l'Éditeur ne saurait être engagée en cas d'usage
+        opérations de maintenance. La responsabilité de l'Exploitant ne saurait être engagée en cas d'usage
         non conforme du Service, de faute de l'utilisateur, du fait d'un tiers ou de force majeure. En
-        toute hypothèse, la responsabilité de l'Éditeur est limitée aux dommages directs et prévisibles.
-        Aucune stipulation des présentes ne vise à exclure ou limiter la responsabilité de l'Éditeur
+        toute hypothèse, la responsabilité de l'Exploitant est limitée aux dommages directs et prévisibles.
+        Aucune stipulation des présentes ne vise à exclure ou limiter la responsabilité de l'Exploitant
         lorsque la loi l'interdit, notamment à l'égard des consommateurs.
       </p>
 
@@ -283,7 +293,7 @@ export default function Cgu() {
       <p>
         CAZALIA accorde une grande importance à la protection de vos données et s'engage à les traiter
         conformément au Règlement général sur la protection des données (RGPD) et à la loi
-        « Informatique et Libertés ». Le responsable de traitement est l'Éditeur identifié à l'article 3.
+        « Informatique et Libertés ». Le responsable de traitement est l'Exploitant identifié à l'article 3.
       </p>
       <p><strong>Données collectées :</strong></p>
       <ul>
@@ -316,7 +326,7 @@ export default function Cgu() {
         (consentement) ; traitement des réclamations, sécurité, prévention de la fraude et amélioration du
         Service (intérêt légitime).</p>
       <p><strong>Destinataires et sous-traitants :</strong> les données sont destinées à l'usage interne
-        de CAZALIA et ne sont ni vendues ni cédées à des tiers à des fins commerciales. L'Éditeur recourt
+        de CAZALIA et ne sont ni vendues ni cédées à des tiers à des fins commerciales. L'Exploitant recourt
         aux sous-traitants et prestataires suivants, agissant dans le cadre du RGPD (art. 28)&nbsp;:</p>
       <ul>
         <li><strong>Hébergement</strong> : l'application et la base de données sont
@@ -324,7 +334,7 @@ export default function Cgu() {
         <li><strong>Envoi d'e-mails et newsletter</strong> : <strong>Brevo</strong> (Sendinblue SAS),
           prestataire hébergé dans l'Union européenne ;</li>
         <li><strong>Paiement en ligne</strong> : <strong>Stripe</strong> (Stripe Payments Europe, Ltd),
-          qui traite les données de paiement et d'abonnement sans que l'Éditeur n'ait accès aux coordonnées
+          qui traite les données de paiement et d'abonnement sans que l'Exploitant n'ait accès aux coordonnées
           bancaires complètes ;</li>
         <li><strong>Authentification tierce et mesure d'audience (facultatives)</strong> : <strong>Google</strong>
           (Google Ireland Limited / Google LLC), lorsque l'utilisateur choisit de se connecter avec son compte
@@ -344,7 +354,7 @@ export default function Cgu() {
       <p><strong>Vos droits :</strong> vous disposez d'un droit d'accès, de rectification, d'effacement,
         de limitation, d'opposition et de portabilité de vos données, ainsi que du droit de définir des
         directives relatives à leur sort après votre décès. Vous pouvez les exercer à tout moment en
-        écrivant à l'Éditeur (coordonnées à l'article 3 «&nbsp;Mentions légales&nbsp;»). Vous pouvez
+        écrivant à l'Exploitant (coordonnées à l'article 3 «&nbsp;Mentions légales&nbsp;»). Vous pouvez
         également introduire une réclamation auprès de la CNIL (<a href="https://www.cnil.fr"
         target="_blank" rel="noopener noreferrer">www.cnil.fr</a>).</p>
       <p><strong>Sécurité :</strong> les mots de passe sont stockés sous forme chiffrée, les échanges sont
@@ -385,7 +395,7 @@ export default function Cgu() {
 
       <h2 id="force-majeure">21. Force majeure</h2>
       <p>
-        La responsabilité de l'Éditeur ne saurait être recherchée en cas d'inexécution ou de retard dû à
+        La responsabilité de l'Exploitant ne saurait être recherchée en cas d'inexécution ou de retard dû à
         un événement de force majeure au sens de l'article 1218 du Code civil et de la jurisprudence
         applicable (notamment catastrophe, incendie, panne généralisée des réseaux, décision des
         autorités).
@@ -402,16 +412,16 @@ export default function Cgu() {
       <h2 id="divers">23. Dispositions diverses</h2>
       <p>
         Si l'une des stipulations des présentes CGU était déclarée nulle ou inapplicable, les autres
-        stipulations conserveraient leur plein effet. Le fait pour l'Éditeur de ne pas se prévaloir d'un
+        stipulations conserveraient leur plein effet. Le fait pour l'Exploitant de ne pas se prévaloir d'un
         manquement ne vaut pas renonciation à s'en prévaloir ultérieurement. Les présentes CGU sont
         rédigées en langue française, qui prévaut en cas de traduction. Les registres informatisés de
-        l'Éditeur sont admis comme preuve des opérations réalisées via le Service.
+        l'Exploitant sont admis comme preuve des opérations réalisées via le Service.
       </p>
 
       <h2 id="mediation">24. Réclamations et règlement amiable</h2>
       <p>
         Pour toute réclamation, l'utilisateur peut utiliser le formulaire dédié sur la page{' '}
-        <Link to="/reclamation">Réclamation</Link> ou contacter l'Éditeur aux coordonnées figurant à
+        <Link to="/reclamation">Réclamation</Link> ou contacter l'Exploitant aux coordonnées figurant à
         l'article 3 «&nbsp;Mentions légales&nbsp;». Une solution amiable sera recherchée en priorité.
       </p>
 

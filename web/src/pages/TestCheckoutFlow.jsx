@@ -99,7 +99,7 @@ const frDate = (iso) => {
 function Reassurance({ product }) {
   const annulation = product === 'abonnement'
     ? 'Abonnement sans engagement : résiliable à tout moment avant la date de renouvellement, depuis votre espace.'
-    : 'Annulation gratuite jusqu’à 24 h avant le créneau. Au-delà, la séance reste due.';
+    : `Annulation gratuite jusqu’à ${product === 'open_space' ? '48 h' : '24 h'} avant le créneau. Au-delà, la séance reste due.`;
   return (
     <div className="tcf-reassure">
       <div className="tcf-reassure-item">
@@ -553,7 +553,7 @@ export default function TestCheckoutFlow() {
               </div>
               {product === 'abonnement'
                 ? <p className="muted tcf-cart-note">Sans engagement · résiliable à tout moment.</p>
-                : <p className="muted tcf-cart-note">☕ Café &amp; thé inclus · annulation gratuite 24 h avant.</p>}
+                : <p className="muted tcf-cart-note">☕ Café &amp; thé inclus · annulation gratuite {product === 'open_space' ? '48 h' : '24 h'} avant.</p>}
             </div>
           </aside>
         </div>

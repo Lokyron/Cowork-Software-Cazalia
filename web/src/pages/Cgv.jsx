@@ -68,14 +68,14 @@ export default function Cgv() {
       <h2 id="offres">3. Offres et prix</h2>
       <p>
         Les réservations d'espaces (postes en open-space, bureaux, salles) sont <strong>payées à l'acte, en
-        euros</strong>, au tarif affiché. L'Éditeur propose également des <strong>abonnements mensuels</strong>
+        euros</strong>, au tarif affiché. L'Exploitant propose également des <strong>abonnements mensuels</strong>
         ouvrant droit, selon la formule, à un quota ou à un accès illimité à certains espaces. Les
         caractéristiques essentielles de chaque offre et son prix sont présentés avant la validation de la
         commande.
       </p>
       <p>
         Les prix sont indiqués en euros, <strong>toutes taxes comprises</strong> (TVA non applicable, art.
-        293&nbsp;B du CGI). L'Éditeur peut modifier ses prix à tout moment&nbsp;; le prix applicable est
+        293&nbsp;B du CGI). L'Exploitant peut modifier ses prix à tout moment&nbsp;; le prix applicable est
         celui affiché au moment de la commande, sans effet sur les commandes déjà validées.
       </p>
 
@@ -88,7 +88,7 @@ export default function Cgv() {
       </p>
       <p>
         <strong>Réservation préalable obligatoire.</strong> L'accès à tout espace (poste en open space,
-        salle de réunion) est subordonné à la <strong>réservation préalable d'un créneau daté</strong> via
+        salle de réunion et bureau privatif) est subordonné à la <strong>réservation préalable d'un créneau daté</strong> via
         la plateforme, dans la limite des places et des disponibilités. Cette obligation s'applique à tous
         les utilisateurs, <strong>y compris les titulaires d'un abonnement</strong>&nbsp;: l'abonnement
         confère un droit d'accès et des conditions tarifaires, mais ne vaut pas réservation et ne garantit
@@ -101,7 +101,7 @@ export default function Cgv() {
       <p>
         Le paiement en ligne est assuré par <strong>Stripe</strong> (Stripe Payments Europe, Ltd),
         prestataire de paiement sécurisé. Les données de carte bancaire sont saisies sur l'environnement
-        sécurisé de Stripe et ne sont jamais stockées par l'Éditeur. Les paiements font l'objet d'une
+        sécurisé de Stripe et ne sont jamais stockées par l'Exploitant. Les paiements font l'objet d'une
         authentification forte (DSP2 / 3-D&nbsp;Secure). Les abonnements mensuels sont prélevés
         automatiquement à chaque échéance jusqu'à leur résiliation.
       </p>
@@ -134,24 +134,31 @@ export default function Cgv() {
         rétractation <strong>ne s'applique pas</strong> aux prestations de services de loisirs fournies à
         une date ou selon une périodicité déterminée (réservation d'un créneau daté). En outre, lorsque le
         consommateur <strong>demande l'exécution immédiate</strong> de la prestation avant la fin du délai
-        de 14&nbsp;jours (en réservant un créneau) et en accepte expressément le principe, il reconnaît
-        perdre son droit de rétractation pour les prestations pleinement exécutées et rester redevable du
-        montant correspondant aux prestations déjà fournies (art. L221-25).
+        de 14&nbsp;jours (en réservant un créneau) et en accepte expressément le principe, il reste
+        redevable du montant correspondant aux prestations déjà fournies (art. L221-25). Conformément à
+        l'article L.221-28, 1° du Code de la consommation, le droit de rétractation ne peut plus être exercé
+        pour les prestations de service pleinement exécutées avant la fin du délai avec l’accord préalable
+        exprès du consommateur et que celui-ci a expressément reconnu qu'il perdrait son droit de
+        rétractation une fois le contrat pleinement exécuté.
       </p>
 
       <h2 id="annulation">8. Annulation, report et remboursement</h2>
       <p>
-        L'annulation d'une réservation est possible à tout moment depuis l'espace membre. Elle emporte les
+        Sans préjudice du droit légal de rétractation prévu à l'article 7 lorsqu'il est applicable,
+        l'annulation d'une réservation est possible à tout moment depuis l'espace membre. Elle emporte les
         effets suivants&nbsp;:
       </p>
       <ul>
-        <li><strong>Annulation plus de 24&nbsp;heures avant le début du créneau</strong>&nbsp;:
-          remboursement intégral du montant réglé.</li>
-        <li><strong>Annulation moins de 24&nbsp;heures avant le début du créneau, ou absence
-          (no-show)</strong>&nbsp;: aucun remboursement, le montant reste dû.</li>
-        <li><strong>Aucun remboursement partiel</strong>&nbsp;: le remboursement est intégral ou nul,
-          sans distinction selon la salle réservée.</li>
-        <li><strong>Annulation par l'Éditeur</strong> (fermeture, indisponibilité, force majeure)&nbsp;:
+        <li><strong>Annulation dans les délais</strong> (plus de <strong>48&nbsp;heures</strong> avant le
+          début du créneau pour l'espace coworking (Open Space) ; plus de <strong>24&nbsp;heures</strong>{' '}
+          avant le début du créneau pour la salle de réunion et le bureau privatif)&nbsp;: remboursement
+          intégral du montant réglé.</li>
+        <li><strong>Annulation hors délai</strong> (moins de 48&nbsp;heures avant le début du créneau
+          pour l'espace coworking (Open Space) ; moins de 24&nbsp;heures avant le début du créneau pour la
+          salle de réunion et le bureau privatif) <strong>ou absence (no-show)</strong>&nbsp;: aucun
+          remboursement, le montant reste dû.</li>
+        <li><strong>Aucun remboursement partiel</strong>&nbsp;: le remboursement est intégral ou nul.</li>
+        <li><strong>Annulation par l'Exploitant</strong> (fermeture, indisponibilité, force majeure)&nbsp;:
           remboursement intégral des sommes versées pour les créneaux concernés.</li>
       </ul>
       <p>
@@ -176,7 +183,7 @@ export default function Cgv() {
 
       <h2 id="responsabilite">10. Responsabilité et force majeure</h2>
       <p>
-        L'Éditeur est tenu d'une obligation de moyens quant à la mise à disposition des espaces. Sa
+        L'Exploitant est tenu d'une obligation de moyens quant à la mise à disposition des espaces. Sa
         responsabilité est limitée aux dommages directs et prévisibles, sans que cette limitation ne joue
         lorsque la loi l'interdit, notamment à l'égard des consommateurs. Aucune des parties n'est
         responsable d'un manquement dû à un cas de force majeure au sens de l'article 1218 du Code civil.

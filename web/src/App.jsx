@@ -131,10 +131,16 @@ function Nav() {
   );
 }
 
+function safeNextPath(search) {
+  const next = new URLSearchParams(search).get('next');
+  return next && next.startsWith('/') && !next.startsWith('//') ? next : null;
+}
+
 function Guard({ children, admin }) {
   const { user } = useAuth();
+  const location = useLocation();
   if (user === undefined) return <div className="center muted">Chargement…</div>;
-  if (!user) return <Navigate to="/login" replace />;
+  if (!user) return <Navigate to={`/login?next=${encodeURIComponent(location.pathname + location.search)}`} replace />;
   if (admin && user.role !== 'admin') return <Navigate to="/reserver" replace />;
   return children;
 }
@@ -206,7 +212,7 @@ export default function App() {
         <Route path="/cgv" element={<Shell><Cgv /></Shell>} />
         <Route path="/reclamation" element={<Shell><Reclamation /></Shell>} />
         <Route path="/newsletter" element={<Shell><Newsletter /></Shell>} />
-        <Route path="/login" element={user ? <Navigate to="/mon-espace" replace /> : <Shell><Login /></Shell>} />
+        <Route path="/login" element={user ? <Navigate to={safeNextPath(location.search) || (user.role === 'admin' ? '/admin' : '/mon-espace')} replace /> : <Shell><Login /></Shell>} />
         <Route path="/reset-password" element={<Shell><ResetPassword /></Shell>} />
         <Route path="/verifier-email" element={<Shell><VerifyEmail /></Shell>} />
         <Route path="/mot-de-passe-oublie" element={<Shell><ForgotPassword /></Shell>} />

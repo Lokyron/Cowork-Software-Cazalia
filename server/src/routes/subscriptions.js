@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { config } from '../config.js';
+import { resolveCheckoutBaseUrl } from '../lib/stripe.js';
 import {
   startSubscriptionCheckout, confirmSubscriptionCheckout, startBillingPortal, getSubscriptionSummary, setCancellation,
   previewPlanChange, changePlan, cancelPendingDowngrade,
@@ -16,7 +16,7 @@ export const subscriptionsRouter = Router();
 subscriptionsRouter.post('/subscriptions/checkout', requireAuth, async (req, res) => {
   try {
     const tier = String(req.body?.tier || '').toUpperCase();
-    const baseUrl = config.publicBaseUrl || `${req.protocol}://${req.get('host')}`;
+    const baseUrl = resolveCheckoutBaseUrl(req);
     res.json(await startSubscriptionCheckout(req.user.id, tier, baseUrl));
   } catch (err) {
     if (err.code === 'STRIPE_NON_CONFIGURE') return res.status(409).json({ error: 'ABONNEMENT_INDISPONIBLE' });
@@ -54,7 +54,7 @@ subscriptionsRouter.post('/subscriptions/confirm', requireAuth, async (req, res)
  */
 subscriptionsRouter.post('/subscriptions/portal', requireAuth, async (req, res) => {
   try {
-    const baseUrl = config.publicBaseUrl || `${req.protocol}://${req.get('host')}`;
+    const baseUrl = resolveCheckoutBaseUrl(req);
     res.json(await startBillingPortal(req.user.id, baseUrl));
   } catch (err) {
     if (err.code === 'STRIPE_NON_CONFIGURE') return res.status(409).json({ error: 'ABONNEMENT_INDISPONIBLE' });

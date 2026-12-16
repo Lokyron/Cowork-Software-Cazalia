@@ -1,7 +1,7 @@
 // Panier de réservation - côté client (pour soi-même).
 import { Router } from 'express';
-import { config } from '../config.js';
 import { addHold, listCart, removeHold, startBookingCheckout, checkoutFree, previewPromo } from '../lib/cart.js';
+import { resolveCheckoutBaseUrl } from '../lib/stripe.js';
 import { requireAuth, sendBusinessError } from '../middleware.js';
 
 export const cartRouter = Router();
@@ -72,7 +72,7 @@ cartRouter.post('/cart/checkout', requireAuth, async (req, res) => {
     if (req.user.role === 'admin') {
       return res.json(await checkoutFree(req.user.id));
     }
-    const baseUrl = config.publicBaseUrl || `${req.protocol}://${req.get('host')}`;
+    const baseUrl = resolveCheckoutBaseUrl(req);
     const result = await startBookingCheckout(req.user.id, baseUrl, { promoCode: req.body?.promo_code || null });
     res.json(result);
   } catch (err) {

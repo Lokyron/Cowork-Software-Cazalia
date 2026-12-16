@@ -26,6 +26,8 @@ export default function Login() {
   const act = useActionState();
   const mfaAct = useActionState();
   const [searchParams] = useSearchParams();
+  const rawNext = searchParams.get('next');
+  const safeNext = rawNext && rawNext.startsWith('/') && !rawNext.startsWith('//') ? rawNext : null;
   const [googleEnabled, setGoogleEnabled] = useState(false);
   // Arrivée avec une intention d'abonnement (cf. Pricing : sessionStorage
   // `pendingTier`) : on ouvre directement sur la création de compte, car la
@@ -79,7 +81,7 @@ export default function Login() {
             toast.info('Vérification requise', "Saisissez le code de votre application d'authentification.");
             return;
           }
-          navigate(res?.user?.role === 'admin' ? '/admin' : '/mon-espace');
+          navigate(safeNext || (res?.user?.role === 'admin' ? '/admin' : '/mon-espace'));
           return;
         }
         const { password2: _ignore, ...payload } = form;
@@ -88,7 +90,7 @@ export default function Login() {
           : (discoveryChoice || null);
         await register({ ...payload, discovery_source, cgu_accepted: true });
         toast.celebrate('Bienvenue chez Cazalia !', 'Votre compte a été créé.');
-        navigate('/mon-espace');
+        navigate(safeNext || '/mon-espace');
       }, { celebrate: mode !== 'login' });
     } catch (err) {
       toast.error('Erreur', msg(err.code));

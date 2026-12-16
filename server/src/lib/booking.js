@@ -600,7 +600,12 @@ export function reserveBatch(userId, spaceId, rawSlots, opts = {}) {
 }
 
 // ── Annulation (+ remboursement éventuel) (brief §5.3) ────────────────────────
-const getResStmt = db.prepare(`SELECT * FROM reservations WHERE id = ?`);
+const getResStmt = db.prepare(`
+  SELECT r.*, s.category AS space_category
+    FROM reservations r
+    LEFT JOIN spaces s ON s.id = r.space_id
+   WHERE r.id = ?
+`);
 const cancelResStmt = db.prepare(
   `UPDATE reservations SET status = 'cancelled' WHERE id = ? AND status = 'confirmed'`
 );
@@ -623,6 +628,18 @@ function getConfirmed(id) {
   return res;
 }
 
+/**
+ * Retourne la fenêtre d'annulation remboursable (en heures) selon la catégorie
+ * de l'espace : 48 h pour l'Open Space, sinon `config.refundWindowHours` (24 h
+ * par défaut pour `MEETING_ROOM`, `CONFIDENTIAL`, `PRIVATE_OFFICE`).
+ *
+ * @param {string|null|undefined} category Catégorie de l'espace (`spaces.category`).
+ * @returns {number}
+ */
+export function refundWindowHoursForCategory(category) {
+  return category === 'OPEN_SPACE' ? 48 : config.refundWindowHours;
+}
+
 // `actor` = utilisateur qui annule (le membre lui-même, ou un admin).
 const cancelTx = db.transaction((reservationId, actor) => {
   const res = getResStmt.get(reservationId);
@@ -633,8 +650,9 @@ const cancelTx = db.transaction((reservationId, actor) => {
   recreditQuotaIfDue(res);
 
   // Remboursement DÛ (à effectuer manuellement dans Stripe par l'admin) si
-  // l'annulation intervient avant la fenêtre ET que la résa a été payée en ligne.
-  const inWindow = isBeforeRefundWindow(res.start_at, config.refundWindowHours);
+  // l'annulation intervient avant la fenêtre (48 h Open Space, 24 h sinon) ET
+  // que la résa a été payée en ligne.
+  const inWindow = isBeforeRefundWindow(res.start_at, refundWindowHoursForCategory(res.space_category));
   const encaisse = res.paid_cents ?? res.price_cents;
   const refundDue = inWindow && res.payment_status === 'paid' && encaisse > 0;
   const quotaRecredited = res.payment_method === 'SUBSCRIPTION_QUOTA' && Number(res.quota_days) > 0
