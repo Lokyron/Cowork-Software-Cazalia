@@ -1737,22 +1737,23 @@ figure.carousel-item { margin: 0 16px 0 0; overflow: hidden; }
   max-width: 720px;
   margin: 0 auto;
 }
-.space-card {
+.ponctuel-card {
   display: flex;
   flex-direction: column;
   padding: 24px 22px 22px;
+  overflow: visible;
   transition: transform 0.2s ease, opacity 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
 }
-.space-card.featured {
+.ponctuel-card.featured {
   border: 2px solid var(--accent);
   box-shadow: 0 14px 40px rgba(184, 95, 62, 0.18), var(--glass-inset);
   background: rgba(255, 255, 255, 0.66);
 }
-.space-card.is-unavailable {
+.ponctuel-card.is-unavailable {
   opacity: 0.56;
   background: rgba(255, 255, 255, 0.38);
 }
-.space-card.is-linked-highlight {
+.ponctuel-card.is-linked-highlight {
   border-color: rgba(21, 128, 61, 0.55);
   box-shadow: 0 14px 38px rgba(21, 128, 61, 0.16), var(--glass-inset);
   background: rgba(255, 255, 255, 0.72);
@@ -1777,7 +1778,7 @@ figure.carousel-item { margin: 0 16px 0 0; overflow: hidden; }
   border-radius: 999px;
   width: fit-content;
 }
-.space-card.featured .space-kicker {
+.ponctuel-card.featured .space-kicker {
   color: var(--accent-2);
   background: rgba(184, 95, 62, 0.12);
 }
@@ -1827,7 +1828,7 @@ figure.carousel-item { margin: 0 16px 0 0; overflow: hidden; }
   letter-spacing: -0.6px;
   line-height: 1;
 }
-.space-card.featured .hero-price strong { color: var(--accent-2); }
+.ponctuel-card.featured .hero-price strong { color: var(--accent-2); }
 .hero-price .unit {
   font-size: 14px;
   font-weight: 500;
@@ -2004,7 +2005,7 @@ figure.carousel-item { margin: 0 16px 0 0; overflow: hidden; }
 @media (max-width: 760px) {
   .ponctuel-grid,
   .ponctuel-grid.is-duo { grid-template-columns: 1fr; }
-  .space-card.featured { margin-top: 8px; }
+  .ponctuel-card.featured { margin-top: 8px; }
   .space-sub { min-height: 0; }
   .included-banner,
   .reassurance-bar {

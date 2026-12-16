@@ -423,7 +423,7 @@ export default function Pricing() {
 
             <div className={officeCard ? 'ponctuel-grid' : 'ponctuel-grid is-duo'}>
               {/* Open Space */}
-              <article className={`card space-card ${openSpaceUnavailable ? 'is-unavailable' : ''}`}>
+              <article className={`card ponctuel-card ${openSpaceUnavailable ? 'is-unavailable' : ''}`}>
                 <div className="space-kicker-row">
                   <span className="space-kicker">Espace partagé</span>
                 </div>
@@ -468,7 +468,7 @@ export default function Pricing() {
               </article>
 
               {/* Salle de réunion */}
-              <article className="card space-card featured">
+              <article className="card ponctuel-card featured">
                 <span className="plan-badge">Idéal équipe</span>
                 <div className="space-kicker-row">
                   <span className="space-kicker">Privatif · Sur réservation</span>
@@ -513,7 +513,7 @@ export default function Pricing() {
               {/* Bureau privatif (conditionnel selon GET /api/pricing) */}
               {officeCard && (
                 <article
-                  className={`card space-card ${officeUnavailable ? 'is-unavailable' : ''} ${officeHighlight ? 'is-linked-highlight' : ''}`}
+                  className={`card ponctuel-card ${officeUnavailable ? 'is-unavailable' : ''} ${officeHighlight ? 'is-linked-highlight' : ''}`}
                 >
                   <div className="space-kicker-row">
                     <span className="space-kicker">Bureau fermé · Sur disponibilité</span>
