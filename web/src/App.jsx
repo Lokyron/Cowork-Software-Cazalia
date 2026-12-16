@@ -40,6 +40,7 @@ import AdminEmails from './pages/AdminEmails.jsx';
 import AdminPhotos from './pages/AdminPhotos.jsx';
 import AdminTrash from './pages/AdminTrash.jsx';
 import AdminUpdate from './pages/AdminUpdate.jsx';
+import AdminQonto from './pages/AdminQonto.jsx';
 import NotFound from './pages/NotFound.jsx';
 import { RouteSeo } from './components/Seo.jsx';
 import { useIsMobile } from './mobile-admin/useIsMobile.js';
@@ -107,6 +108,7 @@ function Nav() {
               <NavLink to="/admin/prospects">Prospects</NavLink>
               <NavLink to="/admin/codes-promo">Codes promo</NavLink>
               <NavLink to="/admin/emails">E-mails</NavLink>
+              <NavLink to="/admin/facturation">Facturation Qonto</NavLink>
               <NavLink to="/admin/photos">Photos</NavLink>
               <NavLink to="/admin/maj">Mises à jour</NavLink>
             </>
@@ -231,6 +233,7 @@ export default function App() {
           <Route path="prospects" element={<AdminView desktop={<AdminProspects />} mobile={<MobileClients initialSegment="prospects" />} />} />
           <Route path="codes-promo" element={<AdminView desktop={<AdminPromos />} mobile={<MobilePromos />} />} />
           <Route path="emails" element={<AdminView desktop={<AdminEmails />} mobile={<MobileEmails />} />} />
+          <Route path="facturation" element={<AdminQonto />} />
           <Route path="photos" element={<AdminView desktop={<AdminPhotos />} mobile={<MobilePhotos />} />} />
           <Route path="outils" element={<AdminView desktop={<Navigate to="/admin" replace />} mobile={<MobileTools />} />} />
           <Route path="corbeille" element={<AdminTrash />} />

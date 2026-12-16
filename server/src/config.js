@@ -265,4 +265,13 @@ export const config = {
       .map((s) => s.trim().toLowerCase())
       .filter(Boolean),
   },
+  // Intégration Qonto (API tierce v2 : clients, devis, factures, pièces jointes).
+  // Inactive tant que QONTO_API_LOGIN et QONTO_API_SECRET ne sont pas définis.
+  qonto: {
+    login: process.env.QONTO_API_LOGIN || null,
+    secret: process.env.QONTO_API_SECRET || null,
+    iban: process.env.QONTO_IBAN || null,
+    baseUrl: (process.env.QONTO_BASE_URL || 'https://thirdparty.qonto.com/v2').replace(/\/$/, ''),
+    stagingToken: process.env.QONTO_STAGING_TOKEN || null,
+  },
 };

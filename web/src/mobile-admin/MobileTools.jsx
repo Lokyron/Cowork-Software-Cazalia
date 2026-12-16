@@ -16,6 +16,7 @@ import {
   IconBuilding,
   IconCalendarOff,
   IconClock,
+  IconFileText,
   IconImage,
   IconLogOut,
   IconMail,
@@ -171,6 +172,14 @@ export default function MobileTools() {
           <div>
             <strong>E-mails</strong>
             <span>Brevo/SMTP, modèles &amp; journal</span>
+          </div>
+        </button>
+
+        <button type="button" className="tool-tile" onClick={() => navigate('/admin/facturation')}>
+          <div className="tool-ico"><IconFileText size={19} /></div>
+          <div>
+            <strong>Facturation Qonto</strong>
+            <span>Devis, factures &amp; clients Qonto</span>
           </div>
         </button>
 

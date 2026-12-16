@@ -10,6 +10,7 @@ import {
   IconCalendar,
   IconClock,
   IconDashboard,
+  IconFileText,
   IconImage,
   IconLogOut,
   IconMail,
@@ -29,6 +30,7 @@ const NAV_GROUPS = [
       { to: '/admin', end: true, label: 'Tableau de bord', Icon: IconDashboard },
       { to: '/admin/planning', label: 'Planning', Icon: IconCalendar },
       { to: '/admin/historique', label: 'Historique', Icon: IconClock },
+      { to: '/admin/facturation', label: 'Facturation Qonto', Icon: IconFileText },
     ],
   },
   {
@@ -62,6 +64,7 @@ const ROUTE_TITLES = [
   { match: /^\/admin\/membres/, label: 'Membres' },
   { match: /^\/admin\/planning/, label: 'Planning' },
   { match: /^\/admin\/historique/, label: 'Historique' },
+  { match: /^\/admin\/facturation/, label: 'Facturation Qonto' },
   { match: /^\/admin\/espaces/, label: 'Espaces' },
   { match: /^\/admin\/prospects/, label: 'Prospects' },
   { match: /^\/admin\/codes-promo/, label: 'Codes promo' },

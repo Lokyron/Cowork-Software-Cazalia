@@ -28,6 +28,7 @@ import { emailsRouter } from './routes/emails.js';
 import { webhooksRouter } from './routes/webhooks.js';
 import { updateRouter } from './routes/update.js';
 import { pushRouter } from './routes/push.js';
+import { qontoRouter } from './routes/qonto.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -87,6 +88,7 @@ app.use('/api/admin/update', updateRouter);
 app.use('/api/admin', adminRouter);
 app.use('/api/admin/email', emailsRouter);
 app.use('/api/admin/media', adminMediaRouter);
+app.use('/api/admin/qonto', qontoRouter);
 app.use('/api', pushRouter);
 
 // Toute route /api/ non reconnue répond en JSON : sans cela, la requête

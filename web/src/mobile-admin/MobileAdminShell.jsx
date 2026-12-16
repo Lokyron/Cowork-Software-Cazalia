@@ -33,6 +33,7 @@ const HEADER_ROUTES = [
   { match: /^\/admin\/prospects/, kicker: 'Clientèle', title: 'Prospects', isSub: true, tab: 'clients', backTo: '/admin/membres' },
   { match: /^\/admin\/planning/, kicker: 'Planning', title: 'Agenda tactile', isSub: false, tab: 'planning' },
   { match: /^\/admin\/historique/, kicker: 'Opérations', title: 'Historique', isSub: true, tab: 'tools', backTo: '/admin/outils' },
+  { match: /^\/admin\/facturation/, kicker: 'Opérations', title: 'Facturation Qonto', isSub: true, tab: 'tools', backTo: '/admin/outils' },
   { match: /^\/admin\/espaces/, kicker: 'Offre', title: 'Espaces & Tarifs', isSub: true, tab: 'tools', backTo: '/admin/outils' },
   { match: /^\/admin\/codes-promo/, kicker: 'Offre', title: 'Codes promo', isSub: true, tab: 'tools', backTo: '/admin/outils' },
   { match: /^\/admin\/emails/, kicker: 'Communication', title: 'E-mails', isSub: true, tab: 'tools', backTo: '/admin/outils' },
