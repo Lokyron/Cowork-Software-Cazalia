@@ -430,3 +430,128 @@ export function constructEvent(rawBody, signature) {
   if (!stripe || !webhookSecret) throw new Error('STRIPE_NON_CONFIGURE');
   return stripe.webhooks.constructEvent(rawBody, signature, webhookSecret);
 }
+
+/**
+ * Liste les factures Stripe d'un client (abonnements et régularisations).
+ *
+ * @param {string} customerId Identifiant client Stripe (`cus_...`).
+ * @param {number} [limit=24] Nombre maximal de factures à retourner.
+ * @returns {Promise<Array<object>>}
+ * @throws {Error} `STRIPE_NON_CONFIGURE`.
+ */
+export async function listCustomerInvoices(customerId, limit = 24) {
+  const stripe = client();
+  if (!stripe) { const e = new Error('STRIPE_NON_CONFIGURE'); e.code = 'STRIPE_NON_CONFIGURE'; throw e; }
+  const res = await stripe.invoices.list({ customer: customerId, limit });
+  return (res.data || [])
+    .filter((inv) => inv.status !== 'draft')
+    .map((inv) => ({
+      id: inv.id,
+      number: inv.number || null,
+      created: inv.created ? new Date(inv.created * 1000).toISOString() : null,
+      period_start: inv.period_start ? new Date(inv.period_start * 1000).toISOString() : null,
+      period_end: inv.period_end ? new Date(inv.period_end * 1000).toISOString() : null,
+      amount_paid_cents: inv.amount_paid ?? 0,
+      amount_due_cents: inv.amount_due ?? 0,
+      total_cents: inv.total ?? 0,
+      currency: inv.currency || 'eur',
+      status: inv.status || 'open',
+      hosted_invoice_url: inv.hosted_invoice_url || null,
+      invoice_pdf: inv.invoice_pdf || null,
+    }));
+}
+
+function formatPaymentMethod(pm) {
+  if (!pm || typeof pm === 'string') return null;
+  if (pm.card) {
+    return {
+      id: pm.id,
+      type: 'card',
+      brand: pm.card.brand || 'card',
+      last4: pm.card.last4 || '••••',
+      exp_month: pm.card.exp_month,
+      exp_year: pm.card.exp_year,
+    };
+  }
+  return { id: pm.id, type: pm.type || 'other' };
+}
+
+/**
+ * Récupère le moyen de paiement par défaut d'un client Stripe (en priorité celui
+ * attaché à son abonnement actif, sinon celui du profil client, sinon la
+ * première carte enregistrée).
+ *
+ * @param {string} customerId
+ * @param {string|null} [subscriptionId]
+ * @returns {Promise<object|null>}
+ */
+export async function getCustomerDefaultPaymentMethod(customerId, subscriptionId = null) {
+  const stripe = client();
+  if (!stripe || !customerId) return null;
+  if (subscriptionId) {
+    try {
+      const sub = await stripe.subscriptions.retrieve(subscriptionId, { expand: ['default_payment_method'] });
+      const formatted = formatPaymentMethod(sub?.default_payment_method);
+      if (formatted) return formatted;
+    } catch { /* repli sur le client */ }
+  }
+  const customer = await stripe.customers.retrieve(customerId, { expand: ['invoice_settings.default_payment_method'] });
+  if (customer && !customer.deleted) {
+    const formatted = formatPaymentMethod(customer.invoice_settings?.default_payment_method);
+    if (formatted) return formatted;
+  }
+  const list = await stripe.paymentMethods.list({ customer: customerId, type: 'card', limit: 1 });
+  return formatPaymentMethod(list.data?.[0] || null);
+}
+
+/**
+ * Crée un SetupIntent Stripe pour enregistrer une nouvelle carte bancaire
+ * sans redirection hors du site (Stripe Elements).
+ *
+ * @param {string} customerId
+ * @returns {Promise<{id:string, client_secret:string}>}
+ * @throws {Error} `STRIPE_NON_CONFIGURE`.
+ */
+export async function createCustomerSetupIntent(customerId) {
+  const stripe = client();
+  if (!stripe) { const e = new Error('STRIPE_NON_CONFIGURE'); e.code = 'STRIPE_NON_CONFIGURE'; throw e; }
+  const si = await stripe.setupIntents.create({
+    customer: customerId,
+    payment_method_types: ['card'],
+    usage: 'off_session',
+  });
+  return { id: si.id, client_secret: si.client_secret };
+}
+
+/**
+ * Définit un moyen de paiement Stripe comme moyen par défaut pour le client
+ * et son éventuel abonnement actif. Vérifie que le PaymentMethod appartient
+ * bien au client (ou l'attache s'il n'est encore lié à personne).
+ *
+ * @param {string} customerId
+ * @param {string} paymentMethodId
+ * @param {string|null} [subscriptionId]
+ * @returns {Promise<object|null>}
+ */
+export async function setCustomerDefaultPaymentMethod(customerId, paymentMethodId, subscriptionId = null) {
+  const stripe = client();
+  if (!stripe) { const e = new Error('STRIPE_NON_CONFIGURE'); e.code = 'STRIPE_NON_CONFIGURE'; throw e; }
+  const pm = await stripe.paymentMethods.retrieve(paymentMethodId);
+  if (pm.customer && pm.customer !== customerId) {
+    const e = new Error('ACCES_REFUSE');
+    e.code = 'ACCES_REFUSE';
+    throw e;
+  }
+  if (!pm.customer) {
+    await stripe.paymentMethods.attach(paymentMethodId, { customer: customerId });
+  }
+  await stripe.customers.update(customerId, {
+    invoice_settings: { default_payment_method: paymentMethodId },
+  });
+  if (subscriptionId) {
+    try {
+      await stripe.subscriptions.update(subscriptionId, { default_payment_method: paymentMethodId });
+    } catch { /* abonnement déjà clos ou résilié */ }
+  }
+  return formatPaymentMethod(pm);
+}

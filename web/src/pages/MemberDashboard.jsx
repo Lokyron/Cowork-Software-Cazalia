@@ -32,8 +32,8 @@ const TIER_LABEL = { NONE: 'Aucun', ESSENTIEL: 'Essentiel', CONFORT: 'Confort', 
 const periodFmt = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', day: 'numeric', month: 'long', year: 'numeric' });
 
 // Encart abonnement : formule active, période, jauge de quota (Essentiel), accès
-// au portail Stripe. Invite à s'abonner si aucun abonnement actif.
-function SubscriptionCard({ sub, tarifs, onManage, onCancel, onResume, busy }) {
+// au portail interne /mon-abonnement. Invite à s'abonner si aucun abonnement actif.
+function SubscriptionCard({ sub, tarifs, onCancel, onResume, busy }) {
   // Confirmation en deux temps : résilier ne doit pas tenir en un seul clic,
   // mais sans imposer une fenêtre modale pour autant.
   const [confirming, setConfirming] = useState(false);
@@ -47,7 +47,7 @@ function SubscriptionCard({ sub, tarifs, onManage, onCancel, onResume, busy }) {
             <h2 style={{ margin: '0 0 4px' }}>Aucun abonnement actif</h2>
             <p className="muted" style={{ margin: 0 }}>Économisez avec une formule mensuelle, ou continuez à la carte.</p>
           </div>
-          <Link to="/tarifs"><button>Voir les tarifs</button></Link>
+          <Link to="/mon-abonnement"><button>Voir les formules</button></Link>
         </div>
       </div>
     );
@@ -75,9 +75,9 @@ function SubscriptionCard({ sub, tarifs, onManage, onCancel, onResume, busy }) {
           )}
         </div>
         {!isGifted && (
-          <ActionButton className="outline" onClick={onManage} disabled={busy} loadingLabel="Ouverture…" successLabel="Redirection…">
-            Gérer mon abonnement
-          </ActionButton>
+          <Link to="/mon-abonnement">
+            <button type="button" className="outline">Gérer mon abonnement</button>
+          </Link>
         )}
       </div>
 
@@ -192,20 +192,6 @@ export default function MemberDashboard() {
           ? 'Votre accès reste actif jusqu\u2019au terme de la période en cours.'
           : 'Il se renouvellera normalement.',
       );
-    } catch (err) {
-      toast.error('Erreur', msg(err.code));
-      throw err;
-    } finally {
-      setSubBusy(false);
-    }
-  };
-
-  // Ouvre le portail Stripe (gestion CB, factures, résiliation).
-  const managePortal = async () => {
-    setSubBusy(true);
-    try {
-      const { url } = await api.post('/subscriptions/portal');
-      if (url) { window.location.assign(url); return; }
     } catch (err) {
       toast.error('Erreur', msg(err.code));
       throw err;
@@ -343,7 +329,6 @@ export default function MemberDashboard() {
       <SubscriptionCard
             sub={sub}
             tarifs={tarifs}
-            onManage={managePortal}
             onCancel={() => setSubCancellation(true)}
             onResume={() => setSubCancellation(false)}
             busy={subBusy}

@@ -25,6 +25,7 @@ import Pricing from './pages/Pricing.jsx';
 import TestCheckoutFlow from './pages/TestCheckoutFlow.jsx';
 import MemberDashboard from './pages/MemberDashboard.jsx';
 import MemberPayments from './pages/MemberPayments.jsx';
+import MemberSubscription from './pages/MemberSubscription.jsx';
 import AccountSettings from './pages/AccountSettings.jsx';
 import ForgotPassword from './pages/ForgotPassword.jsx';
 import MemberPlanning from './pages/MemberPlanning.jsx';
@@ -91,7 +92,7 @@ function Nav() {
           {user.role !== 'admin' && (
             <>
               <NavLink to="/reserver">Réserver</NavLink>
-              <NavLink to="/tarifs">Abonnements</NavLink>
+              <NavLink to="/mon-abonnement">Abonnement</NavLink>
               <NavLink to="/mon-planning">Mon planning</NavLink>
               <NavLink to="/mes-paiements">Mes paiements</NavLink>
             </>
@@ -220,6 +221,7 @@ export default function App() {
         <Route path="/mot-de-passe-oublie" element={<Shell><ForgotPassword /></Shell>} />
         <Route path="/reserver" element={<Guard><Shell><Booking /></Shell></Guard>} />
         <Route path="/mon-espace" element={<Guard><Shell><MemberDashboard /></Shell></Guard>} />
+        <Route path="/mon-abonnement" element={<Guard><Shell><MemberSubscription /></Shell></Guard>} />
         <Route path="/mon-planning" element={<Guard><Shell><MemberPlanning /></Shell></Guard>} />
         <Route path="/mes-paiements" element={<Guard><Shell><MemberPayments /></Shell></Guard>} />
         <Route path="/mon-compte" element={<Guard><Shell><AccountSettings /></Shell></Guard>} />

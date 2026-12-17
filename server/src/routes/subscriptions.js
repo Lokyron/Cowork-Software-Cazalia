@@ -3,6 +3,7 @@ import { resolveCheckoutBaseUrl } from '../lib/stripe.js';
 import {
   startSubscriptionCheckout, confirmSubscriptionCheckout, startBillingPortal, getSubscriptionSummary, setCancellation,
   previewPlanChange, changePlan, cancelPendingDowngrade,
+  getSubscriptionInvoices, getSubscriptionPaymentMethod, createSubscriptionSetupIntent, saveSubscriptionPaymentMethod,
 } from '../lib/subscriptions.js';
 import { requireAuth, sendBusinessError } from '../middleware.js';
 
@@ -132,6 +133,54 @@ subscriptionsRouter.post('/subscriptions/change', requireAuth, async (req, res) 
 subscriptionsRouter.delete('/subscriptions/pending-change', requireAuth, async (req, res) => {
   try {
     res.json(await cancelPendingDowngrade(req.user.id));
+  } catch (err) {
+    if (err.code === 'STRIPE_NON_CONFIGURE') return res.status(409).json({ error: 'ABONNEMENT_INDISPONIBLE' });
+    sendBusinessError(res, err);
+  }
+});
+
+/**
+ * GET /api/subscriptions/invoices - historique des factures Stripe du membre.
+ */
+subscriptionsRouter.get('/subscriptions/invoices', requireAuth, async (req, res) => {
+  try {
+    res.json(await getSubscriptionInvoices(req.user.id));
+  } catch (err) {
+    if (err.code === 'STRIPE_NON_CONFIGURE') return res.status(409).json({ error: 'ABONNEMENT_INDISPONIBLE' });
+    sendBusinessError(res, err);
+  }
+});
+
+/**
+ * GET /api/subscriptions/payment-method - carte bancaire enregistrée chez Stripe.
+ */
+subscriptionsRouter.get('/subscriptions/payment-method', requireAuth, async (req, res) => {
+  try {
+    res.json(await getSubscriptionPaymentMethod(req.user.id));
+  } catch (err) {
+    if (err.code === 'STRIPE_NON_CONFIGURE') return res.status(409).json({ error: 'ABONNEMENT_INDISPONIBLE' });
+    sendBusinessError(res, err);
+  }
+});
+
+/**
+ * POST /api/subscriptions/setup-intent - prépare un SetupIntent pour Stripe Elements.
+ */
+subscriptionsRouter.post('/subscriptions/setup-intent', requireAuth, async (req, res) => {
+  try {
+    res.json(await createSubscriptionSetupIntent(req.user.id));
+  } catch (err) {
+    if (err.code === 'STRIPE_NON_CONFIGURE') return res.status(409).json({ error: 'ABONNEMENT_INDISPONIBLE' });
+    sendBusinessError(res, err);
+  }
+});
+
+/**
+ * POST /api/subscriptions/payment-method - enregistre la nouvelle carte par défaut.
+ */
+subscriptionsRouter.post('/subscriptions/payment-method', requireAuth, async (req, res) => {
+  try {
+    res.json(await saveSubscriptionPaymentMethod(req.user.id, req.body?.payment_method_id));
   } catch (err) {
     if (err.code === 'STRIPE_NON_CONFIGURE') return res.status(409).json({ error: 'ABONNEMENT_INDISPONIBLE' });
     sendBusinessError(res, err);

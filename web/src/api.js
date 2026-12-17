@@ -96,6 +96,8 @@ const MESSAGES = {
   ESPACE_RESERVATIONS_ACTIVES: 'Impossible de supprimer cet espace : il possède encore des réservations confirmées à venir.',
   ESPACE_DEJA_EXISTANT: 'Un espace actif porte déjà ce nom.',
   ABONNEMENT_INDISPONIBLE: 'La souscription en ligne n’est pas disponible pour le moment.',
+  STRIPE_CLE_PUBLIQUE_MANQUANTE: 'La clé publique Stripe n’est pas encore configurée sur le serveur.',
+  METHODE_PAIEMENT_INVALIDE: 'Moyen de paiement invalide.',
   ABONNEMENT_STRIPE_ACTIF: 'Ce membre possède déjà un abonnement payant géré via Stripe.',
   DATE_EXPIRATION_PASSEE: 'La date d’échéance doit être dans le futur.',
   TIER_INVALIDE: 'Formule d’abonnement invalide.',

@@ -720,3 +720,69 @@ export function adminRevokeSubscription(userId) {
   expireAdminSubStmt.run(user.id);
   return { ok: true };
 }
+
+/**
+ * Liste les factures d'abonnement Stripe du membre connecté.
+ * Retourne une liste vide si le membre n'a pas encore de profil client Stripe.
+ */
+export async function getSubscriptionInvoices(userId) {
+  const user = getUser.get(userId);
+  if (!user) throw fail('UTILISATEUR_INTROUVABLE');
+  if (!user.stripe_customer_id || !getStripe().enabled) return { invoices: [] };
+  const { listCustomerInvoices } = await loadStripeLib();
+  const invoices = await listCustomerInvoices(user.stripe_customer_id);
+  return { invoices };
+}
+
+/**
+ * Retourne la carte enregistrée par défaut chez Stripe pour le membre connecté,
+ * ainsi que la clé publique Stripe nécessaire à Stripe Elements.
+ */
+export async function getSubscriptionPaymentMethod(userId) {
+  const user = getUser.get(userId);
+  if (!user) throw fail('UTILISATEUR_INTROUVABLE');
+  const cfg = getStripe();
+  if (!cfg.enabled || !user.stripe_customer_id) {
+    return { payment_method: null, publishable_key: cfg.publishableKey || null };
+  }
+  const { getCustomerDefaultPaymentMethod } = await loadStripeLib();
+  const payment_method = await getCustomerDefaultPaymentMethod(user.stripe_customer_id, user.stripe_subscription_id);
+  return { payment_method, publishable_key: cfg.publishableKey || null };
+}
+
+/**
+ * Crée un SetupIntent Stripe pour mettre à jour la carte bancaire en interne
+ * via Stripe Elements (aucune redirection hors du site).
+ */
+export async function createSubscriptionSetupIntent(userId) {
+  const user = expireAdminSubscriptionIfDue(getUser.get(userId));
+  if (!user) throw fail('UTILISATEUR_INTROUVABLE');
+  const cfg = getStripe();
+  if (!cfg.enabled) throw fail('ABONNEMENT_INDISPONIBLE');
+  if (!cfg.publishableKey) throw fail('STRIPE_CLE_PUBLIQUE_MANQUANTE');
+  const customerId = await ensureCustomerId(user);
+  const { createCustomerSetupIntent } = await loadStripeLib();
+  const si = await createCustomerSetupIntent(customerId);
+  return { client_secret: si.client_secret, publishable_key: cfg.publishableKey };
+}
+
+/**
+ * Enregistre la nouvelle carte validée via SetupIntent comme moyen de paiement
+ * par défaut du client et de son abonnement Stripe actif.
+ */
+export async function saveSubscriptionPaymentMethod(userId, paymentMethodId) {
+  const user = getUser.get(userId);
+  if (!user) throw fail('UTILISATEUR_INTROUVABLE');
+  if (!getStripe().enabled) throw fail('ABONNEMENT_INDISPONIBLE');
+  if (!user.stripe_customer_id) throw fail('AUCUN_ABONNEMENT');
+  if (typeof paymentMethodId !== 'string' || !paymentMethodId.trim().startsWith('pm_')) {
+    throw fail('METHODE_PAIEMENT_INVALIDE');
+  }
+  const { setCustomerDefaultPaymentMethod } = await loadStripeLib();
+  const payment_method = await setCustomerDefaultPaymentMethod(
+    user.stripe_customer_id,
+    paymentMethodId.trim(),
+    user.stripe_subscription_id,
+  );
+  return { payment_method };
+}
