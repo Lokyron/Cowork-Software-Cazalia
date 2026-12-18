@@ -7,6 +7,7 @@ import Photo from '../components/Photo.jsx';
 import SpaceModal from '../components/SpaceModal.jsx';
 import ContactModal, { subjectForSpace } from '../components/ContactModal.jsx';
 import PublicHeader from '../components/PublicHeader.jsx';
+import PoweredBy from '../components/PoweredBy.jsx';
 
 export default function Landing() {
   const { user } = useAuth();
@@ -190,17 +191,20 @@ export default function Landing() {
       </section>
 
       <footer className="landing-footer">
-        <span>Cazalia</span>
-        <nav className="footer-links">
-          <Link to="/tarifs">Tarifs</Link>
-          <Link to="/cgu">CGU &amp; mentions légales</Link>
-          <Link to="/cgv">CGV</Link>
-          <Link to="/cgu#confidentialite">Confidentialité</Link>
-          <Link to="/reclamation">Réclamation</Link>
-          <Link to="/newsletter">Newsletter</Link>
-          <a href="#cookies" onClick={(e) => { e.preventDefault(); window.dispatchEvent(new CustomEvent('cazalia:open-cookie-banner')); }}>Cookies</a>
-        </nav>
-        <span className="muted">© {new Date().getFullYear()} - Espace de co-working</span>
+        <div className="footer-main">
+          <span>Cazalia</span>
+          <nav className="footer-links">
+            <Link to="/tarifs">Tarifs</Link>
+            <Link to="/cgu">CGU &amp; mentions légales</Link>
+            <Link to="/cgv">CGV</Link>
+            <Link to="/cgu#confidentialite">Confidentialité</Link>
+            <Link to="/reclamation">Réclamation</Link>
+            <Link to="/newsletter">Newsletter</Link>
+            <a href="#cookies" onClick={(e) => { e.preventDefault(); window.dispatchEvent(new CustomEvent('cazalia:open-cookie-banner')); }}>Cookies</a>
+          </nav>
+          <span className="muted">© {new Date().getFullYear()} - Espace de co-working</span>
+        </div>
+        <PoweredBy />
       </footer>
 
       {openSpace && (

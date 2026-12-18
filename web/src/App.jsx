@@ -8,6 +8,7 @@ import EmailVerifyBanner from './components/EmailVerifyBanner.jsx';
 import CompleteProfileModal from './components/CompleteProfileModal.jsx';
 import CookieBanner from './components/CookieBanner.jsx';
 import HelpBubble from './components/HelpBubble.jsx';
+import PoweredBy from './components/PoweredBy.jsx';
 import { openCookieBanner, trackPageView } from './lib/analytics.js';
 import Landing from './pages/Landing.jsx';
 import Login from './pages/Login.jsx';
@@ -160,15 +161,18 @@ const Shell = ({ children }) => <main className="container">{children}</main>;
 function SiteFooter() {
   return (
     <footer className="site-footer">
-      <nav className="footer-links">
-        <Link to="/cgu">CGU &amp; mentions légales</Link>
-        <Link to="/cgv">CGV</Link>
-        <Link to="/cgu#confidentialite">Confidentialité</Link>
-        <Link to="/reclamation">Réclamation</Link>
-        <Link to="/newsletter">Newsletter</Link>
-        <a href="#cookies" onClick={(e) => { e.preventDefault(); openCookieBanner(); }}>Cookies</a>
-      </nav>
-      <span className="muted">© {new Date().getFullYear()} CAZALIA - Coworking Boutonnet</span>
+      <div className="footer-main">
+        <nav className="footer-links">
+          <Link to="/cgu">CGU &amp; mentions légales</Link>
+          <Link to="/cgv">CGV</Link>
+          <Link to="/cgu#confidentialite">Confidentialité</Link>
+          <Link to="/reclamation">Réclamation</Link>
+          <Link to="/newsletter">Newsletter</Link>
+          <a href="#cookies" onClick={(e) => { e.preventDefault(); openCookieBanner(); }}>Cookies</a>
+        </nav>
+        <span className="muted">© {new Date().getFullYear()} CAZALIA - Coworking Boutonnet</span>
+      </div>
+      <PoweredBy />
     </footer>
   );
 }
