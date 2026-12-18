@@ -195,14 +195,11 @@ export default function Landing() {
           <span>Cazalia</span>
           <nav className="footer-links">
             <Link to="/tarifs">Tarifs</Link>
-            <Link to="/cgu">CGU &amp; mentions légales</Link>
-            <Link to="/cgv">CGV</Link>
-            <Link to="/cgu#confidentialite">Confidentialité</Link>
-            <Link to="/reclamation">Réclamation</Link>
-            <Link to="/newsletter">Newsletter</Link>
+            <Link to="/cgu">Mentions légales</Link>
             <a href="#cookies" onClick={(e) => { e.preventDefault(); window.dispatchEvent(new CustomEvent('cazalia:open-cookie-banner')); }}>Cookies</a>
+            <Link to="/newsletter">Newsletter</Link>
           </nav>
-          <span className="muted">© {new Date().getFullYear()} - Espace de co-working</span>
+          <span className="muted">© {new Date().getFullYear()} Cazalia</span>
         </div>
         <PoweredBy />
       </footer>

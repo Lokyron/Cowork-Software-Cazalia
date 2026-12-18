@@ -12,6 +12,14 @@ export default function Cgu() {
       <h1>Conditions générales d'utilisation</h1>
       <p className="muted">Dernière mise à jour : décembre 2026.</p>
 
+      <nav className="legal-nav" aria-label="Accès rapide juridique">
+        <a href="#mentions">Mentions légales</a>
+        <a href="#objet">CGU</a>
+        <Link to="/cgv">CGV</Link>
+        <a href="#confidentialite">Confidentialité</a>
+        <Link to="/reclamation">Réclamation</Link>
+      </nav>
+
       <p>
         Les présentes conditions générales d'utilisation (les « <strong>CGU</strong> ») regroupent
         également les <strong>mentions légales</strong> et la <strong>politique de confidentialité</strong>

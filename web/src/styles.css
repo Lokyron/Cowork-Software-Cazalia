@@ -1379,9 +1379,25 @@ figure.carousel-item { margin: 0 16px 0 0; overflow: hidden; }
   align-items: center;
   gap: 14px;
 }
-.footer-links { display: flex; gap: 18px; font-weight: 500; }
-.footer-links a { color: var(--navy); text-decoration: none; opacity: 0.8; }
+.footer-main > span { white-space: nowrap; }
+.footer-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 18px; font-weight: 500; }
+.footer-links a { color: var(--navy); text-decoration: none; opacity: 0.8; white-space: nowrap; }
 .footer-links a:hover { opacity: 1; text-decoration: underline; }
+
+.legal-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  margin: 12px 0 16px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.55);
+  border: 1px solid rgba(64, 86, 106, 0.14);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.legal-nav a { color: var(--navy); text-decoration: none; }
+.legal-nav a:hover { color: var(--accent); text-decoration: underline; }
 .footer-powered {
   margin: 0;
   text-align: center;

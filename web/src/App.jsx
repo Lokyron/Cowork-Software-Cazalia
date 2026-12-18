@@ -163,14 +163,11 @@ function SiteFooter() {
     <footer className="site-footer">
       <div className="footer-main">
         <nav className="footer-links">
-          <Link to="/cgu">CGU &amp; mentions légales</Link>
-          <Link to="/cgv">CGV</Link>
-          <Link to="/cgu#confidentialite">Confidentialité</Link>
-          <Link to="/reclamation">Réclamation</Link>
-          <Link to="/newsletter">Newsletter</Link>
+          <Link to="/cgu">Mentions légales</Link>
           <a href="#cookies" onClick={(e) => { e.preventDefault(); openCookieBanner(); }}>Cookies</a>
+          <Link to="/newsletter">Newsletter</Link>
         </nav>
-        <span className="muted">© {new Date().getFullYear()} CAZALIA - Coworking Boutonnet</span>
+        <span className="muted">© {new Date().getFullYear()} Cazalia</span>
       </div>
       <PoweredBy />
     </footer>
@@ -216,6 +213,7 @@ export default function App() {
         {/* Maquette isolée du tunnel d'achat unifié (prototype, hors production). */}
         <Route path="/test-checkout-flow" element={<Shell><TestCheckoutFlow /></Shell>} />
         <Route path="/cgu" element={<Shell><Cgu /></Shell>} />
+        <Route path="/mentions-legales" element={<Shell><Cgu /></Shell>} />
         <Route path="/cgv" element={<Shell><Cgv /></Shell>} />
         <Route path="/reclamation" element={<Shell><Reclamation /></Shell>} />
         <Route path="/newsletter" element={<Shell><Newsletter /></Shell>} />
