@@ -1754,7 +1754,7 @@ body.m-admin-active .bg {
   color: #fff;
   border-color: var(--m-navy);
 }
-.m-admin .crm-page button:not(.outline):not(.ghost):not(.danger):not(.crm-tab-btn):not(.crm-pill):not(.ac-item):not(.chip-x):not(.pw-toggle):not(.ma-btn):not(.ma-chip):not(.ma-seg-btn) {
+.m-admin .crm-page button:not(.outline):not(.ghost):not(.danger):not(.crm-tab-btn):not(.crm-pill):not(.ac-item):not(.chip-x):not(.pw-toggle):not(.ma-btn):not(.ma-chip):not(.ma-seg-btn):not(.channel-tile) {
   background: var(--m-navy);
   color: #fff;
   border: 1px solid transparent;
