@@ -2,7 +2,7 @@
 export default function PoweredBy() {
   return (
     <p className="footer-powered">
-      Conçu et propulsé par <strong>KAFEINATE</strong>
+      Conçu et propulsé par <strong>KAFEINATED</strong>
     </p>
   );
 }
