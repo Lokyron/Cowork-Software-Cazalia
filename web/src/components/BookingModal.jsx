@@ -4,6 +4,7 @@ import { parisLocalToUtcIso } from '../time.js';
 import TimeSelect from './TimeSelect.jsx';
 import DatePicker from './DatePicker.jsx';
 import { seatsBadge, seatsHeading } from '../seatsLabel.js';
+import SeatSelect from './SeatSelect.jsx';
 import CreateMemberModal from './CreateMemberModal.jsx';
 import { spaceModes } from '../price.js';
 import { useToast } from './Toast.jsx';
@@ -181,15 +182,7 @@ export default function BookingModal({ mode, presetSpaceId, initial, onClose, on
           {space && !space.exclusive && (
             <div className="field" style={{ marginTop: 6 }}>
               <label>{space.privatizable ? 'Réservation' : seatsHeading(space)}</label>
-              {space.privatizable ? (
-                <select value={seats} onChange={(e) => setSeats(Number(e.target.value))} style={{ maxWidth: 240 }}>
-                  <option value={1}>1 poste</option>
-                  <option value={space.capacity}>Privatiser ({space.capacity} postes)</option>
-                </select>
-              ) : (
-                <input type="number" min="1" max={space.capacity} value={seats} style={{ maxWidth: 100 }}
-                  onChange={(e) => setSeats(Math.max(1, Math.min(space.capacity, Number(e.target.value) || 1)))} />
-              )}
+              <SeatSelect space={space} value={seats} onChange={setSeats} style={{ maxWidth: 240 }} />
             </div>
           )}
 
