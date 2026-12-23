@@ -197,14 +197,6 @@ export default function Rejoindre() {
             style={{ position: 'absolute', left: '-9999px', width: 1, height: 1, opacity: 0 }}
           />
 
-          <div className="alert ok" style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
-            <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1.3 }}>🎁</span>
-            <span>
-              Votre journée découverte vous attend. Offre valable du <strong>9&nbsp;novembre au
-              27&nbsp;novembre 2026</strong>, dans la limite des places disponibles.
-            </span>
-          </div>
-
           <label className="consent">
             <input type="checkbox" checked={form.optin} onChange={set('optin')} />
             <span>J'accepte de recevoir des actualités et offres de Cazalia (facultatif)</span>
