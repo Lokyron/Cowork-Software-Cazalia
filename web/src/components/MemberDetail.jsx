@@ -31,6 +31,7 @@ export default function MemberDetail({ memberId, onClose, onChanged, onBook }) {
   const [pwd, setPwd] = useState('');
   const [resetLink, setResetLink] = useState(null);
   const [forcePwdOpen, setForcePwdOpen] = useState(false);
+  const [deletionBusy, setDeletionBusy] = useState(false);
   const infoAct = useActionState();
   const subAct = useActionState();
 
@@ -146,6 +147,35 @@ export default function MemberDetail({ memberId, onClose, onChanged, onBook }) {
     setSubBusy(false);
   };
 
+  const cancelDeletionRequest = async () => {
+    setDeletionBusy(true);
+    try {
+      await api.post(`/admin/users/${memberId}/cancel-deletion`);
+      toast.ok('Demande annulée', 'Le compte du membre a été réactivé.');
+      refresh();
+    } catch (err) {
+      toast.error('Erreur', err.message || msg(err.code));
+    } finally {
+      setDeletionBusy(false);
+    }
+  };
+
+  const deleteMemberNow = async () => {
+    if (!window.confirm(`Supprimer définitivement le compte de ${data.member.display_name} ? Cette action est irréversible.`)) {
+      return;
+    }
+    setDeletionBusy(true);
+    try {
+      await api.del(`/admin/users/${memberId}`, { confirm: 'SUPPRIMER' });
+      toast.ok('Compte supprimé');
+      onChanged?.();
+      onClose?.();
+    } catch (err) {
+      toast.error('Suppression impossible', err.message || msg(err.code));
+      setDeletionBusy(false);
+    }
+  };
+
   if (!data) {
     return (
       <div className="modal-overlay" onClick={onClose}>
@@ -185,6 +215,33 @@ export default function MemberDetail({ memberId, onClose, onChanged, onBook }) {
           </p>
           {onBook && <button className="small" onClick={() => onBook(m)}>＋ Réserver un créneau</button>}
         </div>
+
+        {m.deletion_requested_at && (
+          <div className="alert error" style={{ marginBottom: 14, display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <div>
+              <strong>Suppression de compte demandée :</strong> le {fmtDateTime(m.deletion_requested_at)}.
+              {m.deletion_scheduled_at ? ` Suppression automatique prévue le ${fmtDateTime(m.deletion_scheduled_at)}.` : ''}
+            </div>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                className="outline small"
+                disabled={deletionBusy}
+                onClick={cancelDeletionRequest}
+              >
+                Annuler la demande / Réactiver le compte
+              </button>
+              <button
+                type="button"
+                className="danger small"
+                disabled={deletionBusy}
+                onClick={deleteMemberNow}
+              >
+                Supprimer définitivement
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Informations */}
         <form onSubmit={saveInfo} className="card" style={{ background: 'rgba(255,255,255,0.5)', marginBottom: 14 }}>

@@ -106,6 +106,7 @@ export default function AdminMemberDetail() {
   const [forcePwdOpen, setForcePwdOpen] = useState(false);
   const [resaFilter, setResaFilter] = useState('all');
   const [bookingOpen, setBookingOpen] = useState(false);
+  const [deletionBusy, setDeletionBusy] = useState(false);
   const infoAct = useActionState();
   const subAct = useActionState();
 
@@ -231,6 +232,34 @@ export default function AdminMemberDetail() {
     setSubBusy(false);
   };
 
+  const cancelDeletionRequest = async () => {
+    setDeletionBusy(true);
+    try {
+      await api.post(`/admin/users/${memberId}/cancel-deletion`);
+      toast.ok('Demande annulée', 'Le compte du membre a été réactivé.');
+      await load();
+    } catch (err) {
+      toast.error('Erreur', err.message || msg(err.code));
+    } finally {
+      setDeletionBusy(false);
+    }
+  };
+
+  const deleteMemberNow = async () => {
+    if (!window.confirm(`Supprimer définitivement le compte de ${data.member.display_name} ? Cette action est irréversible.`)) {
+      return;
+    }
+    setDeletionBusy(true);
+    try {
+      await api.del(`/admin/users/${memberId}`, { confirm: 'SUPPRIMER' });
+      toast.ok('Compte supprimé');
+      navigate('/admin/membres', { replace: true });
+    } catch (err) {
+      toast.error('Suppression impossible', err.message || msg(err.code));
+      setDeletionBusy(false);
+    }
+  };
+
   const reservations = data?.reservations || [];
   const payments = data?.payments || [];
 
@@ -298,6 +327,36 @@ export default function AdminMemberDetail() {
       </div>
 
       {/* Bandeau d'alerte contextuel */}
+      {m.deletion_requested_at && (
+        <div className="crm-alert-banner danger" style={{ flexWrap: 'wrap', gap: 12 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <IconAlertTriangle size={18} />
+            <span>
+              <strong>Suppression de compte demandée :</strong> le {fmtDateTime(m.deletion_requested_at)}.
+              {m.deletion_scheduled_at ? ` Suppression automatique prévue le ${fmtDateTime(m.deletion_scheduled_at)}.` : ''}
+            </span>
+          </div>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className="outline small"
+              disabled={deletionBusy}
+              onClick={cancelDeletionRequest}
+            >
+              Annuler la demande / Réactiver le compte
+            </button>
+            <button
+              type="button"
+              className="danger small"
+              disabled={deletionBusy}
+              onClick={deleteMemberNow}
+            >
+              Supprimer définitivement
+            </button>
+          </div>
+        </div>
+      )}
+
       {m.role !== 'admin' && !m.email_verified && (
         <div className="crm-alert-banner warn">
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>

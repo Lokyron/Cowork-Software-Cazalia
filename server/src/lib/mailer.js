@@ -247,6 +247,9 @@ function mailKind(templateCode, marketing) {
     || templateCode === 'email_verification'
     || templateCode === 'admin_welcome'
     || templateCode === 'force_password_change'
+    || templateCode === 'account_deletion_requested'
+    || templateCode === 'account_deletion_confirmed'
+    || templateCode === 'admin_account_deletion_request'
   ) return 'critical';
   if (marketing || templateCode === 'manual') return 'marketing';
   return 'transactional';
@@ -446,6 +449,9 @@ function allowed(user, code, marketing, bypassOptOut = false) {
     || code === 'email_verification'
     || code === 'admin_welcome'
     || code === 'force_password_change'
+    || code === 'account_deletion_requested'
+    || code === 'account_deletion_confirmed'
+    || code === 'admin_account_deletion_request'
   ) return true;
   if (marketing || code === 'manual') return !!user.notify_marketing;
   return !!user.notify_booking; // transactionnels réservation
@@ -937,6 +943,84 @@ export async function sendForcePasswordChangeEmail({ to, userId, firstName, logi
   const rendered = renderTemplate('force_password_change', vars);
   if (!rendered) return { sent: false, reason: 'TEMPLATE_INTROUVABLE' };
   return sendMail({ to, subject: rendered.subject, html: rendered.html, templateCode: 'force_password_change' });
+}
+
+/**
+ * Envoie au membre l'accusé de prise en compte de sa demande de suppression
+ * (compte verrouillé, confirmation sous 30 jours maximum).
+ *
+ * @param {{to: string, firstName?: string, deletionScheduledAt: string, userId?: number | null}} p
+ */
+export async function sendAccountDeletionRequestedEmail({ to, firstName, deletionScheduledAt, userId = null }) {
+  if (!to) return { sent: false, reason: 'AUCUN_DESTINATAIRE' };
+  const vars = {
+    first_name: firstName || '',
+    deletion_deadline: deletionScheduledAt ? fmtDate(deletionScheduledAt) : '',
+    contact_email: CONTACT_EMAIL,
+  };
+  const rendered = renderTemplate('account_deletion_requested', vars);
+  if (!rendered) return { sent: false, reason: 'TEMPLATE_INTROUVABLE' };
+  return sendMail({
+    to,
+    toUserId: userId,
+    subject: rendered.subject,
+    html: rendered.html,
+    templateCode: 'account_deletion_requested',
+  });
+}
+
+/**
+ * Confirme au membre la suppression définitive de son compte (après suppression en base).
+ *
+ * @param {{to: string, firstName?: string}} p
+ */
+export async function sendAccountDeletionConfirmedEmail({ to, firstName }) {
+  if (!to) return { sent: false, reason: 'AUCUN_DESTINATAIRE' };
+  const vars = { first_name: firstName || '' };
+  const rendered = renderTemplate('account_deletion_confirmed', vars);
+  if (!rendered) return { sent: false, reason: 'TEMPLATE_INTROUVABLE' };
+  return sendMail({
+    to,
+    subject: rendered.subject,
+    html: rendered.html,
+    templateCode: 'account_deletion_confirmed',
+  });
+}
+
+/**
+ * Notifie les administrateurs (adresse configurée dans `bookingNotifyEmail`)
+ * qu'un membre a demandé la suppression de son compte.
+ *
+ * @param {{memberName?: string, memberEmail?: string, requestedAt?: string, deletionScheduledAt?: string, adminUrl?: string}} p
+ */
+export async function sendAdminAccountDeletionRequestNotification({
+  memberName,
+  memberEmail,
+  requestedAt,
+  deletionScheduledAt,
+  adminUrl,
+}) {
+  const to = String(config.bookingNotifyEmail || '').trim();
+  if (!to) {
+    logSkipped({ toEmail: '', templateCode: 'admin_account_deletion_request', reason: 'AUCUN_DESTINATAIRE' });
+    return { sent: false, reason: 'AUCUN_DESTINATAIRE' };
+  }
+  const vars = {
+    member_name: memberName || memberEmail || '',
+    member_email: memberEmail || '',
+    requested_at: requestedAt ? fmtDate(requestedAt) : '',
+    deletion_deadline: deletionScheduledAt ? fmtDate(deletionScheduledAt) : '',
+    admin_url: adminUrl || `${baseUrl()}/admin`,
+  };
+  const rendered = renderTemplate('admin_account_deletion_request', vars);
+  if (!rendered) return { sent: false, reason: 'TEMPLATE_INTROUVABLE' };
+  return sendMail({
+    to,
+    subject: rendered.subject,
+    html: rendered.html,
+    templateCode: 'admin_account_deletion_request',
+    replyTo: memberEmail || undefined,
+  });
 }
 
 // Notification admin sur une réservation (modif/annulation). Route vers les templates.

@@ -46,12 +46,13 @@ export default function AdminDashboard() {
   // paiement n'a pas été mené à son terme. Elles sont annoncées au membre comme
   // « paiement en cours de traitement », d'où la nécessité de pouvoir trancher.
   const [pending, setPending] = useState([]);
-  const [tasks, setTasks] = useState({ cancelled_refunds: [], unqualified_refunds: [], missing_codes: [], open_claims: [], upcoming_closures: [] });
+  const [tasks, setTasks] = useState({ cancelled_refunds: [], unqualified_refunds: [], missing_codes: [], open_claims: [], upcoming_closures: [], deletion_requests: [] });
   const [upcomingRes, setUpcomingRes] = useState([]);
   const [selectedTaskRes, setSelectedTaskRes] = useState(null);
   const [busyClaim, setBusyClaim] = useState(null);
   const [busyOrder, setBusyOrder] = useState(null);
   const [busyRefund, setBusyRefund] = useState(null);
+  const [busyDeletion, setBusyDeletion] = useState(null);
   const [orderFeedback, setOrderFeedback] = useState(null);
   const [pushState, setPushState] = useState({ loading: true, subscribed: false, count: 0, busy: false, msg: null });
 
@@ -70,6 +71,7 @@ export default function AdminDashboard() {
       missing_codes: r.missing_codes || [],
       open_claims: r.open_claims || [],
       upcoming_closures: r.upcoming_closures || [],
+      deletion_requests: r.deletion_requests || [],
     })).catch(() => {}),
     [],
   );
@@ -164,6 +166,36 @@ export default function AdminDashboard() {
       toast.error('Erreur', err.message || msg(err.code));
     } finally {
       setBusyRefund(null);
+    }
+  };
+
+  const cancelDeletionRequest = async (item) => {
+    setBusyDeletion(item.id);
+    try {
+      await api.post(`/admin/users/${item.id}/cancel-deletion`);
+      toast.ok('Demande de suppression annulée', item.email);
+      await loadTasks();
+    } catch (err) {
+      toast.error('Erreur', err.message || msg(err.code));
+    } finally {
+      setBusyDeletion(null);
+    }
+  };
+
+  const confirmDeleteUser = async (item) => {
+    const fullName = `${item.first_name || ''} ${item.last_name || ''}`.trim() || item.email;
+    if (!window.confirm(`Supprimer définitivement le compte de ${fullName} (${item.email}) ? Cette action est irréversible.`)) {
+      return;
+    }
+    setBusyDeletion(item.id);
+    try {
+      await api.del(`/admin/users/${item.id}`, { confirm: 'SUPPRIMER' });
+      toast.ok('Compte supprimé', item.email);
+      await Promise.all([loadTasks(), load()]);
+    } catch (err) {
+      toast.error('Suppression impossible', err.message || msg(err.code));
+    } finally {
+      setBusyDeletion(null);
     }
   };
 
@@ -312,7 +344,8 @@ export default function AdminDashboard() {
           tasks.cancelled_refunds.length +
           tasks.unqualified_refunds.length +
           tasks.missing_codes.length +
-          tasks.open_claims.length;
+          tasks.open_claims.length +
+          tasks.deletion_requests.length;
         const upcomingClosures = tasks.upcoming_closures || [];
         const today = todayStr();
         const tomorrow = addDaysStr(today, 1);
@@ -485,6 +518,62 @@ export default function AdminDashboard() {
                     </button>
                   </div>
                 ))}
+
+                {tasks.deletion_requests.map((item) => {
+                  const fullName = `${item.first_name || ''} ${item.last_name || ''}`.trim() || item.email;
+                  return (
+                    <div
+                      key={`deletion-${item.id}`}
+                      style={{
+                        display: 'flex', flexDirection: 'column', gap: 8,
+                        padding: '10px 12px', borderRadius: 10, border: '1px solid var(--line)',
+                        background: 'rgba(185, 28, 28, 0.05)',
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+                        <div style={{ fontWeight: 600, fontSize: 13.5 }}>
+                          Demande de suppression de compte ·{' '}
+                          <Link to={`/admin/membres/${item.id}`} style={{ color: 'inherit', textDecoration: 'underline' }}>
+                            {fullName}
+                          </Link>
+                        </div>
+                        <span className="badge red">Délai 30 j</span>
+                      </div>
+                      <div className="muted" style={{ fontSize: 12.5, display: 'flex', flexDirection: 'column', gap: 2 }}>
+                        <div>{item.email}</div>
+                        <div>
+                          Demandée le {fmtDateTime(item.deletion_requested_at)}
+                          {item.deletion_scheduled_at ? ` · Suppression prévue le ${fmtDateTime(item.deletion_scheduled_at)}` : ''}
+                        </div>
+                      </div>
+                      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                        <button
+                          type="button"
+                          className="outline small"
+                          disabled={busyDeletion === item.id}
+                          onClick={() => cancelDeletionRequest(item)}
+                        >
+                          Annuler la demande
+                        </button>
+                        <button
+                          type="button"
+                          className="danger small"
+                          disabled={busyDeletion === item.id}
+                          onClick={() => confirmDeleteUser(item)}
+                        >
+                          Supprimer
+                        </button>
+                        <Link
+                          to={`/admin/membres/${item.id}`}
+                          className="outline small"
+                          style={{ textDecoration: 'none' }}
+                        >
+                          Fiche membre
+                        </Link>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             )}
           </div>

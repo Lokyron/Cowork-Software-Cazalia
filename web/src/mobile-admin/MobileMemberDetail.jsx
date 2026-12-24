@@ -63,7 +63,8 @@ export default function MobileMemberDetail() {
   const [forcePwdOpen, setForcePwdOpen] = useState(false);
   const [resaFilter, setResaFilter] = useState('all');
   const [bookingOpen, setBookingOpen] = useState(false);
-  const [selectedResa, setSelectedResa] = useState(null); // { reservation, events }
+  const [selectedResa, setSelectedResa] = useState(null);
+  const [deletionBusy, setDeletionBusy] = useState(false); // { reservation, events }
   const infoAct = useActionState();
   const subAct = useActionState();
 
@@ -234,6 +235,34 @@ export default function MobileMemberDetail() {
     setSubBusy(false);
   };
 
+  const cancelDeletionRequest = async () => {
+    setDeletionBusy(true);
+    try {
+      await api.post(`/admin/users/${memberId}/cancel-deletion`);
+      toast.ok('Demande annulée', 'Le compte du membre a été réactivé.');
+      await load();
+    } catch (err) {
+      toast.error('Erreur', err.message || msg(err.code));
+    } finally {
+      setDeletionBusy(false);
+    }
+  };
+
+  const deleteMemberNow = async () => {
+    if (!window.confirm(`Supprimer définitivement le compte de ${data.member.display_name} ? Cette action est irréversible.`)) {
+      return;
+    }
+    setDeletionBusy(true);
+    try {
+      await api.del(`/admin/users/${memberId}`, { confirm: 'SUPPRIMER' });
+      toast.ok('Compte supprimé');
+      navigate('/admin/membres', { replace: true });
+    } catch (err) {
+      toast.error('Suppression impossible', err.message || msg(err.code));
+      setDeletionBusy(false);
+    }
+  };
+
   const reservations = data?.reservations || [];
   const payments = data?.payments || [];
 
@@ -280,6 +309,36 @@ export default function MobileMemberDetail() {
       </div>
 
       {/* Alert Banners */}
+      {m.deletion_requested_at && (
+        <div className="ma-alert danger" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 10 }}>
+          <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
+            <IconAlertTriangle size={16} style={{ marginTop: 2, flexShrink: 0 }} />
+            <span>
+              <strong>Suppression de compte demandée :</strong> le {fmtDateTime(m.deletion_requested_at)}.
+              {m.deletion_scheduled_at ? ` Suppression automatique prévue le ${fmtDateTime(m.deletion_scheduled_at)}.` : ''}
+            </span>
+          </div>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className="ma-btn outline sm"
+              disabled={deletionBusy}
+              onClick={cancelDeletionRequest}
+            >
+              Annuler la demande / Réactiver le compte
+            </button>
+            <button
+              type="button"
+              className="ma-btn danger sm"
+              disabled={deletionBusy}
+              onClick={deleteMemberNow}
+            >
+              Supprimer définitivement
+            </button>
+          </div>
+        </div>
+      )}
+
       {m.role !== 'admin' && !m.email_verified && (
         <div className="ma-alert warn">
           <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>

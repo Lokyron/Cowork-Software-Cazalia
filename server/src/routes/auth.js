@@ -24,7 +24,7 @@ import {
   consumeResetToken,
   createResetToken,
 } from '../lib/passwords.js';
-import { completeOAuthProfile, deleteUserAccount, getProfile, updateOwnProfile } from '../lib/users.js';
+import { completeOAuthProfile, getProfile, requestAccountDeletion, updateOwnProfile } from '../lib/users.js';
 import {
   buildGoogleAuthUrl,
   createOAuthStateToken,
@@ -37,9 +37,14 @@ import {
   upsertGoogleUser,
   verifyOAuthStateToken,
 } from '../lib/googleOAuth.js';
-import { syncUser, deleteContactFromBrevo } from '../lib/newsletter.js';
+import { syncUser } from '../lib/newsletter.js';
 import { syncUserToQonto } from '../lib/qonto.js';
-import { sendPasswordResetEmail, sendEmailVerificationEmail } from '../lib/mailer.js';
+import {
+  sendPasswordResetEmail,
+  sendEmailVerificationEmail,
+  sendAccountDeletionRequestedEmail,
+  sendAdminAccountDeletionRequestNotification,
+} from '../lib/mailer.js';
 import { createVerificationToken, settleVerificationToken, getVerificationInfo, consumeVerificationToken } from '../lib/emailVerification.js';
 import { generateSecret, sealSecret, otpauthUri, qrDataUrl, verifyToken } from '../lib/twofactor.js';
 
@@ -291,6 +296,12 @@ authRouter.post('/login', loginLimiter, (req, res) => {
     securityEvent('login_echec', { userId: user.id, ip: req.ip, motif: 'mot_de_passe' });
     return res.status(401).json({ error: 'IDENTIFIANTS_INVALIDES' });
   }
+  if (user.deletion_requested_at) {
+    return res.status(403).json({
+      error: 'COMPTE_EN_COURS_DE_SUPPRESSION',
+      message: 'Votre demande de suppression a bien été prise en compte. Votre compte n’est plus accessible. Pour annuler votre demande, contactez contact@cazalia.fr.',
+    });
+  }
 
   // 2FA (TOTP) : mot de passe OK mais code exigé si la 2FA est active.
   if (user.totp_enabled) {
@@ -390,6 +401,12 @@ authRouter.get('/google/callback', oauthLimiter, async (req, res) => {
       displayName: info.name,
       phone,
     });
+    if (user.deletion_requested_at) {
+      return res.status(403).json({
+        error: 'COMPTE_EN_COURS_DE_SUPPRESSION',
+        message: 'Votre demande de suppression a bien été prise en compte. Votre compte n’est plus accessible. Pour annuler votre demande, contactez contact@cazalia.fr.',
+      });
+    }
     const session = createSession(user.id);
     res.cookie(config.cookieName, session.id, cookieOptions(req));
     securityEvent('oauth_google_login', { userId: user.id, isNew, ip: req.ip });
@@ -534,12 +551,28 @@ authRouter.delete('/me', requireAuth, (req, res) => {
     if (String(req.body?.confirm) !== 'SUPPRIMER') {
       return res.status(400).json({ error: 'CONFIRMATION_INVALIDE' });
     }
-    const email = req.user.email;
-    deleteUserAccount(req.user.id);
-    deleteContactFromBrevo(email).catch(() => {});
-    destroySession(req.cookies?.[config.cookieName]);
+    const result = requestAccountDeletion(req.user.id);
     res.clearCookie(config.cookieName, clearCookieOptions(req));
-    return res.json({ ok: true });
+    const base = config.publicBaseUrl || `${req.protocol}://${req.get('host')}`;
+    sendAccountDeletionRequestedEmail({
+      to: req.user.email,
+      firstName: req.user.first_name,
+      deletionScheduledAt: result.deletion_scheduled_at,
+      userId: req.user.id,
+    }).catch(() => {});
+    sendAdminAccountDeletionRequestNotification({
+      memberName: req.user.display_name,
+      memberEmail: req.user.email,
+      requestedAt: result.deletion_requested_at,
+      deletionScheduledAt: result.deletion_scheduled_at,
+      adminUrl: `${base}/admin`,
+    }).catch(() => {});
+    securityEvent('compte_suppression_demandee', { userId: req.user.id, ip: req.ip });
+    return res.json({
+      ok: true,
+      status: 'deletion_requested',
+      deletion_scheduled_at: result.deletion_scheduled_at,
+    });
   } catch (err) {
     return sendBusinessError(res, err);
   }

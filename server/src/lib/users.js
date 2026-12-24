@@ -1,8 +1,10 @@
 import { db } from '../db.js';
-import { hashPassword } from '../auth.js';
+import { hashPassword, destroyUserSessions } from '../auth.js';
 import { fail } from './errors.js';
 import { markUnverified } from './emailVerification.js';
 import { generateRandomPassword } from './passwords.js';
+import { deleteContactFromBrevo } from './newsletter.js';
+import { sendAccountDeletionConfirmedEmail } from './mailer.js';
 
 const getById = db.prepare(`SELECT * FROM users WHERE id = ?`);
 const emailTaken = db.prepare(`SELECT id FROM users WHERE email = ? AND id <> ?`);
@@ -166,6 +168,8 @@ export function publicUser(u) {
     notify_marketing: !!u.notify_marketing,
     subscription_pending_tier: u.subscription_pending_tier || null,
     subscription_pending_at: u.subscription_pending_at || null,
+    deletion_requested_at: u.deletion_requested_at || null,
+    deletion_scheduled_at: u.deletion_scheduled_at || null,
   };
 }
 
@@ -212,6 +216,81 @@ export function deleteUserAccount(userId) {
   // Garde-fou : ne pas supprimer le dernier administrateur (risque de lock-out).
   if (user.role === 'admin' && countAdmins.get().n <= 1) throw fail('DERNIER_ADMIN');
   deleteTx(userId);
+}
+
+const DELETION_GRACE_DAYS = 30;
+const setDeletionRequestStmt = db.prepare(
+  `UPDATE users SET deletion_requested_at = ?, deletion_scheduled_at = ? WHERE id = ?`
+);
+const clearDeletionRequestStmt = db.prepare(
+  `UPDATE users SET deletion_requested_at = NULL, deletion_scheduled_at = NULL WHERE id = ?`
+);
+const listExpiredDeletionRequestsStmt = db.prepare(
+  `SELECT * FROM users WHERE deletion_scheduled_at IS NOT NULL AND deletion_scheduled_at <= ?`
+);
+
+/**
+ * Enregistre une demande de suppression de compte avec préavis de 30 jours,
+ * verrouille immédiatement le compte et révoque toutes ses sessions actives.
+ *
+ * @param {number} userId
+ * @returns {{ user: object, deletion_requested_at: string, deletion_scheduled_at: string }}
+ * @throws {Error} `UTILISATEUR_INTROUVABLE`, `DERNIER_ADMIN`.
+ */
+export function requestAccountDeletion(userId) {
+  const user = getById.get(userId);
+  if (!user) throw fail('UTILISATEUR_INTROUVABLE');
+  if (user.role === 'admin' && countAdmins.get().n <= 1) throw fail('DERNIER_ADMIN');
+  const now = Date.now();
+  const requestedAt = new Date(now).toISOString();
+  const scheduledAt = new Date(now + DELETION_GRACE_DAYS * 24 * 60 * 60 * 1000).toISOString();
+  setDeletionRequestStmt.run(requestedAt, scheduledAt, userId);
+  destroyUserSessions(userId);
+  return {
+    user: publicUser(getById.get(userId)),
+    deletion_requested_at: requestedAt,
+    deletion_scheduled_at: scheduledAt,
+  };
+}
+
+/**
+ * Annule une demande de suppression en cours et réactive l'accès au compte.
+ *
+ * @param {number} userId
+ * @returns {object} Compte mis à jour.
+ * @throws {Error} `UTILISATEUR_INTROUVABLE`.
+ */
+export function cancelAccountDeletion(userId) {
+  const user = getById.get(userId);
+  if (!user) throw fail('UTILISATEUR_INTROUVABLE');
+  clearDeletionRequestStmt.run(userId);
+  return publicUser(getById.get(userId));
+}
+
+/**
+ * Purge définitivement les comptes dont le délai de 30 jours est expiré,
+ * puis retire le contact de Brevo et envoie l'e-mail de confirmation (best-effort).
+ *
+ * @returns {Promise<number>} Nombre de comptes supprimés.
+ */
+export async function purgeExpiredDeletionRequests() {
+  const nowIso = new Date().toISOString();
+  const expired = listExpiredDeletionRequestsStmt.all(nowIso);
+  let purged = 0;
+  for (const user of expired) {
+    if (user.role === 'admin' && countAdmins.get().n <= 1) continue;
+    try {
+      deleteUserAccount(user.id);
+      purged += 1;
+      await Promise.allSettled([
+        deleteContactFromBrevo(user.email),
+        sendAccountDeletionConfirmedEmail({ to: user.email, firstName: user.first_name }),
+      ]);
+    } catch (err) {
+      console.warn('[purge-deletion]', err?.message || err);
+    }
+  }
+  return purged;
 }
 
 /**

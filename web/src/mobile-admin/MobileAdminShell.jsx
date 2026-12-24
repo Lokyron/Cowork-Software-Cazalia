@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { api, msg } from '../api.js';
 import { fmtDateTime, fmtTime } from '../time.js';
 import { registerServiceWorker } from '../lib/pushClient.js';
@@ -85,7 +85,7 @@ export default function MobileAdminShell({ children }) {
   const [showNewMember, setShowNewMember] = useState(false);
   const [showClosures, setShowClosures] = useState(false);
 
-  const [tasks, setTasks] = useState({ unqualified_refunds: [], missing_codes: [], open_claims: [] });
+  const [tasks, setTasks] = useState({ unqualified_refunds: [], missing_codes: [], open_claims: [], deletion_requests: [] });
   const [pendingOrders, setPendingOrders] = useState([]);
   const [selectedTaskRes, setSelectedTaskRes] = useState(null);
   const [busyId, setBusyId] = useState(null);
@@ -104,6 +104,7 @@ export default function MobileAdminShell({ children }) {
         unqualified_refunds: r.unqualified_refunds || [],
         missing_codes: r.missing_codes || [],
         open_claims: r.open_claims || [],
+        deletion_requests: r.deletion_requests || [],
       }))
       .catch(() => {});
     api.get('/admin/orders/pending')
@@ -119,6 +120,7 @@ export default function MobileAdminShell({ children }) {
     tasks.unqualified_refunds.length +
     tasks.missing_codes.length +
     tasks.open_claims.length +
+    tasks.deletion_requests.length +
     pendingOrders.length;
 
   const routeMeta = HEADER_ROUTES.find((r) => r.match.test(location.pathname)) || {
@@ -179,6 +181,36 @@ export default function MobileAdminShell({ children }) {
       loadTasksSummary();
     } catch (err) {
       toast.error('Erreur', msg(err.code));
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const cancelDeletionRequest = async (item) => {
+    setBusyId(`del-cancel-${item.id}`);
+    try {
+      await api.post(`/admin/users/${item.id}/cancel-deletion`);
+      toast.ok('Demande de suppression annulée', item.email);
+      loadTasksSummary();
+    } catch (err) {
+      toast.error('Erreur', err.message || msg(err.code));
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const confirmDeleteUser = async (item) => {
+    const fullName = `${item.first_name || ''} ${item.last_name || ''}`.trim() || item.email;
+    if (!window.confirm(`Supprimer définitivement le compte de ${fullName} (${item.email}) ? Cette action est irréversible.`)) {
+      return;
+    }
+    setBusyId(`del-${item.id}`);
+    try {
+      await api.del(`/admin/users/${item.id}`, { confirm: 'SUPPRIMER' });
+      toast.ok('Compte supprimé', item.email);
+      loadTasksSummary();
+    } catch (err) {
+      toast.error('Suppression impossible', err.message || msg(err.code));
     } finally {
       setBusyId(null);
     }
@@ -455,6 +487,51 @@ export default function MobileAdminShell({ children }) {
                       </div>
                     </div>
                   ))}
+
+                  {tasks.deletion_requests.map((item) => {
+                    const fullName = `${item.first_name || ''} ${item.last_name || ''}`.trim() || item.email;
+                    return (
+                      <div key={`del-${item.id}`} className="m-task-card">
+                        <div className="m-task-head">
+                          <div>
+                            <div className="m-task-title">
+                              Suppression de compte ·{' '}
+                              <Link
+                                to={`/admin/membres/${item.id}`}
+                                onClick={() => setTasksOpen(false)}
+                                style={{ color: 'inherit', textDecoration: 'underline' }}
+                              >
+                                {fullName}
+                              </Link>
+                            </div>
+                            <div className="m-task-meta">
+                              {item.email} · Demandée le {fmtDateTime(item.deletion_requested_at)}
+                              {item.deletion_scheduled_at ? ` · Prévue le ${fmtDateTime(item.deletion_scheduled_at)}` : ''}
+                            </div>
+                          </div>
+                          <span className="m-badge red">Délai 30 j</span>
+                        </div>
+                        <div className="m-task-actions">
+                          <button
+                            type="button"
+                            className="m-btn outline sm"
+                            disabled={busyId === `del-cancel-${item.id}` || busyId === `del-${item.id}`}
+                            onClick={() => cancelDeletionRequest(item)}
+                          >
+                            Annuler la demande
+                          </button>
+                          <button
+                            type="button"
+                            className="m-btn danger sm"
+                            disabled={busyId === `del-cancel-${item.id}` || busyId === `del-${item.id}`}
+                            onClick={() => confirmDeleteUser(item)}
+                          >
+                            Supprimer
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
                 </>
               )}
             </div>

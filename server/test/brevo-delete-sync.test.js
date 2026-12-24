@@ -274,7 +274,7 @@ test('DELETE /api/admin/users/:id supprime le compte, synchronise la suppression
   }
 });
 
-test('DELETE /api/auth/me supprime le compte, synchronise la suppression Brevo et n’appelle pas Qonto', async () => {
+test('DELETE /api/auth/me enregistre une demande de suppression à 30 jours et n’appelle pas encore Brevo', async () => {
   resetDb();
   configureBrevo({ contactsListId: 301, newsletterListId: 402 });
   const memberId = insertUser({ email: 'self@exemple.test', role: 'member' });
@@ -288,17 +288,17 @@ test('DELETE /api/auth/me supprime le compte, synchronise la suppression Brevo e
       user: { id: memberId, email: 'self@exemple.test', role: 'member' },
     });
     assert.equal(r.status, 200);
-    assert.deepEqual(r.body, { ok: true });
+    assert.equal(r.body.ok, true);
+    assert.equal(r.body.status, 'deletion_requested');
+    assert.ok(r.body.deletion_scheduled_at);
 
     await waitBackground();
 
-    assert.equal(db.prepare(`SELECT id FROM users WHERE id = ?`).get(memberId), undefined);
-    assert.equal(f.calls.length, 3);
-    assert.ok(f.calls.every((c) => c.url.startsWith('https://api.brevo.com/v3/')));
-    assert.equal(f.calls[0].url, 'https://api.brevo.com/v3/contacts/lists/301/contacts/remove');
-    assert.equal(f.calls[1].url, 'https://api.brevo.com/v3/contacts/lists/402/contacts/remove');
-    assert.equal(f.calls[2].method, 'DELETE');
-    assert.equal(f.calls[2].url, 'https://api.brevo.com/v3/contacts/self%40exemple.test');
+    const row = db.prepare(`SELECT id, deletion_requested_at, deletion_scheduled_at FROM users WHERE id = ?`).get(memberId);
+    assert.ok(row);
+    assert.ok(row.deletion_requested_at);
+    assert.ok(row.deletion_scheduled_at);
+    assert.equal(f.calls.length, 0);
   } finally {
     f.restore();
   }

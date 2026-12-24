@@ -34,7 +34,7 @@ import { retrieveCheckoutSession, getReceiptUrl } from '../lib/stripe.js';
 import { requireAdmin, sendBusinessError } from '../middleware.js';
 import { config } from '../config.js';
 import { adminSetPassword, createResetToken, forcePasswordChange } from '../lib/passwords.js';
-import { adminUpdateUser, adminCreateUser, deleteUserAccount } from '../lib/users.js';
+import { adminUpdateUser, adminCreateUser, deleteUserAccount, cancelAccountDeletion } from '../lib/users.js';
 import {
   sendPasswordResetEmail,
   sendReservationNotification,
@@ -47,6 +47,7 @@ import {
   sendAdminWelcomeEmail,
   previewForcePasswordChangeEmail,
   sendForcePasswordChangeEmail,
+  sendAccountDeletionConfirmedEmail,
 } from '../lib/mailer.js';
 import { defaultSpaceContent } from '../lib/spaceContent.js';
 import { safeName, purgeSpaceFrame } from '../lib/media.js';
@@ -332,6 +333,7 @@ adminRouter.get('/members', (_req, res) => {
               email_verified, totp_enabled, notify_booking, notify_marketing, open_space_quota_used,
               subscription_tier, subscription_status, subscription_source,
               subscription_admin_note, current_period_end, qonto_client_id,
+              deletion_requested_at, deletion_scheduled_at,
               (SELECT COUNT(*) FROM reservations r WHERE r.user_id = users.id) AS reservation_count,
               (SELECT MAX(r.start_at) FROM reservations r WHERE r.user_id = users.id AND r.status = 'confirmed') AS last_visit_at
          FROM users ORDER BY display_name`
@@ -457,7 +459,8 @@ adminRouter.get('/members/:id', (req, res) => {
       `SELECT id, email, display_name, first_name, last_name, phone, billing_address, discovery_source, client_type, siren, company_name, vat_number, qonto_client_id, role, created_at, email_verified,
               totp_enabled, notify_booking, notify_marketing, subscription_tier, subscription_status, subscription_source, subscription_admin_note,
               current_period_start, current_period_end, open_space_quota_used,
-              subscription_cancel_at_period_end, stripe_subscription_id
+              subscription_cancel_at_period_end, stripe_subscription_id,
+              deletion_requested_at, deletion_scheduled_at
          FROM users WHERE id = ?`
     )
     .get(id);
@@ -569,9 +572,25 @@ adminRouter.delete('/users/:id', async (req, res) => {
         deletedBy: req.user.id,
       });
       deleteContactFromBrevo(userSnapshot.email).catch(() => {});
+      sendAccountDeletionConfirmedEmail({
+        to: userSnapshot.email,
+        firstName: userSnapshot.first_name,
+      }).catch(() => {});
     }
     securityEvent('admin_compte_supprime', { adminId: req.user.id, cibleId, ip: req.ip });
     res.json({ ok: true });
+  } catch (err) {
+    sendBusinessError(res, err);
+  }
+});
+
+// Annulation d'une demande de suppression de compte (réactivation par l'admin).
+adminRouter.post('/users/:id/cancel-deletion', (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    const user = cancelAccountDeletion(id);
+    securityEvent('admin_suppression_annulee', { adminId: req.user.id, cibleId: id, ip: req.ip });
+    res.json({ ok: true, user });
   } catch (err) {
     sendBusinessError(res, err);
   }
@@ -1037,7 +1056,20 @@ adminRouter.get('/tasks', (_req, res) => {
     ).all();
     const cancelled_refunds = listCancelledRefundTasks();
     const upcoming_closures = listUpcomingClosures(parisDateKey(new Date()));
-    res.json({ unqualified_refunds, cancelled_refunds, missing_codes, open_claims, upcoming_closures });
+    const deletion_requests = db.prepare(
+      `SELECT id, first_name, last_name, email, deletion_requested_at, deletion_scheduled_at
+         FROM users
+        WHERE deletion_requested_at IS NOT NULL
+        ORDER BY deletion_scheduled_at ASC`
+    ).all();
+    res.json({
+      unqualified_refunds,
+      cancelled_refunds,
+      missing_codes,
+      open_claims,
+      upcoming_closures,
+      deletion_requests,
+    });
   } catch (err) {
     sendBusinessError(res, err, 500);
   }

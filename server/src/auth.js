@@ -151,7 +151,7 @@ const getSession = db.prepare(
           u.phone, u.billing_address, u.cgu_accepted_at, u.profile_completed,
           u.role, u.must_change_password, u.totp_enabled, u.email_verified,
           u.subscription_tier, u.subscription_status, u.subscription_source, u.open_space_quota_used,
-          u.current_period_start, u.current_period_end
+          u.current_period_start, u.current_period_end, u.deletion_requested_at
      FROM sessions s JOIN users u ON u.id = s.user_id
     WHERE s.id = ?`
 );
@@ -186,6 +186,7 @@ export function resolveSession(sessionId) {
   if (!sessionId) return null;
   const row = getSession.get(sessionId);
   if (!row) return null;
+  if (row.deletion_requested_at) return null;
   if (row.expires_at < new Date().toISOString()) {
     deleteSession.run(sessionId);
     return null;

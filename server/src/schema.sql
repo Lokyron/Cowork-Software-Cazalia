@@ -36,6 +36,8 @@ CREATE TABLE IF NOT EXISTS users (
   client_type               TEXT    NOT NULL DEFAULT 'individual', -- 'individual' | 'company'
   siren                     TEXT,
   qonto_client_id           TEXT,
+  deletion_requested_at     TEXT,
+  deletion_scheduled_at     TEXT,
   created_at    TEXT    NOT NULL DEFAULT (datetime('now'))
 );
 

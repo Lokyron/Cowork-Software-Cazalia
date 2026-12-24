@@ -93,6 +93,9 @@ if (!userCols.includes('profile_completed')) {
 }
 // Synchronisation Qonto : identifiant du client correspondant dans Qonto.
 if (!userCols.includes('qonto_client_id')) db.exec(`ALTER TABLE users ADD COLUMN qonto_client_id TEXT`);
+// Demande de suppression de compte (préavis 30 jours).
+if (!userCols.includes('deletion_requested_at')) db.exec(`ALTER TABLE users ADD COLUMN deletion_requested_at TEXT`);
+if (!userCols.includes('deletion_scheduled_at')) db.exec(`ALTER TABLE users ADD COLUMN deletion_scheduled_at TEXT`);
 
 // Migration ponctuelle : chiffrement des secrets TOTP restés en clair.
 // Le secret TOTP est un facteur d'authentification à part entière ; stocké en

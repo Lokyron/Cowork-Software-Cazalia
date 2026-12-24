@@ -368,6 +368,41 @@ ${fallbackLink('{{login_url}}')}`,
 <div style="margin:0 0 16px;">${btn('{{login_url}}', 'Me connecter et changer mon mot de passe')}</div>
 ${fallbackLink('{{login_url}}')}`,
   },
+  {
+    code: 'account_deletion_requested',
+    label: 'Demande de suppression de compte (préavis 30 jours)',
+    subject: '{{site_name}} - prise en compte de votre demande de suppression de compte',
+    body_html: `
+<h1 style="margin:0 0 12px;font-size:22px;">Demande de suppression enregistrée</h1>
+<p style="margin:0 0 16px;line-height:1.6;">Bonjour {{first_name}},</p>
+<p style="margin:0 0 16px;line-height:1.6;">Votre demande de suppression a bien été prise en compte, votre compte n'est plus accessible, vous recevrez une confirmation de suppression dans un maximum de 30&nbsp;jours (au plus tard le <strong>{{deletion_deadline}}</strong>).</p>
+<p style="margin:0 0 16px;line-height:1.6;">Si vous changez d'avis avant cette échéance, vous pouvez nous écrire à <a href="mailto:{{contact_email}}" style="${LINK_STYLE}">{{contact_email}}</a> pour demander l'annulation de la suppression de votre compte.</p>`,
+  },
+  {
+    code: 'account_deletion_confirmed',
+    label: 'Confirmation de suppression définitive du compte',
+    subject: '{{site_name}} - votre compte a bien été supprimé',
+    body_html: `
+<h1 style="margin:0 0 12px;font-size:22px;">Compte supprimé définitivement</h1>
+<p style="margin:0 0 16px;line-height:1.6;">Bonjour {{first_name}},</p>
+<p style="margin:0 0 16px;line-height:1.6;">Nous vous confirmons que votre compte {{site_name}} et l'ensemble des données associées ont été définitivement supprimés.</p>
+<p style="margin:0;color:#5b6577;font-size:13px;line-height:1.6;">Merci d'avoir utilisé {{site_name}}.</p>`,
+  },
+  {
+    code: 'admin_account_deletion_request',
+    label: 'Notification admin : demande de suppression de compte',
+    subject: 'Demande de suppression de compte - {{member_name}} ({{member_email}})',
+    body_html: `
+<h1 style="margin:0 0 12px;font-size:22px;">Demande de suppression de compte</h1>
+<p style="margin:0 0 16px;line-height:1.6;">Un membre vient de demander la suppression de son compte sur {{site_name}}. Vous disposez de 30&nbsp;jours pour effectuer le suivi, supprimer manuellement le compte ou annuler la demande à sa requête.</p>
+<table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;margin:0 0 16px;">
+  <tr><td style="padding:6px 0;color:#5b6577;">Membre</td><td style="padding:6px 0;text-align:right;font-weight:600;">{{member_name}}</td></tr>
+  <tr><td style="padding:6px 0;color:#5b6577;">E-mail</td><td style="padding:6px 0;text-align:right;font-weight:600;">{{member_email}}</td></tr>
+  <tr><td style="padding:6px 0;color:#5b6577;">Demandée le</td><td style="padding:6px 0;text-align:right;font-weight:600;">{{requested_at}}</td></tr>
+  <tr><td style="padding:6px 0;color:#5b6577;">Suppression automatique prévue le</td><td style="padding:6px 0;text-align:right;font-weight:600;">{{deletion_deadline}}</td></tr>
+</table>
+<div style="margin:18px 0 0;">${btn('{{admin_url}}', "Ouvrir l'administration")}</div>`,
+  },
 ];
 
 // ── Gabarits INTERNES (en dur, non éditables, non amorcés en base) ───────────
