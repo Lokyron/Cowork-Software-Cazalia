@@ -104,11 +104,11 @@ export default function Login() {
       <div className="card">
         <BackLink to="/" label="Retour à l'accueil" />
         <img src="/images/logo-cazalia.svg" className="login-logo" alt="Cazalia" />
-        <p className="subtitle" style={{ textAlign: 'center' }}>
+        <h1 className="subtitle" style={{ textAlign: 'center', fontWeight: 500 }}>
           {mfa
             ? 'Vérification en deux étapes.'
             : mode === 'login' ? 'Connexion à votre espace.' : 'Créer un compte membre.'}
-        </p>
+        </h1>
 
         {mfa ? (
           <form onSubmit={submit}>

@@ -18,25 +18,26 @@ export function frameStyle(frame) {
   };
 }
 
-export default function Photo({ src, alt = '', className = '', caption, frame }) {
+export default function Photo({ src, alt = '', className = '', caption, frame, priority = false, ...rest }) {
   const [failed, setFailed] = useState(false);
 
   if (failed || !src) {
     return (
-      <div className={`photo-ph ${className}`} role="img" aria-label={alt || caption}>
+      <div className={`photo-ph ${className}`} role="img" aria-label={alt || caption} {...rest}>
         <span>📷 {caption || 'Photo à venir'}</span>
       </div>
     );
   }
   if (frame) {
     return (
-      <figure className={className}>
+      <figure className={className} {...rest}>
         <img
           src={src}
           alt={alt}
           className="photo-img"
           style={frameStyle(frame)}
-          loading="lazy"
+          loading={priority ? 'eager' : 'lazy'}
+          decoding="async"
           onError={() => setFailed(true)}
         />
       </figure>
@@ -47,8 +48,10 @@ export default function Photo({ src, alt = '', className = '', caption, frame })
       src={src}
       alt={alt}
       className={className}
-      loading="lazy"
+      loading={priority ? 'eager' : 'lazy'}
+      decoding="async"
       onError={() => setFailed(true)}
+      {...rest}
     />
   );
 }

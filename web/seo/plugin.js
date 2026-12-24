@@ -1,6 +1,6 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { loadEnv } from 'vite';
+import { createServer, loadEnv } from 'vite';
 import {
   DEFAULT_BASE_URL, PAGES, PRIVATE_PATHS, canonicalUrl, baseUrl, ogImageUrl,
 } from '../src/lib/seo.js';
@@ -23,7 +23,20 @@ function replaceTag(html, re, replacement, label) {
   return html.replace(re, () => replacement);
 }
 
-function renderPage(html, page, base) {
+function breadcrumbTag(page, base) {
+  if (page.path === '/') return '';
+  const data = {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: 'Accueil', item: canonicalUrl('/', base) },
+      { '@type': 'ListItem', position: 2, name: page.title, item: canonicalUrl(page.path, base) },
+    ],
+  };
+  return `    <script type="application/ld+json">${JSON.stringify(data)}</script>\n`;
+}
+
+function renderPage(html, page, base, appHtml = '') {
   const url = canonicalUrl(page.path, base);
   const t = esc(page.title);
   const d = esc(page.description);
@@ -39,6 +52,11 @@ function renderPage(html, page, base) {
   // canonical/og:* déjà remplacées ci-dessus) ; twitter:card retombe sur og:image.
   // Si la base est surchargée, on aligne le reste (JSON-LD) sur la nouvelle base.
   if (base !== DEFAULT_BASE_URL) out = out.split(DEFAULT_BASE_URL).join(base);
+  const bc = breadcrumbTag(page, base);
+  if (bc) out = out.replace('</head>', `${bc}  </head>`);
+  if (appHtml) {
+    out = out.replace('<div id="root"></div>', `<div id="root">${appHtml}</div>`);
+  }
   return out;
 }
 
@@ -52,16 +70,39 @@ export default function seoPlugin() {
       config = c;
       try { env = loadEnv(c.mode, c.envDir || c.root, 'VITE_'); } catch { env = {}; }
     },
-    closeBundle() {
+    async closeBundle() {
+      let ssrServer;
       try {
         const dist = join(config.root, config.build.outDir);
         const base = baseUrl(env.VITE_PUBLIC_BASE_URL || process.env.VITE_PUBLIC_BASE_URL);
         const indexHtml = readFileSync(join(dist, 'index.html'), 'utf8');
 
+        let ssrRender = null;
+        try {
+          ssrServer = await createServer({
+            root: config.root,
+            server: { middlewareMode: true, hmr: false },
+            appType: 'custom',
+            logLevel: 'silent',
+          });
+          const mod = await ssrServer.ssrLoadModule('/src/entry-server.jsx');
+          ssrRender = mod.render;
+        } catch (ssrErr) {
+          console.warn(`\n[cazalia-seo] Pré-rendu HTML ignoré : ${ssrErr?.message || ssrErr}\n`);
+        }
+
         // Pages : '/' réécrit sur place, les autres dans dist/<route>/index.html.
         const indexable = PAGES.filter((p) => p.indexable);
         for (const page of indexable) {
-          const html = renderPage(indexHtml, page, base);
+          let appHtml = '';
+          if (ssrRender) {
+            try {
+              appHtml = ssrRender(page.path);
+            } catch (routeErr) {
+              console.warn(`[cazalia-seo] Pré-rendu ignoré pour ${page.path} : ${routeErr?.message || routeErr}`);
+            }
+          }
+          const html = renderPage(indexHtml, page, base, appHtml);
           if (page.path === '/') {
             writeFileSync(join(dist, 'index.html'), html);
           } else {
@@ -92,6 +133,8 @@ export default function seoPlugin() {
       } catch (err) {
         // Jamais bloquant : le SEO ne doit pas empêcher un déploiement.
         console.warn(`\n[cazalia-seo] AVERTISSEMENT : génération SEO incomplète, le build continue. Cause : ${err?.message || err}\n`);
+      } finally {
+        if (ssrServer) await ssrServer.close().catch(() => {});
       }
     },
   };

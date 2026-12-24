@@ -35,7 +35,7 @@ export default function PublicHeader({ solid = false }) {
           {SECTIONS.map((s) => (
             <a key={s.id} href={`/#${s.id}`}>{s.label}</a>
           ))}
-          <Link to="/tarifs">Tarifs</Link>
+          <Link to="/tarifs/">Tarifs</Link>
         </nav>
         <div className="public-cta">
           {user ? (

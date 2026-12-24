@@ -102,14 +102,31 @@ export const PRIVATE_PATHS = [
   '/mot-de-passe-oublie',
   '/reserver',
   '/mon-espace',
+  '/mon-abonnement',
   '/mon-planning',
   '/mes-paiements',
   '/mon-compte',
   '/admin',
+  '/apercu-besoin.html',
 ];
 
-// Retrouve la page publique d'un chemin (tolère le slash final).
+// Routes publiques non indexables (auth, prototype) : reçoivent <meta name="robots" content="noindex">.
+export const NOINDEX_PATHS = [
+  '/login',
+  '/reset-password',
+  '/verifier-email',
+  '/mot-de-passe-oublie',
+  '/test-checkout-flow',
+];
+
+// Alias d'URLs canoniques : évite le contenu dupliqué tout en conservant les bonnes métadonnées.
+const PATH_ALIASES = {
+  '/mentions-legales': '/cgu',
+};
+
+// Retrouve la page publique d'un chemin (tolère le slash final et les alias).
 export function findPage(pathname) {
-  const p = pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname;
+  const normalized = pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname;
+  const p = PATH_ALIASES[normalized] || normalized;
   return PAGES.find((page) => page.path === p);
 }

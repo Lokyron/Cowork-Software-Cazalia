@@ -6,7 +6,8 @@ import { AuthProvider } from './auth.jsx';
 import { CartProvider } from './cart.jsx';
 import './styles.css';
 
-ReactDOM.createRoot(document.getElementById('root')).render(
+const rootEl = document.getElementById('root');
+const tree = (
   <React.StrictMode>
     <BrowserRouter>
       <AuthProvider>
@@ -17,3 +18,9 @@ ReactDOM.createRoot(document.getElementById('root')).render(
     </BrowserRouter>
   </React.StrictMode>
 );
+
+if (rootEl.hasChildNodes()) {
+  ReactDOM.hydrateRoot(rootEl, tree);
+} else {
+  ReactDOM.createRoot(rootEl).render(tree);
+}

@@ -1,8 +1,8 @@
 {
-  "name": "Cazalia Admin",
+  "name": "Cazalia",
   "short_name": "Cazalia",
-  "description": "Gestion des réservations, planning et alertes Cazalia",
-  "start_url": "/admin",
+  "description": "Espace de coworking au cœur de Boutonnet à Montpellier",
+  "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait-primary",

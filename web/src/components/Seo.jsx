@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
-import { PAGES, SITE_NAME, canonicalUrl, baseUrl, findPage, ogImageUrl } from '../lib/seo.js';
+import { PAGES, NOINDEX_PATHS, SITE_NAME, canonicalUrl, baseUrl, findPage, ogImageUrl } from '../lib/seo.js';
 
 // Met à jour <head> lors de la navigation côté client (le HTML servi aux
 // crawlers, lui, est pré-généré au build par web/seo/plugin.js).
@@ -43,10 +43,11 @@ export default function Seo({ title, description, path, noindex = false }) {
 }
 
 // Résout la route courante. Hors table PAGES (pages privées, 404) : titre
-// neutre, pas de canonical.
+// neutre, pas de canonical ; noindex pour les routes d'auth et prototypes.
 export function RouteSeo() {
   const { pathname } = useLocation();
-  const page = findPage(pathname);
+  const normalized = pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname;
+  const page = findPage(normalized);
   if (page) return <Seo title={page.title} description={page.description} path={page.path} />;
-  return <Seo title={SITE_NAME} description={DEFAULT.description} />;
+  return <Seo title={SITE_NAME} description={DEFAULT.description} noindex={NOINDEX_PATHS.includes(normalized)} />;
 }

@@ -163,9 +163,9 @@ function SiteFooter() {
     <footer className="site-footer">
       <div className="footer-main">
         <nav className="footer-links">
-          <Link to="/cgu">Mentions légales</Link>
+          <Link to="/cgu/">Mentions légales</Link>
           <a href="#cookies" onClick={(e) => { e.preventDefault(); openCookieBanner(); }}>Cookies</a>
-          <Link to="/newsletter">Newsletter</Link>
+          <Link to="/newsletter/">Newsletter</Link>
         </nav>
         <span className="muted">© {new Date().getFullYear()} Cazalia</span>
       </div>
@@ -182,11 +182,12 @@ export default function App() {
     trackPageView(location.pathname + location.search);
   }, [location.pathname, location.search]);
 
-  // La landing (/) et les pages publiques (/rejoindre, /cgu) ont leur propre
+  // La landing (/) et les pages publiques (/rejoindre, /cgu, etc.) ont leur propre
   // présentation ; on masque la nav applicative.
-  const isLanding = location.pathname === '/';
-  const isAdminRoute = location.pathname.startsWith('/admin');
-  const isPublic = isLanding || ['/rejoindre', '/cgu', '/tarifs', '/test-checkout-flow'].includes(location.pathname);
+  const normalizedPath = location.pathname.length > 1 ? location.pathname.replace(/\/+$/, '') : location.pathname;
+  const isLanding = normalizedPath === '/';
+  const isAdminRoute = normalizedPath.startsWith('/admin');
+  const isPublic = isLanding || ['/rejoindre', '/cgu', '/mentions-legales', '/cgv', '/reclamation', '/newsletter', '/tarifs', '/test-checkout-flow'].includes(normalizedPath);
 
   // Compte créé par l'admin : changement de mot de passe forcé avant tout accès.
   if (user && user.must_change_password) {

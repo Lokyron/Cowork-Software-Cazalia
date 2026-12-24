@@ -37,9 +37,10 @@ export default function Landing() {
     <div className="landing">
       <PublicHeader user={user} />
 
+      <main>
       {/* ── Hero ─────────────────────────────────────────────────────────── */}
       <section className="hero">
-        <Photo src={media.hero || '/images/hero.jpg'} alt="Notre espace de co-working" className="hero-img" frame={media.hero ? media.frames.hero : undefined} caption="Photo d'ambiance à venir" />
+        <Photo src={media.hero || '/images/hero.jpg'} alt="Notre espace de co-working" className="hero-img" frame={media.hero ? media.frames.hero : undefined} caption="Photo d'ambiance à venir" priority />
         <div className="hero-overlay" />
         <div className="hero-content">
           <span className="eyebrow">Espace de co-working</span>
@@ -50,7 +51,7 @@ export default function Landing() {
           </p>
           <div className="hero-actions">
             <button onClick={goReserve}>Réserver une place</button>
-            <Link to="/tarifs" className="btn-secondary">Voir les tarifs</Link>
+            <Link to="/tarifs/" className="btn-secondary">Voir les tarifs</Link>
           </div>
         </div>
       </section>
@@ -147,7 +148,7 @@ export default function Landing() {
             {/* Photos réglées dans l'admin (API /media), dupliquées pour une boucle sans couture. */}
             <div className="carousel-track">
               {[...gallery, ...gallery].map((src, i) => (
-                <Photo key={i} src={src} alt={`Photo ${(i % gallery.length) + 1}`} className="carousel-item" frame={media.frames.carousel?.[src]} caption="Photo" />
+                <Photo key={i} src={src} alt={i >= gallery.length ? '' : `Photo ${i + 1}`} aria-hidden={i >= gallery.length ? 'true' : undefined} className="carousel-item" frame={media.frames.carousel?.[src]} caption="Photo" />
               ))}
             </div>
           </div>
@@ -189,15 +190,16 @@ export default function Landing() {
           {!user && <Link to="/login" className="btn-secondary">J'ai déjà un compte</Link>}
         </div>
       </section>
+      </main>
 
       <footer className="landing-footer">
         <div className="footer-main">
           <span>Cazalia</span>
           <nav className="footer-links">
-            <Link to="/tarifs">Tarifs</Link>
-            <Link to="/cgu">Mentions légales</Link>
+            <Link to="/tarifs/">Tarifs</Link>
+            <Link to="/cgu/">Mentions légales</Link>
             <a href="#cookies" onClick={(e) => { e.preventDefault(); window.dispatchEvent(new CustomEvent('cazalia:open-cookie-banner')); }}>Cookies</a>
-            <Link to="/newsletter">Newsletter</Link>
+            <Link to="/newsletter/">Newsletter</Link>
           </nav>
           <span className="muted">© {new Date().getFullYear()} Cazalia</span>
         </div>
