@@ -3,6 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { api, msg } from '../api.js';
 import DangerDelete from '../components/DangerDelete.jsx';
 import SubGiftEmailModal from '../components/SubGiftEmailModal.jsx';
+import ForcePasswordChangeModal from '../components/ForcePasswordChangeModal.jsx';
 import PasswordInput from '../components/PasswordInput.jsx';
 import AdminMemberBooking from '../components/AdminMemberBooking.jsx';
 import ReservationDetail from '../components/ReservationDetail.jsx';
@@ -59,6 +60,7 @@ export default function MobileMemberDetail() {
   const [subEmailPreview, setSubEmailPreview] = useState(null);
   const [pwd, setPwd] = useState('');
   const [resetLink, setResetLink] = useState(null);
+  const [forcePwdOpen, setForcePwdOpen] = useState(false);
   const [resaFilter, setResaFilter] = useState('all');
   const [bookingOpen, setBookingOpen] = useState(false);
   const [selectedResa, setSelectedResa] = useState(null); // { reservation, events }
@@ -341,13 +343,16 @@ export default function MobileMemberDetail() {
           </span>
         </div>
 
-        <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
+        <div style={{ display: 'flex', gap: 8, marginTop: 12, flexWrap: 'wrap' }}>
           <button type="button" className="ma-btn accent sm" style={{ flex: 1 }} onClick={() => setBookingOpen(true)}>
             <IconPlus size={14} /> Réserver pour lui
           </button>
           <ActionButton className="ma-btn outline sm" onClick={sendResetLink} loadingLabel="Envoi…" successLabel="Envoyé !">
             <IconMail size={14} /> Lien MDP
           </ActionButton>
+          <button type="button" className="ma-btn outline sm" style={{ width: '100%' }} onClick={() => setForcePwdOpen(true)}>
+            Forcer le changement de mot de passe
+          </button>
         </div>
 
         {resetLink && (
@@ -765,13 +770,16 @@ export default function MobileMemberDetail() {
                 onChange={(e) => setPwd(e.target.value)}
               />
             </div>
-            <div style={{ display: 'flex', gap: 8 }}>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
               <ActionButton className="ma-btn sm" style={{ flex: 1 }} onClick={setPassword} successLabel="Défini !">
                 Définir
               </ActionButton>
               <ActionButton className="ma-btn outline sm" style={{ flex: 1 }} onClick={sendResetLink} loadingLabel="Envoi…" successLabel="Envoyé !">
                 <IconMail size={14} /> Lien reset
               </ActionButton>
+              <button type="button" className="ma-btn outline sm" style={{ width: '100%' }} onClick={() => setForcePwdOpen(true)}>
+                Forcer le changement de mot de passe
+              </button>
             </div>
           </div>
 
@@ -816,6 +824,11 @@ export default function MobileMemberDetail() {
         busy={subBusy}
         onConfirm={notifySub}
         onClose={() => setSubEmailPreview(null)}
+      />
+      <ForcePasswordChangeModal
+        member={forcePwdOpen ? m : null}
+        onClose={() => setForcePwdOpen(false)}
+        onDone={load}
       />
     </div>
   );

@@ -117,3 +117,56 @@ export async function syncAllMembers() {
   }
   return { total: rows.length, subscribed, ok, failed };
 }
+
+/**
+ * Supprime un contact de Brevo (listes + fiche contact) et nettoie la table
+ * locale `newsletter_subscribers` lors de la suppression d'un membre.
+ * Best-effort : ne lève jamais d'exception.
+ *
+ * @param {string} email Adresse du contact supprimé.
+ * @returns {Promise<{deleted: boolean, reason?: string}>}
+ */
+export async function deleteContactFromBrevo(email) {
+  const addr = String(email || '').trim().toLowerCase();
+  if (!EMAIL_RE.test(addr)) return { deleted: false, reason: 'EMAIL_INVALIDE' };
+
+  try {
+    db.prepare(`DELETE FROM newsletter_subscribers WHERE LOWER(email) = LOWER(?)`).run(addr);
+  } catch (err) {
+    console.warn(`[newsletter] suppression locale échec (${addr}) : ${err.message}`);
+  }
+
+  let brevoConfig;
+  try {
+    brevoConfig = getBrevo();
+  } catch (err) {
+    console.warn(`[newsletter] lecture config Brevo échec (${addr}) : ${err.message}`);
+    return { deleted: false, reason: err.message };
+  }
+
+  const { apiKey, newsletterListId, contactsListId, configured } = brevoConfig;
+  if (!configured) return { deleted: false, reason: 'BREVO_NON_CONFIGURE' };
+
+  const listIds = [];
+  if (contactsListId) listIds.push(contactsListId);
+  if (newsletterListId && !listIds.includes(newsletterListId)) listIds.push(newsletterListId);
+
+  for (const listId of listIds) {
+    try {
+      // eslint-disable-next-line no-await-in-loop
+      await brevo.removeContactFromList({ apiKey, email: addr, listId });
+    } catch (err) {
+      if (err.status !== 400 && err.status !== 404) {
+        console.warn(`[newsletter] retrait liste ${listId} échec (${addr}) : ${err.message}`);
+      }
+    }
+  }
+
+  try {
+    await brevo.deleteContact({ apiKey, email: addr });
+    return { deleted: true };
+  } catch (err) {
+    console.warn(`[newsletter] suppression contact Brevo échec (${addr}) : ${err.message}`);
+    return { deleted: false, reason: err.message };
+  }
+}

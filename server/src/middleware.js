@@ -52,6 +52,33 @@ export function requireAdmin(req, res, next) {
   next();
 }
 
+const PASSWORD_CHANGE_EXEMPT_PATHS = new Set([
+  '/api/auth/me',
+  '/api/auth/logout',
+  '/api/auth/change-password',
+  '/api/health',
+]);
+
+/**
+ * Bloque les requêtes API authentifiées tant que l'utilisateur doit changer son
+ * mot de passe (`must_change_password === true`), sauf les routes indispensables
+ * au changement de mot de passe, à la session courante et à la santé du service.
+ *
+ * @param {import('express').Request} req
+ * @param {import('express').Response} res
+ * @param {import('express').NextFunction} next
+ * @returns {void}
+ */
+export function requirePasswordChanged(req, res, next) {
+  if (!req.user?.must_change_password) return next();
+  const path = String(req.originalUrl || req.url || '').split('?')[0];
+  if (PASSWORD_CHANGE_EXEMPT_PATHS.has(path)) return next();
+  return res.status(403).json({
+    error: 'MOT_DE_PASSE_A_CHANGER',
+    message: 'Vous devez modifier votre mot de passe avant de continuer.',
+  });
+}
+
 // Traduit les erreurs métier (e.code) en statut HTTP cohérent.
 const CODE_TO_STATUS = {
   COMPLET: 409,
@@ -74,6 +101,7 @@ const CODE_TO_STATUS = {
   CHAMPS_INVALIDES: 400,
   MOT_DE_PASSE_FAIBLE: 400,
   MOT_DE_PASSE_ACTUEL_INVALIDE: 400,
+  MOT_DE_PASSE_A_CHANGER: 403,
   UTILISATEUR_INTROUVABLE: 404,
   TOKEN_INVALIDE: 400,
   CONFIRMATION_INVALIDE: 400,

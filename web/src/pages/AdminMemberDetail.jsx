@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api, msg } from '../api.js';
 import DangerDelete from '../components/DangerDelete.jsx';
 import SubGiftEmailModal from '../components/SubGiftEmailModal.jsx';
+import ForcePasswordChangeModal from '../components/ForcePasswordChangeModal.jsx';
 import PasswordInput from '../components/PasswordInput.jsx';
 import ReservationTimeline from '../components/ReservationTimeline.jsx';
 import AdminMemberBooking from '../components/AdminMemberBooking.jsx';
@@ -102,6 +103,7 @@ export default function AdminMemberDetail() {
   const [subEmailPreview, setSubEmailPreview] = useState(null);
   const [pwd, setPwd] = useState('');
   const [resetLink, setResetLink] = useState(null);
+  const [forcePwdOpen, setForcePwdOpen] = useState(false);
   const [resaFilter, setResaFilter] = useState('all');
   const [bookingOpen, setBookingOpen] = useState(false);
   const infoAct = useActionState();
@@ -374,6 +376,9 @@ export default function AdminMemberDetail() {
             <ActionButton className="outline" onClick={sendResetLink} loadingLabel="Envoi…" successLabel="Envoyé !">
               <IconMail size={15} /> Lien reset
             </ActionButton>
+            <button type="button" className="outline" onClick={() => setForcePwdOpen(true)}>
+              Forcer le changement de mot de passe
+            </button>
           </div>
         </div>
 
@@ -638,6 +643,9 @@ export default function AdminMemberDetail() {
                 <ActionButton className="outline" onClick={sendResetLink} loadingLabel="Envoi…" successLabel="Envoyé !">
                   <IconMail size={14} /> Envoyer lien reset
                 </ActionButton>
+                <button type="button" className="outline" onClick={() => setForcePwdOpen(true)}>
+                  Forcer le changement de mot de passe
+                </button>
               </div>
             </div>
 
@@ -850,6 +858,11 @@ export default function AdminMemberDetail() {
         busy={subBusy}
         onConfirm={notifySub}
         onClose={() => setSubEmailPreview(null)}
+      />
+      <ForcePasswordChangeModal
+        member={forcePwdOpen ? m : null}
+        onClose={() => setForcePwdOpen(false)}
+        onDone={load}
       />
     </div>
   );

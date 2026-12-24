@@ -254,3 +254,25 @@ export async function removeContactFromList({ apiKey, email, listId }) {
     body: { emails: [email] },
   });
 }
+
+/**
+ * Supprime définitivement un contact de Brevo.
+ * Un statut 404 (contact déjà absent) est traité comme un succès (`{ ok: true }`).
+ *
+ * @param {object} p
+ * @param {string} p.apiKey Clé d'API Brevo.
+ * @param {string} p.email Adresse du contact.
+ * @returns {Promise<{ok: boolean}>}
+ * @throws {Error} Si Brevo refuse l'opération (hors 404).
+ */
+export async function deleteContact({ apiKey, email }) {
+  try {
+    await call(apiKey, `/contacts/${encodeURIComponent(email)}`, {
+      method: 'DELETE',
+    });
+    return { ok: true };
+  } catch (err) {
+    if (err.status === 404) return { ok: true };
+    throw err;
+  }
+}

@@ -2,6 +2,7 @@ import { useEffect, useState, useCallback } from 'react';
 import { api, msg } from '../api.js';
 import DangerDelete from './DangerDelete.jsx';
 import SubGiftEmailModal from './SubGiftEmailModal.jsx';
+import ForcePasswordChangeModal from './ForcePasswordChangeModal.jsx';
 import PasswordInput from './PasswordInput.jsx';
 import ReservationTimeline from './ReservationTimeline.jsx';
 import ActionButton, { useActionState } from './ActionButton.jsx';
@@ -29,6 +30,7 @@ export default function MemberDetail({ memberId, onClose, onChanged, onBook }) {
   const [subEmailPreview, setSubEmailPreview] = useState(null);
   const [pwd, setPwd] = useState('');
   const [resetLink, setResetLink] = useState(null);
+  const [forcePwdOpen, setForcePwdOpen] = useState(false);
   const infoAct = useActionState();
   const subAct = useActionState();
 
@@ -356,9 +358,12 @@ export default function MemberDetail({ memberId, onClose, onChanged, onBook }) {
           <div className="field"><label>Définir un nouveau mot de passe</label>
             <PasswordInput placeholder={`≥ ${PASSWORD_MIN_LENGTH} caractères`} title={PASSWORD_RULE} value={pwd} onChange={(e) => setPwd(e.target.value)} />
           </div>
-          <div style={{ display: 'flex', gap: 8 }}>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <ActionButton onClick={setPassword} successLabel="Défini !">Définir</ActionButton>
             <ActionButton className="outline" onClick={sendResetLink} loadingLabel="Envoi…" successLabel="Envoyé !">✉︎ Lien reset</ActionButton>
+            <button type="button" className="outline" onClick={() => setForcePwdOpen(true)}>
+              Forcer le changement de mot de passe
+            </button>
           </div>
           {resetLink && (
             <div style={{ display: 'flex', gap: 6, marginTop: 8 }}>
@@ -416,6 +421,11 @@ export default function MemberDetail({ memberId, onClose, onChanged, onBook }) {
           busy={subBusy}
           onConfirm={notifySub}
           onClose={() => setSubEmailPreview(null)}
+        />
+        <ForcePasswordChangeModal
+          member={forcePwdOpen ? m : null}
+          onClose={() => setForcePwdOpen(false)}
+          onDone={refresh}
         />
       </div>
     </div>

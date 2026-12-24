@@ -242,7 +242,12 @@ const countSentTodayStmt = db.prepare(
  * @returns {'critical' | 'marketing' | 'transactional'}
  */
 function mailKind(templateCode, marketing) {
-  if (templateCode === 'password_reset' || templateCode === 'email_verification') return 'critical';
+  if (
+    templateCode === 'password_reset'
+    || templateCode === 'email_verification'
+    || templateCode === 'admin_welcome'
+    || templateCode === 'force_password_change'
+  ) return 'critical';
   if (marketing || templateCode === 'manual') return 'marketing';
   return 'transactional';
 }
@@ -436,7 +441,12 @@ const getUserStmt = db.prepare(`SELECT id, email, display_name, first_name, noti
 // et `bypassOptOut` permet d'envoyer les communications importantes de service.
 function allowed(user, code, marketing, bypassOptOut = false) {
   if (bypassOptOut) return true;
-  if (code === 'password_reset' || code === 'email_verification') return true;
+  if (
+    code === 'password_reset'
+    || code === 'email_verification'
+    || code === 'admin_welcome'
+    || code === 'force_password_change'
+  ) return true;
   if (marketing || code === 'manual') return !!user.notify_marketing;
   return !!user.notify_booking; // transactionnels réservation
 }
@@ -859,6 +869,74 @@ export async function sendPasswordResetEmail({ to, displayName, resetUrl, userId
   if (userId) return sendToUser({ userId, code: 'password_reset', vars });
   const rendered = renderTemplate('password_reset', vars);
   return sendMail({ to, subject: rendered.subject, html: rendered.html, templateCode: 'password_reset' });
+}
+
+/**
+ * Prévisualise l'e-mail de bienvenue pour un compte créé par un administrateur.
+ *
+ * @param {{firstName?: string, email?: string, tempPassword?: string, loginUrl?: string}} p
+ * @returns {{subject: string, html: string, text: string} | null}
+ */
+export function previewAdminWelcomeEmail({ firstName, email, tempPassword, loginUrl } = {}) {
+  const vars = {
+    first_name: firstName || '',
+    email: email || '',
+    temp_password: tempPassword || '',
+    login_url: loginUrl || `${baseUrl()}/connexion`,
+  };
+  const rendered = renderTemplate('admin_welcome', vars);
+  if (!rendered) return null;
+  return { subject: rendered.subject, html: rendered.html, text: htmlToText(rendered.html) };
+}
+
+/**
+ * Envoie l'e-mail de bienvenue avec mot de passe temporaire (compte créé par admin).
+ *
+ * @param {{to: string, userId?: number, firstName?: string, email?: string, tempPassword: string, loginUrl?: string}} p
+ */
+export async function sendAdminWelcomeEmail({ to, userId, firstName, email, tempPassword, loginUrl }) {
+  const vars = {
+    first_name: firstName || '',
+    email: email || to || '',
+    temp_password: tempPassword || '',
+    login_url: loginUrl || `${baseUrl()}/connexion`,
+  };
+  if (userId) return sendToUser({ userId, code: 'admin_welcome', vars, bypassOptOut: true });
+  const rendered = renderTemplate('admin_welcome', vars);
+  if (!rendered) return { sent: false, reason: 'TEMPLATE_INTROUVABLE' };
+  return sendMail({ to, subject: rendered.subject, html: rendered.html, templateCode: 'admin_welcome' });
+}
+
+/**
+ * Prévisualise l'e-mail de changement de mot de passe obligatoire.
+ *
+ * @param {{firstName?: string, loginUrl?: string}} p
+ * @returns {{subject: string, html: string, text: string} | null}
+ */
+export function previewForcePasswordChangeEmail({ firstName, loginUrl } = {}) {
+  const vars = {
+    first_name: firstName || '',
+    login_url: loginUrl || `${baseUrl()}/connexion`,
+  };
+  const rendered = renderTemplate('force_password_change', vars);
+  if (!rendered) return null;
+  return { subject: rendered.subject, html: rendered.html, text: htmlToText(rendered.html) };
+}
+
+/**
+ * Envoie la notification de changement de mot de passe obligatoire.
+ *
+ * @param {{to: string, userId?: number, firstName?: string, loginUrl?: string}} p
+ */
+export async function sendForcePasswordChangeEmail({ to, userId, firstName, loginUrl }) {
+  const vars = {
+    first_name: firstName || '',
+    login_url: loginUrl || `${baseUrl()}/connexion`,
+  };
+  if (userId) return sendToUser({ userId, code: 'force_password_change', vars, bypassOptOut: true });
+  const rendered = renderTemplate('force_password_change', vars);
+  if (!rendered) return { sent: false, reason: 'TEMPLATE_INTROUVABLE' };
+  return sendMail({ to, subject: rendered.subject, html: rendered.html, templateCode: 'force_password_change' });
 }
 
 // Notification admin sur une réservation (modif/annulation). Route vers les templates.

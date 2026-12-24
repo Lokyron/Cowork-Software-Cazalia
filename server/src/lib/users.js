@@ -1,8 +1,8 @@
 import { db } from '../db.js';
-import { config } from '../config.js';
 import { hashPassword } from '../auth.js';
 import { fail } from './errors.js';
 import { markUnverified } from './emailVerification.js';
+import { generateRandomPassword } from './passwords.js';
 
 const getById = db.prepare(`SELECT * FROM users WHERE id = ?`);
 const emailTaken = db.prepare(`SELECT id FROM users WHERE email = ? AND id <> ?`);
@@ -216,12 +216,12 @@ export function deleteUserAccount(userId) {
 
 /**
  * Crée un compte depuis le back-office.
- * Le compte reçoit le mot de passe par défaut du service et le drapeau
- * `must_change_password` : la valeur communiquée à l'utilisateur ne reste
- * jamais valable au-delà de sa première connexion.
+ * Le compte reçoit un mot de passe temporaire aléatoire unique et le drapeau
+ * `must_change_password = 1` : la valeur communiquée à l'utilisateur n'est
+ * jamais stockée en clair et ne reste valable que jusqu'à sa première connexion.
  *
  * @param {Record<string, unknown>} body Champs du formulaire admin.
- * @returns {{user: object, default_password: string}}
+ * @returns {{user: object, default_password: string, temp_password: string}}
  * @throws {Error} `CHAMPS_INVALIDES`, `EMAIL_DEJA_PRIS`.
  */
 export function adminCreateUser(body) {
@@ -238,6 +238,7 @@ export function adminCreateUser(body) {
   if (emailExists.get(email)) throw fail('EMAIL_DEJA_PRIS');
 
   const displayName = `${firstName} ${lastName}`;
+  const tempPassword = generateRandomPassword();
   const info = insertStmt.run({
     email,
     display_name: displayName,
@@ -245,13 +246,14 @@ export function adminCreateUser(body) {
     last_name: lastName,
     phone,
     billing_address: billingAddress,
-    password_hash: hashPassword(config.defaultUserPassword),
+    password_hash: hashPassword(tempPassword),
     role,
   });
   return {
     user: publicUser(getById.get(info.lastInsertRowid)),
-    // Renvoyé pour que l'admin puisse le communiquer (l'utilisateur devra le changer).
-    default_password: config.defaultUserPassword,
+    // Renvoyé une seule fois à l'appelant pour communication initiale ; jamais stocké en clair.
+    default_password: tempPassword,
+    temp_password: tempPassword,
   };
 }
 

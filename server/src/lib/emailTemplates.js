@@ -24,6 +24,9 @@ export const TEMPLATE_VARIABLES = [
   ['calendar_url', "Lien « Ajouter à Google Agenda »"],
   ['reset_link', 'Lien de réinitialisation du mot de passe'],
   ['verify_link', "Lien de vérification de l'adresse e-mail"],
+  ['email', "Adresse e-mail de l'utilisateur"],
+  ['temp_password', 'Mot de passe temporaire généré'],
+  ['login_url', 'Lien vers la page de connexion'],
   ['lead_subject', 'Sujet choisi dans le formulaire de contact'],
   ['lead_message', 'Message saisi dans le formulaire de contact'],
   ['dashboard_url', "Lien vers l'espace client"],
@@ -46,6 +49,8 @@ export const PREHEADERS = {
   password_reset: 'Ce lien est valable 2 heures.',
   email_verification: 'Ce lien est valable 7 jours.',
   lead_ack: 'Nous avons bien pris en compte votre demande.',
+  admin_welcome: 'Votre compte est prêt. Un changement de mot de passe sera demandé à la connexion.',
+  force_password_change: 'Vos sessions actives ont été déconnectées. Changez votre mot de passe à la prochaine connexion.',
 };
 
 // Variantes de la mention de pied de page, selon le destinataire.
@@ -334,6 +339,34 @@ ${fallbackLink('{{verify_link}}')}
 <p style="margin:0 0 16px;line-height:1.6;">Bonjour {{first_name}},</p>
 <p style="margin:0 0 16px;line-height:1.6;">[Votre message ici]</p>
 <div style="margin:18px 0 0;">${btn('{{dashboard_url}}', 'Accéder à mon espace')}</div>`,
+  },
+  {
+    code: 'admin_welcome',
+    label: 'Bienvenue (compte créé par un administrateur)',
+    subject: 'Bienvenue sur {{site_name}} - vos identifiants de connexion',
+    body_html: `
+<h1 style="margin:0 0 12px;font-size:22px;">Bienvenue sur {{site_name}}</h1>
+<p style="margin:0 0 16px;line-height:1.6;">Bonjour {{first_name}},</p>
+<p style="margin:0 0 16px;line-height:1.6;">Votre compte vient d'être créé par l'équipe {{site_name}}. Vous pouvez dès maintenant vous connecter avec les identifiants ci-dessous&nbsp;:</p>
+<div style="border:1px solid rgba(28,49,85,.15);border-radius:10px;padding:14px 16px;background:#f5f8ff;margin:16px 0;">
+  <div style="margin:0 0 8px;"><strong>Adresse e-mail&nbsp;:</strong> {{email}}</div>
+  <div><strong>Mot de passe temporaire&nbsp;:</strong> <span style="font-family:ui-monospace,Menlo,monospace;font-weight:700;">{{temp_password}}</span></div>
+</div>
+<p style="margin:0 0 16px;line-height:1.6;">Pour des raisons de sécurité, vous devrez obligatoirement choisir un nouveau mot de passe personnel lors de votre prochaine connexion.</p>
+<div style="margin:0 0 16px;">${btn('{{login_url}}', 'Me connecter')}</div>
+${fallbackLink('{{login_url}}')}`,
+  },
+  {
+    code: 'force_password_change',
+    label: 'Changement de mot de passe obligatoire',
+    subject: '{{site_name}} - changement de mot de passe requis',
+    body_html: `
+<h1 style="margin:0 0 12px;font-size:22px;">Changement de mot de passe requis</h1>
+<p style="margin:0 0 16px;line-height:1.6;">Bonjour {{first_name}},</p>
+<p style="margin:0 0 16px;line-height:1.6;">Un administrateur a demandé le renouvellement de votre mot de passe sur {{site_name}}.</p>
+<p style="margin:0 0 16px;line-height:1.6;">Par mesure de sécurité, toutes vos sessions actives ont été déconnectées. Vous devrez définir un nouveau mot de passe lors de votre prochaine connexion.</p>
+<div style="margin:0 0 16px;">${btn('{{login_url}}', 'Me connecter et changer mon mot de passe')}</div>
+${fallbackLink('{{login_url}}')}`,
   },
 ];
 

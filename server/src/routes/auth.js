@@ -37,7 +37,7 @@ import {
   upsertGoogleUser,
   verifyOAuthStateToken,
 } from '../lib/googleOAuth.js';
-import { syncUser } from '../lib/newsletter.js';
+import { syncUser, deleteContactFromBrevo } from '../lib/newsletter.js';
 import { syncUserToQonto } from '../lib/qonto.js';
 import { sendPasswordResetEmail, sendEmailVerificationEmail } from '../lib/mailer.js';
 import { createVerificationToken, settleVerificationToken, getVerificationInfo, consumeVerificationToken } from '../lib/emailVerification.js';
@@ -534,7 +534,9 @@ authRouter.delete('/me', requireAuth, (req, res) => {
     if (String(req.body?.confirm) !== 'SUPPRIMER') {
       return res.status(400).json({ error: 'CONFIRMATION_INVALIDE' });
     }
+    const email = req.user.email;
     deleteUserAccount(req.user.id);
+    deleteContactFromBrevo(email).catch(() => {});
     destroySession(req.cookies?.[config.cookieName]);
     res.clearCookie(config.cookieName, clearCookieOptions(req));
     return res.json({ ok: true });

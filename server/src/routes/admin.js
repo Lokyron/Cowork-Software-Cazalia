@@ -33,9 +33,21 @@ import { listStalePendingOrders, getPendingOrder, fulfillOrder, attachReceipt, a
 import { retrieveCheckoutSession, getReceiptUrl } from '../lib/stripe.js';
 import { requireAdmin, sendBusinessError } from '../middleware.js';
 import { config } from '../config.js';
-import { adminSetPassword, createResetToken } from '../lib/passwords.js';
+import { adminSetPassword, createResetToken, forcePasswordChange } from '../lib/passwords.js';
 import { adminUpdateUser, adminCreateUser, deleteUserAccount } from '../lib/users.js';
-import { sendPasswordResetEmail, sendReservationNotification, sendBookingConfirmation, previewBookingConfirmation, sendMissingCodesAlert, buildAdminGrantedSubscriptionEmail, sendAdminGrantedSubscriptionEmail } from '../lib/mailer.js';
+import {
+  sendPasswordResetEmail,
+  sendReservationNotification,
+  sendBookingConfirmation,
+  previewBookingConfirmation,
+  sendMissingCodesAlert,
+  buildAdminGrantedSubscriptionEmail,
+  sendAdminGrantedSubscriptionEmail,
+  previewAdminWelcomeEmail,
+  sendAdminWelcomeEmail,
+  previewForcePasswordChangeEmail,
+  sendForcePasswordChangeEmail,
+} from '../lib/mailer.js';
 import { defaultSpaceContent } from '../lib/spaceContent.js';
 import { safeName, purgeSpaceFrame } from '../lib/media.js';
 import { getDashboardStats } from '../lib/dashboard.js';
@@ -62,7 +74,7 @@ import {
   exportCsv,
 } from '../lib/prospects.js';
 import { listPromos, createPromo, updatePromo, deletePromo } from '../lib/promos.js';
-import { syncUser } from '../lib/newsletter.js';
+import { syncUser, deleteContactFromBrevo } from '../lib/newsletter.js';
 import { syncUserToQonto } from '../lib/qonto.js';
 
 export const adminRouter = Router();
@@ -556,6 +568,7 @@ adminRouter.delete('/users/:id', async (req, res) => {
         payload: { user: userSnapshot, reservations: userReservations },
         deletedBy: req.user.id,
       });
+      deleteContactFromBrevo(userSnapshot.email).catch(() => {});
     }
     securityEvent('admin_compte_supprime', { adminId: req.user.id, cibleId, ip: req.ip });
     res.json({ ok: true });
@@ -599,6 +612,98 @@ adminRouter.post('/users/:id/reset-link', async (req, res) => {
       reason: mail.reason || null,
       // Lien renvoyé uniquement quand l'email n'a pas pu partir (SMTP absent).
       reset_url: mail.sent ? undefined : resetUrl,
+    });
+  } catch (err) {
+    sendBusinessError(res, err);
+  }
+});
+
+// ── Prévisualiser et envoyer l'e-mail de bienvenue avec mot de passe temporaire
+adminRouter.post('/users/:id/welcome-email/preview', (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    const user = db.prepare(`SELECT id, email, first_name FROM users WHERE id = ?`).get(id);
+    if (!user) return res.status(404).json({ error: 'UTILISATEUR_INTROUVABLE' });
+    const tempPassword = typeof req.body?.temp_password === 'string' ? req.body.temp_password : '';
+    if (!tempPassword.trim()) return res.status(400).json({ error: 'MOT_DE_PASSE_REQUIS' });
+    const base = config.publicBaseUrl || `${req.protocol}://${req.get('host')}`;
+    const preview = previewAdminWelcomeEmail({
+      firstName: user.first_name,
+      email: user.email,
+      tempPassword,
+      loginUrl: `${base}/login`,
+    });
+    res.json(preview);
+  } catch (err) {
+    sendBusinessError(res, err);
+  }
+});
+
+adminRouter.post('/users/:id/welcome-email', async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    const user = db.prepare(`SELECT id, email, first_name FROM users WHERE id = ?`).get(id);
+    if (!user) return res.status(404).json({ error: 'UTILISATEUR_INTROUVABLE' });
+    const tempPassword = typeof req.body?.temp_password === 'string' ? req.body.temp_password : '';
+    if (!tempPassword.trim()) return res.status(400).json({ error: 'MOT_DE_PASSE_REQUIS' });
+    const base = config.publicBaseUrl || `${req.protocol}://${req.get('host')}`;
+    const mail = await sendAdminWelcomeEmail({
+      to: user.email,
+      userId: user.id,
+      firstName: user.first_name,
+      email: user.email,
+      tempPassword,
+      loginUrl: `${base}/login`,
+    });
+    securityEvent('admin_welcome_email_envoye', { adminId: req.user.id, cibleId: user.id, ip: req.ip });
+    res.json({
+      ok: true,
+      email: user.email,
+      email_sent: mail.sent,
+      reason: mail.reason || null,
+    });
+  } catch (err) {
+    sendBusinessError(res, err);
+  }
+});
+
+// ── Prévisualiser et forcer le changement de mot de passe ────────────────────
+adminRouter.post('/users/:id/force-password-change/preview', (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    const user = db.prepare(`SELECT id, email, first_name FROM users WHERE id = ?`).get(id);
+    if (!user) return res.status(404).json({ error: 'UTILISATEUR_INTROUVABLE' });
+    const base = config.publicBaseUrl || `${req.protocol}://${req.get('host')}`;
+    const preview = previewForcePasswordChangeEmail({
+      firstName: user.first_name,
+      loginUrl: `${base}/login`,
+    });
+    res.json(preview);
+  } catch (err) {
+    sendBusinessError(res, err);
+  }
+});
+
+adminRouter.post('/users/:id/force-password-change', async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    const user = db.prepare(`SELECT id, email, first_name FROM users WHERE id = ?`).get(id);
+    if (!user) return res.status(404).json({ error: 'UTILISATEUR_INTROUVABLE' });
+    forcePasswordChange(user.id);
+    securityEvent('admin_force_password_change', { adminId: req.user.id, cibleId: user.id, ip: req.ip });
+    const base = config.publicBaseUrl || `${req.protocol}://${req.get('host')}`;
+    const mail = await sendForcePasswordChangeEmail({
+      to: user.email,
+      userId: user.id,
+      firstName: user.first_name,
+      loginUrl: `${base}/login`,
+    });
+    res.json({
+      ok: true,
+      email: user.email,
+      email_sent: mail.sent,
+      reason: mail.reason || null,
+      sessions_revoked: true,
     });
   } catch (err) {
     sendBusinessError(res, err);

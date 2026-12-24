@@ -135,6 +135,7 @@ const VARS = {
   dashboard_url: 'https://cazalia.fr/mon-espace', calendar_url: 'https://calendar.google.com/x?a=1&b=2',
   previous_date: 'mer. 3 déc. 2026', previous_time: '14:00 - 17:00', refund_info: 'Remboursement sous quelques jours.',
   reset_link: 'https://cazalia.fr/reset-password?token=abc', verify_link: 'https://cazalia.fr/verify?token=abc',
+  email: 'marie@exemple.test', temp_password: 'Tmp!Password99', login_url: 'https://cazalia.fr/connexion',
   lead_subject: 'Bureau privatif', lead_message: 'Bonjour',
 };
 
@@ -160,7 +161,7 @@ test('les 10 gabarits se rendent sans marqueur {{…}} résiduel ni href vide, a
   const rendered = {};
   for (const t of DEFAULT_TEMPLATES) rendered[t.code] = renderTemplate(t.code, VARS);
   Object.assign(rendered, renderInternal());
-  assert.equal(Object.keys(rendered).length, 10);
+  assert.equal(Object.keys(rendered).length, 12);
   for (const [code, r] of Object.entries(rendered)) {
     assert.ok(r, `${code} introuvable`);
     assert.doesNotMatch(r.subject, /\{\{/, `${code} : marqueur dans le sujet`);

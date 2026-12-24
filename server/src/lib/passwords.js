@@ -45,6 +45,57 @@ export function assertStrongPassword(pw) {
 const getUserById = db.prepare(`SELECT * FROM users WHERE id = ?`);
 // Tout changement de mot de passe lève l'obligation de changement forcé.
 const setHash = db.prepare(`UPDATE users SET password_hash = ?, must_change_password = 0 WHERE id = ?`);
+const setMustChange = db.prepare(`UPDATE users SET must_change_password = 1 WHERE id = ?`);
+
+const UPPER_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+const LOWER_CHARS = 'abcdefghijklmnopqrstuvwxyz';
+const DIGIT_CHARS = '0123456789';
+const SPECIAL_CHARS = '!@#$%^&*-_=+?';
+const ALL_PASSWORD_CHARS = UPPER_CHARS + LOWER_CHARS + DIGIT_CHARS + SPECIAL_CHARS;
+
+/**
+ * Génère un mot de passe temporaire aléatoire cryptographiquement sûr.
+ * Garantit au moins une majuscule, une minuscule, un chiffre et un caractère
+ * spécial afin de toujours satisfaire `assertStrongPassword`.
+ *
+ * @param {number} [length=14] Longueur souhaitée (au moins `config.password.minLength`).
+ * @returns {string} Mot de passe en clair (à ne jamais stocker ni journaliser).
+ */
+export function generateRandomPassword(length = 14) {
+  const targetLen = Math.max(Number(length) || 14, config.password.minLength, 4);
+  const chars = [
+    UPPER_CHARS[crypto.randomInt(UPPER_CHARS.length)],
+    LOWER_CHARS[crypto.randomInt(LOWER_CHARS.length)],
+    DIGIT_CHARS[crypto.randomInt(DIGIT_CHARS.length)],
+    SPECIAL_CHARS[crypto.randomInt(SPECIAL_CHARS.length)],
+  ];
+  while (chars.length < targetLen) {
+    // crypto.randomBytes pour l'entropie complémentaire + crypto.randomInt pour éviter le biais modulo.
+    const rnd = crypto.randomBytes(1)[0];
+    chars.push(ALL_PASSWORD_CHARS[(rnd + crypto.randomInt(ALL_PASSWORD_CHARS.length)) % ALL_PASSWORD_CHARS.length]);
+  }
+  for (let i = chars.length - 1; i > 0; i--) {
+    const j = crypto.randomInt(i + 1);
+    [chars[i], chars[j]] = [chars[j], chars[i]];
+  }
+  return chars.join('');
+}
+
+/**
+ * Force le changement de mot de passe d'un utilisateur à sa prochaine connexion
+ * et révoque immédiatement toutes ses sessions actives.
+ *
+ * @param {number} userId Utilisateur visé.
+ * @returns {{email: string, display_name: string, first_name: string}}
+ * @throws {Error} `UTILISATEUR_INTROUVABLE` si l'utilisateur n'existe pas.
+ */
+export function forcePasswordChange(userId) {
+  const user = getUserById.get(userId);
+  if (!user) throw fail('UTILISATEUR_INTROUVABLE');
+  setMustChange.run(userId);
+  destroyUserSessions(userId);
+  return { email: user.email, display_name: user.display_name, first_name: user.first_name };
+}
 
 /**
  * Change le mot de passe de l'utilisateur après vérification du mot de passe actuel.

@@ -6,7 +6,7 @@ import cookieParser from 'cookie-parser';
 
 import { config } from './config.js';
 import './db.js'; // initialise la base + schéma
-import { attachUser } from './middleware.js';
+import { attachUser, requirePasswordChanged } from './middleware.js';
 import { securityHeaders, sameOriginGuard } from './security.js';
 import { securityEvent } from './lib/audit.js';
 import { purgeExpiredSessions } from './auth.js';
@@ -68,6 +68,7 @@ app.use(express.json({ limit: config.jsonBodyLimit }));
 app.use(cookieParser());
 app.use(sameOriginGuard);
 app.use(attachUser);
+app.use('/api', requirePasswordChanged);
 
 // API
 app.get('/api/health', (_req, res) => res.json({ ok: true }));
