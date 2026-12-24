@@ -11,7 +11,7 @@ import {
   getMail, setMail, getBrevo, getBrevoPublic, setBrevo, rotateBrevoWebhookToken,
 } from '../lib/settings.js';
 import { TEMPLATE_VARIABLES } from '../lib/emailTemplates.js';
-import { CAMPAIGN_KINDS, normalizeCampaignKind, normalizeBlocks, renderBlocksToHtml } from '../lib/emailBlocks.js';
+import { normalizeCampaignKind, normalizeBlocks, renderBlocksToHtml } from '../lib/emailBlocks.js';
 import { renderTemplate, renderRaw, sendTest, sendToUser, sendMail, getQuota, footerVariant } from '../lib/mailer.js';
 import { declareWebhook } from '../lib/brevo.js';
 import { syncAllMembers } from '../lib/newsletter.js';

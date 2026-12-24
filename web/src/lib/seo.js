@@ -11,22 +11,11 @@
 
 export const SITE_NAME = 'Cazalia';
 export const DEFAULT_BASE_URL = 'https://cazalia.fr';
-export const LEGAL_NAME = 'CAZALIA';
-export const ADDRESS = {
-  street: '99 rue du Faubourg Boutonnet',
-  postalCode: '34090',
-  city: 'Montpellier',
-  country: 'FR',
-};
-export const PHONE = '+33766211483';
-export const EMAIL = 'contact@cazalia.fr';
-// Horaires lisibles (la version structurée schema.org vit dans index.html).
-export const OPENING_HOURS = 'Lun-Ven 8h30-19h30, Samedi 9h-13h, Dimanche fermé';
 
 // Visuel OG : URL stable de l'API qui sert la photo du bandeau choisie dans l'écran
 // Photos (repli : images/hero.jpg du build). Aucun fichier copié dans le build.
 // TODO : un visuel dédié 1200×630 serait préférable pour les aperçus de lien.
-export const OG_IMAGE_PATH = 'api/media/current/hero';
+const OG_IMAGE_PATH = 'api/media/current/hero';
 
 // Base d'URL publique, sans slash final. `override` sert au plugin Node.
 export function baseUrl(override) {
@@ -107,16 +96,14 @@ export const PRIVATE_PATHS = [
   '/mes-paiements',
   '/mon-compte',
   '/admin',
-  '/apercu-besoin.html',
 ];
 
-// Routes publiques non indexables (auth, prototype) : reçoivent <meta name="robots" content="noindex">.
+// Routes publiques non indexables (auth) : reçoivent <meta name="robots" content="noindex">.
 export const NOINDEX_PATHS = [
   '/login',
   '/reset-password',
   '/verifier-email',
   '/mot-de-passe-oublie',
-  '/test-checkout-flow',
 ];
 
 // Alias d'URLs canoniques : évite le contenu dupliqué tout en conservant les bonnes métadonnées.

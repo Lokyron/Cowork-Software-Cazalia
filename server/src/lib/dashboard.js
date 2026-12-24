@@ -122,20 +122,13 @@ export function getDashboardStats() {
     .slice(0, 6)
     .map((r) => ({ id: r.id, start_at: r.start_at, end_at: r.end_at, space_name: r.space_name, space_color: r.space_color, member_name: r.member_name }));
 
-  // Membres + soldes.
-  const members = db
-    .prepare(
-      `SELECT u.id, u.display_name, u.created_at
-         FROM users u
-        WHERE u.role = 'member'`
-    )
+  // Membres : comptage mensuel et 5 plus récents directement en SQL.
+  const newMembersMonth = db
+    .prepare(`SELECT COUNT(*) AS n FROM users WHERE role = 'member' AND datetime(created_at) >= datetime(?)`)
+    .get(monthStart).n;
+  const recentMembers = db
+    .prepare(`SELECT id, display_name, created_at FROM users WHERE role = 'member' ORDER BY created_at DESC LIMIT 5`)
     .all();
-  const monthStartDate = new Date(monthStart);
-  const newMembersMonth = members.filter((m) => new Date(m.created_at.replace(' ', 'T') + 'Z') >= monthStartDate).length;
-  const recentMembers = [...members]
-    .sort((a, b) => b.created_at.localeCompare(a.created_at))
-    .slice(0, 5)
-    .map((m) => ({ id: m.id, display_name: m.display_name, created_at: m.created_at }));
 
   const activeMembers = db
     .prepare(`SELECT COUNT(DISTINCT user_id) AS n FROM reservations WHERE status = 'confirmed' AND start_at >= ?`)

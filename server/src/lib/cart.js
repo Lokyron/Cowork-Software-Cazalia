@@ -9,7 +9,6 @@
 // L'expiration est « paresseuse » : purgée à chaque lecture/écriture.
 
 import { db } from '../db.js';
-import { config } from '../config.js';
 import { fail } from './errors.js';
 import { createBookingCheckoutSession, expireCheckoutSession } from './stripe.js';
 import { createPendingOrder, abandonPendingOrders } from './orders.js';

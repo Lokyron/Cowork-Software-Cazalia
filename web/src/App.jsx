@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { Routes, Route, Navigate, NavLink, useNavigate, useLocation, Link } from 'react-router-dom';
 import { useAuth } from './auth.jsx';
 import { useCart } from './cart.jsx';
@@ -11,52 +11,53 @@ import HelpBubble from './components/HelpBubble.jsx';
 import PoweredBy from './components/PoweredBy.jsx';
 import { openCookieBanner, trackPageView } from './lib/analytics.js';
 import Landing from './pages/Landing.jsx';
-import Login from './pages/Login.jsx';
 import Rejoindre from './pages/Rejoindre.jsx';
-import AdminPromos from './pages/AdminPromos.jsx';
 import Cgu from './pages/Cgu.jsx';
 import Cgv from './pages/Cgv.jsx';
 import Reclamation from './pages/Reclamation.jsx';
 import Newsletter from './pages/Newsletter.jsx';
-import ResetPassword from './pages/ResetPassword.jsx';
-import VerifyEmail from './pages/VerifyEmail.jsx';
-import ForcePasswordChange from './pages/ForcePasswordChange.jsx';
-import Booking from './pages/Booking.jsx';
 import Pricing from './pages/Pricing.jsx';
-import TestCheckoutFlow from './pages/TestCheckoutFlow.jsx';
-import MemberDashboard from './pages/MemberDashboard.jsx';
-import MemberPayments from './pages/MemberPayments.jsx';
-import MemberSubscription from './pages/MemberSubscription.jsx';
-import AccountSettings from './pages/AccountSettings.jsx';
-import ForgotPassword from './pages/ForgotPassword.jsx';
-import MemberPlanning from './pages/MemberPlanning.jsx';
-import AdminDashboard from './pages/AdminDashboard.jsx';
-import AdminSpaces from './pages/AdminSpaces.jsx';
-import AdminMembers from './pages/AdminMembers.jsx';
-import AdminMemberDetail from './pages/AdminMemberDetail.jsx';
-import AdminLayout from './components/AdminLayout.jsx';
-import AdminPlanning from './pages/AdminPlanning.jsx';
-import AdminHistory from './pages/AdminHistory.jsx';
-import AdminProspects from './pages/AdminProspects.jsx';
-import AdminEmails from './pages/AdminEmails.jsx';
-import AdminPhotos from './pages/AdminPhotos.jsx';
-import AdminTrash from './pages/AdminTrash.jsx';
-import AdminUpdate from './pages/AdminUpdate.jsx';
-import AdminQonto from './pages/AdminQonto.jsx';
 import NotFound from './pages/NotFound.jsx';
 import { RouteSeo } from './components/Seo.jsx';
 import { useIsMobile } from './mobile-admin/useIsMobile.js';
-import MobileDashboard from './mobile-admin/MobileDashboard.jsx';
-import MobilePlanning from './mobile-admin/MobilePlanning.jsx';
-import MobileHistory from './mobile-admin/MobileHistory.jsx';
-import MobileSpaces from './mobile-admin/MobileSpaces.jsx';
-import MobileClients from './mobile-admin/MobileClients.jsx';
-import MobileMemberDetail from './mobile-admin/MobileMemberDetail.jsx';
-import MobilePromos from './mobile-admin/MobilePromos.jsx';
-import MobileEmails from './mobile-admin/MobileEmails.jsx';
-import MobilePhotos from './mobile-admin/MobilePhotos.jsx';
-import MobileTools from './mobile-admin/MobileTools.jsx';
 import { ToastProvider } from './components/Toast.jsx';
+
+// Pages privées, auth et administration chargées à la demande (code-splitting).
+const Login = lazy(() => import('./pages/Login.jsx'));
+const ResetPassword = lazy(() => import('./pages/ResetPassword.jsx'));
+const VerifyEmail = lazy(() => import('./pages/VerifyEmail.jsx'));
+const ForcePasswordChange = lazy(() => import('./pages/ForcePasswordChange.jsx'));
+const ForgotPassword = lazy(() => import('./pages/ForgotPassword.jsx'));
+const Booking = lazy(() => import('./pages/Booking.jsx'));
+const MemberDashboard = lazy(() => import('./pages/MemberDashboard.jsx'));
+const MemberPayments = lazy(() => import('./pages/MemberPayments.jsx'));
+const MemberSubscription = lazy(() => import('./pages/MemberSubscription.jsx'));
+const MemberPlanning = lazy(() => import('./pages/MemberPlanning.jsx'));
+const AccountSettings = lazy(() => import('./pages/AccountSettings.jsx'));
+const AdminLayout = lazy(() => import('./components/AdminLayout.jsx'));
+const AdminDashboard = lazy(() => import('./pages/AdminDashboard.jsx'));
+const AdminSpaces = lazy(() => import('./pages/AdminSpaces.jsx'));
+const AdminMembers = lazy(() => import('./pages/AdminMembers.jsx'));
+const AdminMemberDetail = lazy(() => import('./pages/AdminMemberDetail.jsx'));
+const AdminPlanning = lazy(() => import('./pages/AdminPlanning.jsx'));
+const AdminHistory = lazy(() => import('./pages/AdminHistory.jsx'));
+const AdminProspects = lazy(() => import('./pages/AdminProspects.jsx'));
+const AdminPromos = lazy(() => import('./pages/AdminPromos.jsx'));
+const AdminEmails = lazy(() => import('./pages/AdminEmails.jsx'));
+const AdminPhotos = lazy(() => import('./pages/AdminPhotos.jsx'));
+const AdminTrash = lazy(() => import('./pages/AdminTrash.jsx'));
+const AdminUpdate = lazy(() => import('./pages/AdminUpdate.jsx'));
+const AdminQonto = lazy(() => import('./pages/AdminQonto.jsx'));
+const MobileDashboard = lazy(() => import('./mobile-admin/MobileDashboard.jsx'));
+const MobilePlanning = lazy(() => import('./mobile-admin/MobilePlanning.jsx'));
+const MobileHistory = lazy(() => import('./mobile-admin/MobileHistory.jsx'));
+const MobileSpaces = lazy(() => import('./mobile-admin/MobileSpaces.jsx'));
+const MobileClients = lazy(() => import('./mobile-admin/MobileClients.jsx'));
+const MobileMemberDetail = lazy(() => import('./mobile-admin/MobileMemberDetail.jsx'));
+const MobilePromos = lazy(() => import('./mobile-admin/MobilePromos.jsx'));
+const MobileEmails = lazy(() => import('./mobile-admin/MobileEmails.jsx'));
+const MobilePhotos = lazy(() => import('./mobile-admin/MobilePhotos.jsx'));
+const MobileTools = lazy(() => import('./mobile-admin/MobileTools.jsx'));
 
 // Barre de navigation de l'application (utilisateur connecté).
 function Nav() {
@@ -187,14 +188,18 @@ export default function App() {
   const normalizedPath = location.pathname.length > 1 ? location.pathname.replace(/\/+$/, '') : location.pathname;
   const isLanding = normalizedPath === '/';
   const isAdminRoute = normalizedPath.startsWith('/admin');
-  const isPublic = isLanding || ['/rejoindre', '/cgu', '/mentions-legales', '/cgv', '/reclamation', '/newsletter', '/tarifs', '/test-checkout-flow'].includes(normalizedPath);
+  const isPublic = isLanding || ['/rejoindre', '/cgu', '/mentions-legales', '/cgv', '/reclamation', '/newsletter', '/tarifs'].includes(normalizedPath);
 
   // Compte créé par l'admin : changement de mot de passe forcé avant tout accès.
   if (user && user.must_change_password) {
     return (
       <>
         <Background />
-        <main className="container"><ForcePasswordChange /></main>
+        <main className="container">
+          <Suspense fallback={<div className="center muted">Chargement…</div>}>
+            <ForcePasswordChange />
+          </Suspense>
+        </main>
       </>
     );
   }
@@ -207,12 +212,11 @@ export default function App() {
       {!isPublic && user && !user.totp_enabled && <TwoFactorBanner />}
       {/* Doit rester AVANT <Routes> : l'effet d'une page (ex. NotFound) passe après. */}
       <RouteSeo />
+      <Suspense fallback={<div className="center muted">Chargement…</div>}>
       <Routes>
         <Route path="/" element={<Landing />} />
         <Route path="/rejoindre" element={<Shell><Rejoindre /></Shell>} />
         <Route path="/tarifs" element={<Pricing />} />
-        {/* Maquette isolée du tunnel d'achat unifié (prototype, hors production). */}
-        <Route path="/test-checkout-flow" element={<Shell><TestCheckoutFlow /></Shell>} />
         <Route path="/cgu" element={<Shell><Cgu /></Shell>} />
         <Route path="/mentions-legales" element={<Shell><Cgu /></Shell>} />
         <Route path="/cgv" element={<Shell><Cgv /></Shell>} />
@@ -246,6 +250,7 @@ export default function App() {
         </Route>
         <Route path="*" element={<Shell><NotFound /></Shell>} />
       </Routes>
+      </Suspense>
       {!isLanding && !isAdminRoute && <SiteFooter />}
       {user && user.profile_completed === false && !['/cgu', '/cgv'].includes(location.pathname) && <CompleteProfileModal />}
       <CookieBanner />

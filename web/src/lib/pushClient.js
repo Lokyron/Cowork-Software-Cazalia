@@ -20,14 +20,6 @@ export function isPushSupported() {
   );
 }
 
-export function isStandalonePwa() {
-  if (typeof window === 'undefined') return false;
-  return (
-    window.matchMedia?.('(display-mode: standalone)')?.matches ||
-    window.navigator.standalone === true
-  );
-}
-
 export async function registerServiceWorker() {
   if (!('serviceWorker' in navigator)) return null;
   return navigator.serviceWorker.register('/sw.js', { scope: '/' });

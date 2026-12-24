@@ -118,6 +118,7 @@ CREATE TABLE IF NOT EXISTS reservations (
   CHECK (end_at > start_at)
 );
 CREATE INDEX IF NOT EXISTS idx_res_space_time ON reservations(space_id, start_at, end_at) WHERE status = 'confirmed';
+CREATE INDEX IF NOT EXISTS idx_res_status_start ON reservations(status, start_at);
 -- Note : idx_reservations_ref est créé dans db.js après ALTER TABLE reservations ADD COLUMN ref.
 
 -- Journal complet des manipulations sur une réservation (création, déplacement,
@@ -170,6 +171,7 @@ CREATE TABLE IF NOT EXISTS sessions (
   expires_at TEXT    NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
+CREATE INDEX IF NOT EXISTS idx_sessions_expires ON sessions(expires_at);
 
 -- Prospects / pré-inscriptions (page publique de démarchage, hors comptes membres).
 -- Collecte de contacts avant l'ouverture (offre "journée découverte").

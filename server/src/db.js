@@ -23,6 +23,8 @@ export const db = new Database(config.dbPath);
 
 // WAL : indispensable pour la sérialisation des transactions de réservation (cf. brief §5.2).
 db.pragma('journal_mode = WAL');
+db.pragma('synchronous = NORMAL');
+db.pragma('temp_store = MEMORY');
 db.pragma('foreign_keys = ON');
 db.pragma('busy_timeout = 5000');
 

@@ -52,28 +52,6 @@ reservationsRouter.post('/reservations', requireAuth, async (req, res) => {
  *
  * Comme `/reservations`, un utilisateur de rôle `admin` n'est jamais facturé :
  * réservations créées gratuitement et immédiatement, réponse `{free:true, ...}`.
- *
- * @returns 200 `{url}` ou `{free, reservations, count}`
- *          · 400 `CHAMPS_INVALIDES` · 409 `COMPLET`/`PAIEMENT_INDISPONIBLE`
- */
-reservationsRouter.post('/reservations/batch', requireAuth, async (req, res) => {
-  try {
-    const spaceId = Number(req.body?.space_id);
-    const slots = req.body?.slots;
-    if (!spaceId || !Array.isArray(slots) || slots.length === 0) return res.status(400).json({ error: 'CHAMPS_INVALIDES' });
-    const isAdmin = req.user.role === 'admin';
-    if (!isAdmin && !getStripe().enabled) return res.status(409).json({ error: 'PAIEMENT_INDISPONIBLE' });
-    slots.forEach((s, i) => addHold(req.user.id, spaceId, s.start_at, s.end_at, s.seats, { tarifType: s.tarif_type, adminMode: isAdmin }));
-    if (isAdmin) return res.json(await checkoutFree(req.user.id));
-    const baseUrl = config.publicBaseUrl || `${req.protocol}://${req.get('host')}`;
-    const result = await startBookingCheckout(req.user.id, baseUrl, { promoCode: req.body?.promo_code || null });
-    res.json(result);
-  } catch (err) {
-    if (err.code === 'STRIPE_NON_CONFIGURE') return res.status(409).json({ error: 'PAIEMENT_INDISPONIBLE' });
-    sendBusinessError(res, err, 400, err.slotIndex != null ? { slot_index: err.slotIndex } : undefined);
-  }
-});
-
 /**
  * GET /api/reservations/me - réservations de l'utilisateur connecté.
  * `processing` = paiements RÉELLEMENT réglés chez Stripe dont le webhook n'a pas

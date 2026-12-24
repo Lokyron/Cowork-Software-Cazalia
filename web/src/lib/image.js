@@ -93,13 +93,3 @@ export async function prepareImage(file) {
     src.close();
   }
 }
-
-/**
- * Taille lisible par un humain, pour l'interface.
- * @param {number} bytes
- * @returns {string}
- */
-export function humanSize(bytes) {
-  if (bytes >= 1024 * 1024) return `${(bytes / 1024 / 1024).toFixed(1)} Mo`;
-  return `${Math.round(bytes / 1024)} Ko`;
-}
