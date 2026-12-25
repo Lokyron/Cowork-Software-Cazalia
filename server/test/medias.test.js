@@ -363,13 +363,11 @@ test('/media/current : un emplacement connu avec photo affectée sert CETTE phot
   assert.deepEqual(r.body, PNG, 'ce n\'est pas la photo affectée qui est servie');
 });
 
-test('/media/current : sans photo affectée, la photo par défaut du build est servie (og:image jamais cassée)', async () => {
+test('/media/current : sans photo affectée, répond 404 (aucun repli démo)', async () => {
   reset();
   for (const slot of media.SLOTS) {
     const r = await rawGet(`/api/media/current/${slot}`);
-    assert.equal(r.status, 200, `repli absent pour ${slot}`);
-    assert.equal(r.headers['content-type'], 'image/jpeg');
-    assert.deepEqual(r.body, defaultImage(slot));
+    assert.equal(r.status, 404, `404 attendu pour ${slot}`);
   }
 });
 

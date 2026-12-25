@@ -14,9 +14,14 @@ export default function Landing() {
   const navigate = useNavigate();
   const [spaces, setSpaces] = useState([]);
   const [gallery, setGallery] = useState([]); // photos du carrousel (dossier dédié)
-  // Photos réglées depuis l'administration. Tant qu'aucune n'est déposée, on
-  // garde celles livrées avec l'application : la page n'est jamais vide.
-  const [media, setMedia] = useState({ hero: null, presentation: null, frames: {} });
+  // Photos réglées depuis l'administration. Tant que /api/media n'a pas répondu,
+  // on pointe directement sur /api/media/current/:slot (pas de flash de photo de démo).
+  // Si aucune photo n'est configurée, src vaut null et <Photo> affiche la zone grise.
+  const [media, setMedia] = useState({
+    hero: '/api/media/current/hero',
+    presentation: '/api/media/current/presentation',
+    frames: {},
+  });
   const [openSpace, setOpenSpace] = useState(null); // { space, photoSrc } pour la modale
   const [devis, setDevis] = useState(null); // formulaire « Demander un devis » : { subject } quand ouvert
 
@@ -40,7 +45,7 @@ export default function Landing() {
       <main>
       {/* ── Hero ─────────────────────────────────────────────────────────── */}
       <section className="hero">
-        <Photo src={media.hero || '/images/hero.jpg'} alt="Notre espace de co-working" className="hero-img" frame={media.hero ? media.frames.hero : undefined} caption="Photo d'ambiance à venir" priority />
+        <Photo src={media.hero} alt="Notre espace de co-working" className="hero-img" frame={media.hero ? media.frames.hero : undefined} caption="Photo d'ambiance à venir" priority />
         <div className="hero-overlay" />
         <div className="hero-content">
           <span className="eyebrow">Espace de co-working</span>
@@ -73,7 +78,7 @@ export default function Landing() {
               <li>Accès souple, à la carte ou au forfait</li>
             </ul>
           </div>
-          <Photo src={media.presentation || '/images/presentation.jpg'} alt="Intérieur de l'espace" className="split-photo" frame={media.presentation ? media.frames.presentation : undefined} caption="Photo du lieu à venir" />
+          <Photo src={media.presentation} alt="Intérieur de l'espace" className="split-photo" frame={media.presentation ? media.frames.presentation : undefined} caption="Photo du lieu à venir" />
         </div>
       </section>
 
@@ -86,9 +91,7 @@ export default function Landing() {
         <div className="space-cards">
           {spaces.length === 0 && <p className="muted">Les espaces seront bientôt présentés ici.</p>}
           {spaces.map((s) => {
-            const photoSrc = s.photo
-              ? `/api/media/${encodeURIComponent(s.photo)}`
-              : `/images/espace-${((s.id - 1) % 4) + 1}.jpg`;
+            const photoSrc = s.photo ? `/api/media/${encodeURIComponent(s.photo)}` : null;
             return (
               <article
                 key={s.id}

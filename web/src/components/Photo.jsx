@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 // <img> avec fallback élégant tant que la vraie photo n'est pas fournie.
 // Dépose les fichiers dans web/public/images/ (voir le README de ce dossier).
@@ -20,6 +20,8 @@ export function frameStyle(frame) {
 
 export default function Photo({ src, alt = '', className = '', caption, frame, priority = false, ...rest }) {
   const [failed, setFailed] = useState(false);
+
+  useEffect(() => { setFailed(false); }, [src]);
 
   if (failed || !src) {
     return (
