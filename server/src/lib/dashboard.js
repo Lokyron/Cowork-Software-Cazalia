@@ -122,7 +122,10 @@ export function getDashboardStats() {
     .slice(0, 6)
     .map((r) => ({ id: r.id, start_at: r.start_at, end_at: r.end_at, space_name: r.space_name, space_color: r.space_color, member_name: r.member_name }));
 
-  // Membres : comptage mensuel et 5 plus récents directement en SQL.
+  // Membres : comptage total, mensuel et 5 plus récents directement en SQL.
+  const totalMembers = db
+    .prepare(`SELECT COUNT(*) AS n FROM users WHERE role = 'member'`)
+    .get().n;
   const newMembersMonth = db
     .prepare(`SELECT COUNT(*) AS n FROM users WHERE role = 'member' AND datetime(created_at) >= datetime(?)`)
     .get(monthStart).n;
@@ -157,7 +160,7 @@ export function getDashboardStats() {
       occupancy7: occ7.overall,
       occupancy_prev7: occPrev7.overall,
       active_members: activeMembers,
-      total_members: members.length,
+      total_members: totalMembers,
       new_members_month: newMembersMonth,
       revenue_month_eur: (month.cents - month.refunded) / 100,
       orders_month: month.orders,
